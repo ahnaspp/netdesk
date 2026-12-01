@@ -1,0 +1,197 @@
+"use client";
+
+import { useParams } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
+import { CheckCircle2, KeyRound, UserCheck, UserX } from "lucide-react";
+import { getStaff, resetPassword, setStaffActive, updateStaff, type StaffRow } from "@/lib/data/admin";
+import { DEMO_USERS } from "@/lib/data/mock-data";
+import { roleLabel } from "@/lib/format";
+import { PageHeader } from "@/components/PageHeader";
+import { StaffForm, PasswordField, generatePassword } from "@/components/StaffForm";
+import { BottomSheet } from "@/components/BottomSheet";
+import { Avatar } from "@/components/Avatar";
+import { Button, Card, ErrorNote } from "@/components/ui";
+
+export default function EditStaffPage() {
+  const { id } = useParams<{ id: string }>();
+  const [staff, setStaff] = useState<StaffRow | null | undefined>(undefined);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [sheet, setSheet] = useState<"password" | "active" | null>(null);
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // Later this comes from the Supabase session.
+  const isMe = id === DEMO_USERS.admin;
+
+  const load = useCallback(async () => setStaff(await getStaff(id)), [id]);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const openSheet = (s: "password" | "active") => {
+    setError(null);
+    if (s === "password") setPassword(generatePassword());
+    setSheet(s);
+  };
+
+  const run = async (action: () => Promise<string>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const msg = await action();
+      setSheet(null);
+      setNotice(msg);
+      await load();
+      window.scrollTo(0, 0);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (staff === undefined) {
+    return (
+      <>
+        <PageHeader title="Staff" backHref="/admin" />
+        <div className="mx-auto max-w-3xl px-4 pt-4 lg:px-6">
+          <div className="h-64 animate-pulse rounded-2xl border border-line bg-surface" />
+        </div>
+      </>
+    );
+  }
+  if (staff === null) {
+    return (
+      <>
+        <PageHeader title="Staff not found" backHref="/admin" />
+        <p className="mx-auto max-w-3xl px-6 pt-8 text-muted">This staff member doesn&rsquo;t exist.</p>
+      </>
+    );
+  }
+
+  const first = staff.fullName.split(" ")[0];
+
+  return (
+    <>
+      <PageHeader title={staff.fullName} subtitle={roleLabel[staff.role]} backHref="/admin" />
+      <div className="mx-auto max-w-3xl px-4 pb-10 pt-4 lg:px-6">
+        {notice && (
+          <p role="status" className="mb-4 flex items-center gap-2 rounded-xl bg-green-soft px-4 py-3 text-[15px] font-medium text-green">
+            <CheckCircle2 className="size-5 shrink-0" /> {notice}
+          </p>
+        )}
+
+        <div className="mb-4 flex items-center gap-3 px-1">
+          <Avatar name={staff.fullName} muted={!staff.isActive} />
+          <div className="min-w-0">
+            <p className="truncate text-lg font-semibold">
+              {staff.fullName} {isMe && <span className="text-muted">(you)</span>}
+            </p>
+            <p className="text-[15px] text-muted">
+              {staff.isActive ? "Active" : "Deactivated, can't sign in"}
+              {staff.role === "field_staff" && staff.isActive && `, ${staff.openTickets} open tickets`}
+            </p>
+          </div>
+        </div>
+
+        <StaffForm
+          key={`${staff.id}-${staff.role}-${staff.areaId}-${staff.fullName}`}
+          initial={{ fullName: staff.fullName, email: staff.email ?? "", phone: staff.phone, role: staff.role, areaId: staff.areaId }}
+          lockRole={isMe}
+          submitLabel="Save changes"
+          onSubmit={async (input) => {
+            await updateStaff(id, input);
+            setNotice("Changes saved.");
+            await load();
+            window.scrollTo(0, 0);
+          }}
+        />
+
+        <h2 className="mb-2 mt-8 px-1 text-[15px] font-semibold text-muted">Account</h2>
+        <Card className="divide-y divide-line">
+          <button type="button" onClick={() => openSheet("password")} className="flex w-full items-center gap-3 px-4 py-4 text-left active:bg-surface-2">
+            <KeyRound className="size-5 text-primary" />
+            <span className="flex-1">
+              <span className="block font-semibold">Set a new password</span>
+              <span className="block text-sm text-muted">For when {first} forgets their password.</span>
+            </span>
+          </button>
+          {!isMe && (
+            <button type="button" onClick={() => openSheet("active")} className="flex w-full items-center gap-3 px-4 py-4 text-left active:bg-surface-2">
+              {staff.isActive ? <UserX className="size-5 text-red" /> : <UserCheck className="size-5 text-green" />}
+              <span className="flex-1">
+                <span className={`block font-semibold ${staff.isActive ? "text-red" : "text-green"}`}>
+                  {staff.isActive ? "Deactivate" : "Reactivate"}
+                </span>
+                <span className="block text-sm text-muted">
+                  {staff.isActive ? "Stops sign-in. Their name stays on past tickets." : `Lets ${first} sign in again.`}
+                </span>
+              </span>
+            </button>
+          )}
+        </Card>
+      </div>
+
+      <BottomSheet open={sheet === "password"} onClose={() => !busy && setSheet(null)} title="Set a new password">
+        <PasswordField value={password} onChange={setPassword} />
+        {error && (
+          <div className="mt-3">
+            <ErrorNote>{error}</ErrorNote>
+          </div>
+        )}
+        <Button
+          className="mt-4 w-full"
+          loading={busy}
+          onClick={() => run(async () => {
+            await resetPassword(id, password);
+            return `New password set. Share it with ${first}.`;
+          })}
+        >
+          Set password
+        </Button>
+      </BottomSheet>
+
+      <BottomSheet
+        open={sheet === "active"}
+        onClose={() => !busy && setSheet(null)}
+        title={staff.isActive ? `Deactivate ${first}?` : `Reactivate ${first}?`}
+      >
+        <p className="text-[15px] text-muted">
+          {staff.isActive && staff.workingNow
+            ? `${first} is on a job right now. You can deactivate them after the visit is finished.`
+            : staff.isActive
+            ? staff.openTickets > 0
+              ? `${first} won't be able to sign in. Their ${staff.openTickets} open ticket${staff.openTickets === 1 ? "" : "s"} will move to Unassigned so the office can reassign them.`
+              : `${first} won't be able to sign in. You can reactivate them later.`
+            : `${first} will be able to sign in again with their existing password.`}
+        </p>
+        {error && (
+          <div className="mt-3">
+            <ErrorNote>{error}</ErrorNote>
+          </div>
+        )}
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          <Button variant="secondary" onClick={() => setSheet(null)} disabled={busy}>
+            Keep as is
+          </Button>
+          <Button
+            variant={staff.isActive ? "danger" : "success"}
+            loading={busy}
+            disabled={staff.isActive && staff.workingNow}
+            onClick={() => run(async () => {
+              const { unassigned } = await setStaffActive(id, !staff.isActive);
+              if (staff.isActive) {
+                return unassigned > 0
+                  ? `${first} deactivated. ${unassigned} ticket${unassigned === 1 ? "" : "s"} moved to Unassigned.`
+                  : `${first} deactivated.`;
+              }
+              return `${first} reactivated.`;
+            })}
+          >
+            {staff.isActive ? "Deactivate" : "Reactivate"}
+          </Button>
+        </div>
+      </BottomSheet>
+    </>
+  );
+}

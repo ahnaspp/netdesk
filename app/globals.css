@@ -1,0 +1,141 @@
+@import "tailwindcss";
+
+/*
+  Design tokens. Components use Tailwind classes such as bg-surface,
+  text-ink, border-line, bg-primary. Change the values here to restyle
+  the whole app; dark mode only swaps the variables below.
+*/
+:root {
+  --bg: #eef2f5;
+  --surface: #ffffff;
+  --surface-2: #f5f8fa;
+  --ink: #14202c;
+  --muted: #5b6b7a;
+  --line: #d7dfe6;
+  --primary: #0e5bd8;
+  --primary-ink: #ffffff;
+  --primary-soft: #e3edfd;
+  --amber: #c27c00;
+  --amber-soft: #fff1d1;
+  --amber-ink: #6e4600;
+  --green: #17845a;
+  --green-soft: #ddf3e8;
+  --red: #c93a2e;
+  --red-soft: #fbe5e2;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d141b;
+    --surface: #16202a;
+    --surface-2: #1c2834;
+    --ink: #e8eef3;
+    --muted: #93a3b2;
+    --line: #2a3846;
+    --primary: #4c8dff;
+    --primary-ink: #06142b;
+    --primary-soft: #182c4d;
+    --amber: #f4b43a;
+    --amber-soft: #3a2c10;
+    --amber-ink: #f8d28a;
+    --green: #3bbe86;
+    --green-soft: #12301f;
+    --red: #f06a5c;
+    --red-soft: #3b1a17;
+    color-scheme: dark;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-primary: var(--primary);
+  --color-primary-ink: var(--primary-ink);
+  --color-primary-soft: var(--primary-soft);
+  --color-amber: var(--amber);
+  --color-amber-soft: var(--amber-soft);
+  --color-amber-ink: var(--amber-ink);
+  --color-green: var(--green);
+  --color-green-soft: var(--green-soft);
+  --color-red: var(--red);
+  --color-red-soft: var(--red-soft);
+  /* System fonts look native on each phone and load instantly. */
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+}
+
+/* Safe-area helpers for notches and the home indicator. */
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+@utility pb-nav {
+  /* Room for the mobile bottom nav (64px) plus the home indicator. */
+  padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px) + 16px);
+}
+@utility pb-dock {
+  /* Room for the sticky action dock on detail screens. */
+  padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    overscroll-behavior-y: none;
+  }
+  /* 16px minimum stops iOS from zooming in when a field is focused. */
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+  :focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes live-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
