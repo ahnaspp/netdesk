@@ -32,7 +32,7 @@ const NAV: Record<Section, NavItem[]> = {
     { href: "/office/profile", label: "Profile", icon: UserRound },
   ],
   admin: [
-    { href: "/admin", label: "Staff", icon: Users, match: /^\/admin(\/staff(\/.*)?)?$/ },
+    { href: "/admin", label: "Staff", icon: Users, match: /^\/admin(\/(staff|tickets)(\/.*)?)?$/ },
     { href: "/admin/settings", label: "Settings", icon: Settings2 },
     { href: "/admin/profile", label: "Profile", icon: UserRound },
   ],

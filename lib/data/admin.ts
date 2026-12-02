@@ -7,8 +7,8 @@
 // Never call those from the browser, and never expose the service role key.
 
 import * as db from "@/lib/data/mock-data";
-import { delay, newId, profile, type StaffProfile } from "@/lib/data/shared";
-import type { Area, IssueType, Item, ItemUnit, Role } from "@/lib/types";
+import { delay, newId, profile, summarise, type StaffProfile } from "@/lib/data/shared";
+import type { Area, IssueType, Item, ItemUnit, Role, TicketSummary } from "@/lib/types";
 
 const ME = db.DEMO_USERS.admin;
 
@@ -141,6 +141,19 @@ export async function resetPassword(id: string, password: string): Promise<void>
   await delay(300);
   if (!db.staff.some((x) => x.id === id)) throw new Error("Staff member not found.");
   if (password.length < 8) throw new Error("The password needs at least 8 characters.");
+}
+
+/**
+ * All tickets ever assigned to a field staff member, newest first.
+ * Supabase version: select from tickets where assigned_to = staffId, joined
+ * with customers, areas, issue_types and any open work_logs row.
+ */
+export async function getStaffTickets(staffId: string): Promise<TicketSummary[]> {
+  await delay(200);
+  return db.tickets
+    .filter((t) => t.assignedTo === staffId)
+    .map((t) => summarise(t.id))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
 // Areas ---------------------------------------------------------------------

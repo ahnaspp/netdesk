@@ -34,7 +34,8 @@ Open http://localhost:3000 and sign in with any 10-digit mobile number and any p
 | Profile | `/office/profile` |
 | **Admin:** staff list with search and role filters (cards on phone, table on desktop) | `/admin` |
 | Add staff: name, mobile, email, role, area for field staff, generated temporary password, share sign-in details | `/admin/staff/new` |
-| Edit staff: change details and role, set a new password, deactivate or reactivate | `/admin/staff/[id]` |
+| Staff page: for field staff, a Tickets tab (onsite now, to do, completed, items not added) and a Details tab; other roles show details only | `/admin/staff/[id]` |
+| Ticket details from a staff member's tickets: same actions as office staff (reassign, change visit time, cancel) | `/admin/tickets/[id]` |
 | Settings: areas, items (count or meters) and complaint types; add, rename, take out of use | `/admin/settings` |
 | Profile | `/admin/profile` |
 

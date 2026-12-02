@@ -10,6 +10,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { StaffForm, PasswordField, generatePassword } from "@/components/StaffForm";
 import { BottomSheet } from "@/components/BottomSheet";
 import { Avatar } from "@/components/Avatar";
+import { StaffTickets } from "@/components/StaffTickets";
 import { Button, Card, ErrorNote } from "@/components/ui";
 
 export default function EditStaffPage() {
@@ -20,6 +21,8 @@ export default function EditStaffPage() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Field staff open on their tickets; everyone else only has details.
+  const [tab, setTab] = useState<"tickets" | "details">("tickets");
   // Later this comes from the Supabase session.
   const isMe = id === DEMO_USERS.admin;
 
@@ -94,42 +97,74 @@ export default function EditStaffPage() {
           </div>
         </div>
 
-        <StaffForm
-          key={`${staff.id}-${staff.role}-${staff.areaId}-${staff.fullName}`}
-          initial={{ fullName: staff.fullName, email: staff.email ?? "", phone: staff.phone, role: staff.role, areaId: staff.areaId }}
-          lockRole={isMe}
-          submitLabel="Save changes"
-          onSubmit={async (input) => {
-            await updateStaff(id, input);
-            setNotice("Changes saved.");
-            await load();
-            window.scrollTo(0, 0);
-          }}
-        />
+        {staff.role === "field_staff" && (
+          <div className="mb-4 grid grid-cols-2 border-b border-line" role="tablist">
+            {(
+              [
+                ["tickets", "Tickets"],
+                ["details", "Details"],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                role="tab"
+                aria-selected={tab === key}
+                onClick={() => {
+                  setTab(key);
+                  setNotice(null);
+                }}
+                className={`-mb-px min-h-12 border-b-2 text-[15px] font-semibold ${
+                  tab === key ? "border-primary text-primary" : "border-transparent text-muted"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
 
-        <h2 className="mb-2 mt-8 px-1 text-[15px] font-semibold text-muted">Account</h2>
-        <Card className="divide-y divide-line">
-          <button type="button" onClick={() => openSheet("password")} className="flex w-full items-center gap-3 px-4 py-4 text-left active:bg-surface-2">
-            <KeyRound className="size-5 text-primary" />
-            <span className="flex-1">
-              <span className="block font-semibold">Set a new password</span>
-              <span className="block text-sm text-muted">For when {first} forgets their password.</span>
-            </span>
-          </button>
-          {!isMe && (
-            <button type="button" onClick={() => openSheet("active")} className="flex w-full items-center gap-3 px-4 py-4 text-left active:bg-surface-2">
-              {staff.isActive ? <UserX className="size-5 text-red" /> : <UserCheck className="size-5 text-green" />}
-              <span className="flex-1">
-                <span className={`block font-semibold ${staff.isActive ? "text-red" : "text-green"}`}>
-                  {staff.isActive ? "Deactivate" : "Reactivate"}
+        {staff.role === "field_staff" && tab === "tickets" ? (
+          <StaffTickets staffId={staff.id} firstName={first} />
+        ) : (
+          <>
+            <StaffForm
+              key={`${staff.id}-${staff.role}-${staff.areaId}-${staff.fullName}`}
+              initial={{ fullName: staff.fullName, email: staff.email ?? "", phone: staff.phone, role: staff.role, areaId: staff.areaId }}
+              lockRole={isMe}
+              submitLabel="Save changes"
+              onSubmit={async (input) => {
+                await updateStaff(id, input);
+                setNotice("Changes saved.");
+                await load();
+                window.scrollTo(0, 0);
+              }}
+            />
+
+            <h2 className="mb-2 mt-8 px-1 text-[15px] font-semibold text-muted">Account</h2>
+            <Card className="divide-y divide-line">
+              <button type="button" onClick={() => openSheet("password")} className="flex w-full items-center gap-3 px-4 py-4 text-left active:bg-surface-2">
+                <KeyRound className="size-5 text-primary" />
+                <span className="flex-1">
+                  <span className="block font-semibold">Set a new password</span>
+                  <span className="block text-sm text-muted">For when {first} forgets their password.</span>
                 </span>
-                <span className="block text-sm text-muted">
-                  {staff.isActive ? "Stops sign-in. Their name stays on past tickets." : `Lets ${first} sign in again.`}
-                </span>
-              </span>
-            </button>
-          )}
-        </Card>
+              </button>
+              {!isMe && (
+                <button type="button" onClick={() => openSheet("active")} className="flex w-full items-center gap-3 px-4 py-4 text-left active:bg-surface-2">
+                  {staff.isActive ? <UserX className="size-5 text-red" /> : <UserCheck className="size-5 text-green" />}
+                  <span className="flex-1">
+                    <span className={`block font-semibold ${staff.isActive ? "text-red" : "text-green"}`}>
+                      {staff.isActive ? "Deactivate" : "Reactivate"}
+                    </span>
+                    <span className="block text-sm text-muted">
+                      {staff.isActive ? "Stops sign-in. Their name stays on past tickets." : `Lets ${first} sign in again.`}
+                    </span>
+                  </span>
+                </button>
+              )}
+            </Card>
+          </>
+        )}
       </div>
 
       <BottomSheet open={sheet === "password"} onClose={() => !busy && setSheet(null)} title="Set a new password">
