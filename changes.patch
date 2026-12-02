@@ -1,0 +1,1101 @@
+diff --git a/.gitignore b/.gitignore
+index 027b6a8..4a67f81 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -2,3 +2,4 @@ node_modules
+ .next
+ .env*.local
+ next-env.d.ts
++tsconfig.tsbuildinfo
+diff --git a/README.md b/README.md
+index 5250798..83c2fe7 100644
+--- a/README.md
++++ b/README.md
+@@ -34,7 +34,8 @@ Open http://localhost:3000 and sign in with any 10-digit mobile number and any p
+ | Profile | `/office/profile` |
+ | **Admin:** staff list with search and role filters (cards on phone, table on desktop) | `/admin` |
+ | Add staff: name, mobile, email, role, area for field staff, generated temporary password, share sign-in details | `/admin/staff/new` |
+-| Edit staff: change details and role, set a new password, deactivate or reactivate | `/admin/staff/[id]` |
++| Staff page: for field staff, a Tickets tab (onsite now, to do, completed, items not added) and a Details tab; other roles show details only | `/admin/staff/[id]` |
++| Ticket details from a staff member's tickets: same actions as office staff (reassign, change visit time, cancel) | `/admin/tickets/[id]` |
+ | Settings: areas, items (count or meters) and complaint types; add, rename, take out of use | `/admin/settings` |
+ | Profile | `/admin/profile` |
+ 
+diff --git a/app/admin/staff/[id]/page.tsx b/app/admin/staff/[id]/page.tsx
+index 4354b07..53ac41a 100644
+--- a/app/admin/staff/[id]/page.tsx
++++ b/app/admin/staff/[id]/page.tsx
+@@ -10,6 +10,7 @@ import { PageHeader } from "@/components/PageHeader";
+ import { StaffForm, PasswordField, generatePassword } from "@/components/StaffForm";
+ import { BottomSheet } from "@/components/BottomSheet";
+ import { Avatar } from "@/components/Avatar";
++import { StaffTickets } from "@/components/StaffTickets";
+ import { Button, Card, ErrorNote } from "@/components/ui";
+ 
+ export default function EditStaffPage() {
+@@ -20,6 +21,8 @@ export default function EditStaffPage() {
+   const [password, setPassword] = useState("");
+   const [busy, setBusy] = useState(false);
+   const [error, setError] = useState<string | null>(null);
++  // Field staff open on their tickets; everyone else only has details.
++  const [tab, setTab] = useState<"tickets" | "details">("tickets");
+   // Later this comes from the Supabase session.
+   const isMe = id === DEMO_USERS.admin;
+ 
+@@ -94,42 +97,74 @@ export default function EditStaffPage() {
+           </div>
+         </div>
+ 
+-        <StaffForm
+-          key={`${staff.id}-${staff.role}-${staff.areaId}-${staff.fullName}`}
+-          initial={{ fullName: staff.fullName, email: staff.email ?? "", phone: staff.phone, role: staff.role, areaId: staff.areaId }}
+-          lockRole={isMe}
+-          submitLabel="Save changes"
+-          onSubmit={async (input) => {
+-            await updateStaff(id, input);
+-            setNotice("Changes saved.");
+-            await load();
+-            window.scrollTo(0, 0);
+-          }}
+-        />
++        {staff.role === "field_staff" && (
++          <div className="mb-4 grid grid-cols-2 border-b border-line" role="tablist">
++            {(
++              [
++                ["tickets", "Tickets"],
++                ["details", "Details"],
++              ] as const
++            ).map(([key, label]) => (
++              <button
++                key={key}
++                role="tab"
++                aria-selected={tab === key}
++                onClick={() => {
++                  setTab(key);
++                  setNotice(null);
++                }}
++                className={`-mb-px min-h-12 border-b-2 text-[15px] font-semibold ${
++                  tab === key ? "border-primary text-primary" : "border-transparent text-muted"
++                }`}
++              >
++                {label}
++              </button>
++            ))}
++          </div>
++        )}
+ 
+-        <h2 className="mb-2 mt-8 px-1 text-[15px] font-semibold text-muted">Account</h2>
+-        <Card className="divide-y divide-line">
+-          <button type="button" onClick={() => openSheet("password")} className="flex w-full items-center gap-3 px-4 py-4 text-left active:bg-surface-2">
+-            <KeyRound className="size-5 text-primary" />
+-            <span className="flex-1">
+-              <span className="block font-semibold">Set a new password</span>
+-              <span className="block text-sm text-muted">For when {first} forgets their password.</span>
+-            </span>
+-          </button>
+-          {!isMe && (
+-            <button type="button" onClick={() => openSheet("active")} className="flex w-full items-center gap-3 px-4 py-4 text-left active:bg-surface-2">
+-              {staff.isActive ? <UserX className="size-5 text-red" /> : <UserCheck className="size-5 text-green" />}
+-              <span className="flex-1">
+-                <span className={`block font-semibold ${staff.isActive ? "text-red" : "text-green"}`}>
+-                  {staff.isActive ? "Deactivate" : "Reactivate"}
+-                </span>
+-                <span className="block text-sm text-muted">
+-                  {staff.isActive ? "Stops sign-in. Their name stays on past tickets." : `Lets ${first} sign in again.`}
++        {staff.role === "field_staff" && tab === "tickets" ? (
++          <StaffTickets staffId={staff.id} firstName={first} />
++        ) : (
++          <>
++            <StaffForm
++              key={`${staff.id}-${staff.role}-${staff.areaId}-${staff.fullName}`}
++              initial={{ fullName: staff.fullName, email: staff.email ?? "", phone: staff.phone, role: staff.role, areaId: staff.areaId }}
++              lockRole={isMe}
++              submitLabel="Save changes"
++              onSubmit={async (input) => {
++                await updateStaff(id, input);
++                setNotice("Changes saved.");
++                await load();
++                window.scrollTo(0, 0);
++              }}
++            />
++
++            <h2 className="mb-2 mt-8 px-1 text-[15px] font-semibold text-muted">Account</h2>
++            <Card className="divide-y divide-line">
++              <button type="button" onClick={() => openSheet("password")} className="flex w-full items-center gap-3 px-4 py-4 text-left active:bg-surface-2">
++                <KeyRound className="size-5 text-primary" />
++                <span className="flex-1">
++                  <span className="block font-semibold">Set a new password</span>
++                  <span className="block text-sm text-muted">For when {first} forgets their password.</span>
+                 </span>
+-              </span>
+-            </button>
+-          )}
+-        </Card>
++              </button>
++              {!isMe && (
++                <button type="button" onClick={() => openSheet("active")} className="flex w-full items-center gap-3 px-4 py-4 text-left active:bg-surface-2">
++                  {staff.isActive ? <UserX className="size-5 text-red" /> : <UserCheck className="size-5 text-green" />}
++                  <span className="flex-1">
++                    <span className={`block font-semibold ${staff.isActive ? "text-red" : "text-green"}`}>
++                      {staff.isActive ? "Deactivate" : "Reactivate"}
++                    </span>
++                    <span className="block text-sm text-muted">
++                      {staff.isActive ? "Stops sign-in. Their name stays on past tickets." : `Lets ${first} sign in again.`}
++                    </span>
++                  </span>
++                </button>
++              )}
++            </Card>
++          </>
++        )}
+       </div>
+ 
+       <BottomSheet open={sheet === "password"} onClose={() => !busy && setSheet(null)} title="Set a new password">
+diff --git a/app/admin/tickets/[id]/page.tsx b/app/admin/tickets/[id]/page.tsx
+new file mode 100644
+index 0000000..90aa385
+--- /dev/null
++++ b/app/admin/tickets/[id]/page.tsx
+@@ -0,0 +1,6 @@
++import { TicketManageView } from "@/components/TicketManageView";
++
++// Admins open tickets from a staff member's page; Back returns there.
++export default function AdminTicketPage() {
++  return <TicketManageView backHref="/admin" />;
++}
+diff --git a/app/office/tickets/[id]/page.tsx b/app/office/tickets/[id]/page.tsx
+index c4c038c..a74e84b 100644
+--- a/app/office/tickets/[id]/page.tsx
++++ b/app/office/tickets/[id]/page.tsx
+@@ -1,340 +1,5 @@
+-"use client";
+-
+-import { useParams, useSearchParams } from "next/navigation";
+-import { Suspense, useCallback, useEffect, useState } from "react";
+-import { CheckCircle2, MapPin, Phone, UserRound } from "lucide-react";
+-import {
+-  assignTicket,
+-  cancelTicket,
+-  getFieldStaff,
+-  getOfficeTicket,
+-  resolveEnquiry,
+-  updateSlot,
+-  type FieldStaffOption,
+-  type OfficeTicketDetail,
+-} from "@/lib/data/office";
+-import { formatDateTime, formatLandline, typeLabel, unitLabel } from "@/lib/format";
+-import { needsItems } from "@/lib/types";
+-import { PageHeader } from "@/components/PageHeader";
+-import { StatusBadge } from "@/components/StatusBadge";
+-import { TicketTypeIcon } from "@/components/TicketTypeIcon";
+-import { Row, VisitCard } from "@/components/TicketParts";
+-import { StaffPicker } from "@/components/StaffPicker";
+-import { SlotPicker, type SlotValue } from "@/components/SlotPicker";
+-import { SlotLine } from "@/components/SlotLine";
+-import { BottomSheet } from "@/components/BottomSheet";
+-import { Button, Card, ErrorNote, SectionTitle } from "@/components/ui";
++import { TicketManageView } from "@/components/TicketManageView";
+ 
+ export default function OfficeTicketPage() {
+-  return (
+-    <Suspense>
+-      <OfficeTicket />
+-    </Suspense>
+-  );
+-}
+-
+-function OfficeTicket() {
+-  const { id } = useParams<{ id: string }>();
+-  const created = useSearchParams().get("created") === "1";
+-  const [ticket, setTicket] = useState<OfficeTicketDetail | null | undefined>(undefined);
+-  const [staff, setStaff] = useState<FieldStaffOption[]>([]);
+-  const [sheet, setSheet] = useState<"assign" | "cancel" | "slot" | null>(null);
+-  const [slotPick, setSlotPick] = useState<SlotValue | null>(null);
+-  const [pick, setPick] = useState<string | null>(null);
+-  const [busy, setBusy] = useState(false);
+-  const [error, setError] = useState<string | null>(null);
+-  const [notice, setNotice] = useState<string | null>(null);
+-
+-  const load = useCallback(async () => {
+-    const t = await getOfficeTicket(id);
+-    setTicket(t);
+-    if (t) setStaff(await getFieldStaff(t.customer.areaId));
+-  }, [id]);
+-
+-  useEffect(() => {
+-    load();
+-  }, [load]);
+-
+-  const run = async (action: () => Promise<void>, done: string) => {
+-    setBusy(true);
+-    setError(null);
+-    try {
+-      await action();
+-      setSheet(null);
+-      setNotice(done);
+-      await load();
+-    } catch (e) {
+-      setError((e as Error).message);
+-    } finally {
+-      setBusy(false);
+-    }
+-  };
+-
+-  if (ticket === undefined) {
+-    return (
+-      <>
+-        <PageHeader title="Ticket" backHref="/office" wide />
+-        <div className="mx-auto max-w-6xl px-4 pt-4 lg:px-6">
+-          <div className="h-48 animate-pulse rounded-2xl border border-line bg-surface" />
+-        </div>
+-      </>
+-    );
+-  }
+-  if (ticket === null) {
+-    return (
+-      <>
+-        <PageHeader title="Ticket not found" backHref="/office" wide />
+-        <p className="mx-auto max-w-6xl px-6 pt-8 text-muted">This ticket doesn&rsquo;t exist or was removed.</p>
+-      </>
+-    );
+-  }
+-
+-  const { customer } = ticket;
+-  const canAssign = ticket.status === "open" || ticket.status === "assigned";
+-  const canCancel = canAssign;
+-  const canResolve = ticket.type === "enquiry" && canAssign;
+-  const banner =
+-    notice ??
+-    (created
+-      ? ticket.status === "completed"
+-        ? `${ticket.ticketNo} saved and closed.`
+-        : ticket.assignee
+-          ? `${ticket.ticketNo} created and assigned to ${ticket.assignee.fullName}.`
+-          : `${ticket.ticketNo} created. It's waiting in Unassigned.`
+-      : null);
+-
+-  return (
+-    <>
+-      <PageHeader title={ticket.ticketNo} subtitle={typeLabel[ticket.type]} backHref="/office" wide />
+-
+-      <div className="mx-auto max-w-6xl px-4 pb-10 pt-4 lg:px-6">
+-        {banner && (
+-          <p role="status" className="mb-4 flex items-center gap-2 rounded-xl bg-green-soft px-4 py-3 text-[15px] font-medium text-green">
+-            <CheckCircle2 className="size-5 shrink-0" /> {banner}
+-          </p>
+-        )}
+-        {error && !sheet && (
+-          <div className="mb-4">
+-            <ErrorNote>{error}</ErrorNote>
+-          </div>
+-        )}
+-
+-        <div className="grid gap-x-6 lg:grid-cols-[1fr_340px]">
+-          {/* Status and actions: first on phones, right column on desktop */}
+-          <div className="lg:order-2">
+-            <Card className="p-4">
+-              <div className="flex items-center justify-between">
+-                <span className="text-[15px] text-muted">Status</span>
+-                <StatusBadge status={ticket.status} view="office" />
+-              </div>
+-              <div className="mt-4 flex items-center gap-3">
+-                <span className="grid size-10 place-items-center rounded-full bg-surface-2 text-muted">
+-                  <UserRound className="size-5" />
+-                </span>
+-                <div className="min-w-0 flex-1">
+-                  <p className="text-sm text-muted">Assigned to</p>
+-                  <p className="truncate font-semibold">{ticket.assignee?.fullName ?? "Nobody yet"}</p>
+-                </div>
+-                {ticket.assignee && (
+-                  <a
+-                    href={`tel:${ticket.assignee.phone}`}
+-                    className="grid size-11 place-items-center rounded-full bg-primary-soft text-primary"
+-                    aria-label={`Call ${ticket.assignee.fullName}`}
+-                  >
+-                    <Phone className="size-5" />
+-                  </a>
+-                )}
+-              </div>
+-
+-              {ticket.type !== "enquiry" || ticket.assignee ? (
+-                <div className="mt-4 flex items-center gap-3 border-t border-line pt-4">
+-                  <div className="min-w-0 flex-1">
+-                    <p className="text-sm text-muted">Visit time</p>
+-                    <SlotLine ticket={ticket} className="mt-0.5 text-[15px]" />
+-                  </div>
+-                  {canAssign && (
+-                    <button
+-                      type="button"
+-                      onClick={() => {
+-                        setSlotPick(ticket.slotStart && ticket.slotEnd ? { start: ticket.slotStart, end: ticket.slotEnd } : null);
+-                        setError(null);
+-                        setSheet("slot");
+-                      }}
+-                      className="min-h-10 shrink-0 rounded-lg px-3 font-semibold text-primary active:bg-primary-soft"
+-                    >
+-                      Change
+-                    </button>
+-                  )}
+-                </div>
+-              ) : null}
+-
+-              {(canAssign || canResolve || canCancel) && (
+-                <div className="mt-4 grid gap-2">
+-                  {canAssign && (
+-                    <Button
+-                      onClick={() => {
+-                        setPick(ticket.assignedTo ?? staff.find((s) => s.areaId === customer.areaId)?.id ?? null);
+-                        setError(null);
+-                        setSheet("assign");
+-                      }}
+-                    >
+-                      {ticket.assignee ? "Reassign" : "Assign field staff"}
+-                    </Button>
+-                  )}
+-                  {canResolve && (
+-                    <Button variant="secondary" loading={busy && !sheet} onClick={() => run(() => resolveEnquiry(id), "Enquiry closed.")}>
+-                      Close enquiry
+-                    </Button>
+-                  )}
+-                  {canCancel && (
+-                    <Button variant="danger-ghost" onClick={() => { setError(null); setSheet("cancel"); }}>
+-                      Cancel ticket
+-                    </Button>
+-                  )}
+-                </div>
+-              )}
+-              {ticket.status === "in_progress" && (
+-                <p className="mt-4 text-sm text-muted">
+-                  {ticket.assignee?.fullName.split(" ")[0]} is on site. The ticket can be changed after the visit ends.
+-                </p>
+-              )}
+-            </Card>
+-
+-            <Card className="mt-4 divide-y divide-line">
+-              <Row label="Created" value={formatDateTime(ticket.createdAt)} />
+-              <Row label="Created by" value={ticket.createdByName} />
+-              {ticket.closedAt && (
+-                <Row label={ticket.status === "cancelled" ? "Cancelled" : "Closed"} value={formatDateTime(ticket.closedAt)} />
+-              )}
+-            </Card>
+-          </div>
+-
+-          <div className="lg:order-1 lg:[&>h2:first-child]:mt-0">
+-            <SectionTitle>Customer</SectionTitle>
+-            <Card className="p-4">
+-              <div className="flex items-start gap-3">
+-                <TicketTypeIcon type={ticket.type} size="lg" />
+-                <div className="min-w-0">
+-                  <p className="text-xl font-semibold leading-tight">{customer.name}</p>
+-                  <p className="mt-1 font-mono text-[17px] tabular-nums">{formatLandline(customer.customerId)}</p>
+-                </div>
+-              </div>
+-              <p className="mt-4 flex items-start gap-2 text-[15px]">
+-                <MapPin className="mt-0.5 size-[18px] shrink-0 text-muted" />
+-                <span>
+-                  {customer.address}
+-                  {ticket.area && <span className="text-muted">, {ticket.area.name}</span>}
+-                </span>
+-              </p>
+-              <a href={`tel:${customer.phone}`} className="mt-2 flex items-center gap-2 text-[15px] font-medium text-primary">
+-                <Phone className="size-[18px]" /> {customer.phone}
+-              </a>
+-            </Card>
+-
+-            <SectionTitle>Request</SectionTitle>
+-            <Card className="divide-y divide-line">
+-              {ticket.issueType && <Row label="Complaint type" value={ticket.issueType.name} />}
+-              <div className="px-4 py-3">
+-                <p className="text-sm text-muted">Description</p>
+-                <p className="mt-1 text-[15px] leading-relaxed">{ticket.description}</p>
+-              </div>
+-            </Card>
+-
+-            {ticket.workLogs.length > 0 && (
+-              <>
+-                <SectionTitle>Site visits</SectionTitle>
+-                <div className="space-y-3">
+-                  {ticket.workLogs.map((log) => (
+-                    <VisitCard key={log.id} log={log} />
+-                  ))}
+-                </div>
+-              </>
+-            )}
+-
+-            {ticket.status === "completed" && ticket.type !== "enquiry" && (
+-              <>
+-                <SectionTitle>Items used</SectionTitle>
+-                {needsItems(ticket) ? (
+-                  <Card className="p-4 text-[15px] text-amber-ink">
+-                    Not added yet. {ticket.assignee?.fullName.split(" ")[0]} adds them at the end of the day.
+-                  </Card>
+-                ) : ticket.items.length === 0 ? (
+-                  <Card className="p-4 text-[15px] text-muted">No items were used on this job.</Card>
+-                ) : (
+-                  <Card className="divide-y divide-line">
+-                    {ticket.items.map((ti) => (
+-                      <Row key={ti.id} label={ti.item.name} value={`${ti.quantity} ${unitLabel[ti.item.unit]}`} strong />
+-                    ))}
+-                  </Card>
+-                )}
+-              </>
+-            )}
+-          </div>
+-        </div>
+-      </div>
+-
+-      <BottomSheet open={sheet === "assign"} onClose={() => !busy && setSheet(null)} title={ticket.assignee ? "Reassign ticket" : "Assign field staff"}>
+-        <StaffPicker
+-          staff={staff}
+-          areaId={customer.areaId}
+-          areaName={ticket.area?.name ?? ""}
+-          value={pick}
+-          onChange={setPick}
+-        />
+-        {error && sheet === "assign" && (
+-          <div className="mt-3">
+-            <ErrorNote>{error}</ErrorNote>
+-          </div>
+-        )}
+-        <Button
+-          className="mt-4 w-full"
+-          loading={busy}
+-          disabled={!pick || pick === ticket.assignedTo}
+-          onClick={() => {
+-            const name = staff.find((s) => s.id === pick)?.fullName ?? "";
+-            run(() => assignTicket(id, pick!), `Assigned to ${name}.`);
+-          }}
+-        >
+-          {ticket.assignee ? "Reassign" : "Assign"}
+-        </Button>
+-      </BottomSheet>
+-
+-      <BottomSheet open={sheet === "slot"} onClose={() => !busy && setSheet(null)} title="Change visit time">
+-        <SlotPicker value={slotPick} onChange={setSlotPick} />
+-        {error && sheet === "slot" && (
+-          <div className="mt-3">
+-            <ErrorNote>{error}</ErrorNote>
+-          </div>
+-        )}
+-        <Button
+-          className="mt-4 w-full"
+-          loading={busy}
+-          onClick={() => run(() => updateSlot(id, slotPick?.start ?? null, slotPick?.end ?? null), "Visit time updated.")}
+-        >
+-          Save visit time
+-        </Button>
+-      </BottomSheet>
+-
+-      <BottomSheet open={sheet === "cancel"} onClose={() => !busy && setSheet(null)} title="Cancel this ticket?">
+-        <p className="text-[15px] text-muted">
+-          {ticket.assignee
+-            ? `It will be removed from ${ticket.assignee.fullName}'s list. This can't be undone.`
+-            : "The ticket will be closed. This can't be undone."}
+-        </p>
+-        {error && sheet === "cancel" && (
+-          <div className="mt-3">
+-            <ErrorNote>{error}</ErrorNote>
+-          </div>
+-        )}
+-        <div className="mt-4 grid grid-cols-2 gap-2">
+-          <Button variant="secondary" onClick={() => setSheet(null)} disabled={busy}>
+-            Keep ticket
+-          </Button>
+-          <Button variant="danger" loading={busy} onClick={() => run(() => cancelTicket(id), "Ticket cancelled.")}>
+-            Cancel ticket
+-          </Button>
+-        </div>
+-      </BottomSheet>
+-    </>
+-  );
++  return <TicketManageView backHref="/office" />;
+ }
+diff --git a/components/AppShell.tsx b/components/AppShell.tsx
+index 86eaa71..0640acb 100644
+--- a/components/AppShell.tsx
++++ b/components/AppShell.tsx
+@@ -32,7 +32,7 @@ const NAV: Record<Section, NavItem[]> = {
+     { href: "/office/profile", label: "Profile", icon: UserRound },
+   ],
+   admin: [
+-    { href: "/admin", label: "Staff", icon: Users, match: /^\/admin(\/staff(\/.*)?)?$/ },
++    { href: "/admin", label: "Staff", icon: Users, match: /^\/admin(\/(staff|tickets)(\/.*)?)?$/ },
+     { href: "/admin/settings", label: "Settings", icon: Settings2 },
+     { href: "/admin/profile", label: "Profile", icon: UserRound },
+   ],
+diff --git a/components/StaffTickets.tsx b/components/StaffTickets.tsx
+new file mode 100644
+index 0000000..2bee912
+--- /dev/null
++++ b/components/StaffTickets.tsx
+@@ -0,0 +1,185 @@
++"use client";
++
++import Link from "next/link";
++import { useEffect, useMemo, useState } from "react";
++import { ChevronRight, ClipboardList, MapPin } from "lucide-react";
++import { getStaffTickets } from "@/lib/data/admin";
++import { formatLandline, formatTime, timeAgo, typeLabel } from "@/lib/format";
++import type { TicketSummary } from "@/lib/types";
++import { needsItems } from "@/lib/types";
++import { StatusBadge } from "@/components/StatusBadge";
++import { TicketTypeIcon } from "@/components/TicketTypeIcon";
++import { SlotLine } from "@/components/SlotLine";
++import { EmptyState, SectionTitle, SkeletonList } from "@/components/ui";
++
++type View = "active" | "completed";
++
++/**
++ * A field staff member's tickets as admins see them: what they're doing now,
++ * what's still to do, and finished jobs (with those missing items flagged).
++ */
++export function StaffTickets({ staffId, firstName }: { staffId: string; firstName: string }) {
++  const [tickets, setTickets] = useState<TicketSummary[] | null>(null);
++  const [view, setView] = useState<View>("active");
++
++  useEffect(() => {
++    getStaffTickets(staffId).then(setTickets);
++  }, [staffId]);
++
++  const groups = useMemo(() => {
++    const list = tickets ?? [];
++    return {
++      onsite: list.filter((t) => t.status === "in_progress"),
++      // Same order as the field staff's own list: earliest visit time first.
++      todo: list
++        .filter((t) => t.status === "assigned")
++        .sort(
++          (a, b) =>
++            (a.slotStart ?? "9999").localeCompare(b.slotStart ?? "9999") ||
++            a.createdAt.localeCompare(b.createdAt),
++        ),
++      completed: list
++        .filter((t) => t.status === "completed")
++        .sort((a, b) => (b.closedAt ?? "").localeCompare(a.closedAt ?? "")),
++    };
++  }, [tickets]);
++
++  const pendingItems = groups.completed.filter(needsItems).length;
++  const activeCount = groups.onsite.length + groups.todo.length;
++
++  return (
++    <div>
++      <div className="grid grid-cols-3 gap-2">
++        <Stat label="Onsite now" value={tickets ? groups.onsite.length : undefined} />
++        <Stat label="To do" value={tickets ? groups.todo.length : undefined} />
++        <Stat label="Items pending" value={tickets ? pendingItems : undefined} warn={pendingItems > 0} />
++      </div>
++
++      <div className="mt-4 grid grid-cols-2 rounded-xl bg-surface-2 p-1 lg:max-w-sm" role="tablist">
++        {(
++          [
++            ["active", "Active", activeCount],
++            ["completed", "Completed", groups.completed.length],
++          ] as const
++        ).map(([key, label, count]) => (
++          <button
++            key={key}
++            role="tab"
++            aria-selected={view === key}
++            onClick={() => setView(key)}
++            className={`min-h-10 rounded-lg text-[15px] font-semibold ${
++              view === key ? "bg-surface text-ink shadow-sm" : "text-muted"
++            }`}
++          >
++            {label}
++            {tickets && <span className="ml-1.5 tabular-nums text-muted">{count}</span>}
++          </button>
++        ))}
++      </div>
++
++      {!tickets ? (
++        <div className="mt-4">
++          <SkeletonList count={2} />
++        </div>
++      ) : view === "active" ? (
++        activeCount === 0 ? (
++          <EmptyState
++            icon={<ClipboardList className="size-8" />}
++            title="No open tickets"
++            body={`${firstName} has nothing assigned right now.`}
++          />
++        ) : (
++          <>
++            {groups.onsite.length > 0 && (
++              <>
++                <SectionTitle>Onsite now</SectionTitle>
++                <List tickets={groups.onsite} />
++              </>
++            )}
++            {groups.todo.length > 0 && (
++              <>
++                <SectionTitle>To do</SectionTitle>
++                <List tickets={groups.todo} />
++              </>
++            )}
++          </>
++        )
++      ) : groups.completed.length === 0 ? (
++        <EmptyState
++          icon={<ClipboardList className="size-8" />}
++          title="Nothing completed yet"
++          body={`Tickets ${firstName} completes will be listed here.`}
++        />
++      ) : (
++        <div className="mt-4">
++          <List tickets={groups.completed} />
++        </div>
++      )}
++    </div>
++  );
++}
++
++function Stat({ label, value, warn }: { label: string; value: number | undefined; warn?: boolean }) {
++  return (
++    <div className={`rounded-2xl border px-3 py-2.5 ${warn ? "border-amber/40 bg-amber-soft" : "border-line bg-surface"}`}>
++      <p className={`text-[13px] font-medium leading-tight ${warn ? "text-amber-ink" : "text-muted"}`}>{label}</p>
++      <p className={`mt-0.5 text-2xl font-semibold tabular-nums ${warn ? "text-amber-ink" : ""}`}>
++        {value === undefined ? <span className="inline-block h-7 w-8 animate-pulse rounded bg-surface-2" /> : value}
++      </p>
++    </div>
++  );
++}
++
++function List({ tickets }: { tickets: TicketSummary[] }) {
++  return (
++    <div className="grid gap-3 lg:grid-cols-2">
++      {tickets.map((t) => (
++        <TicketRow key={t.id} t={t} />
++      ))}
++    </div>
++  );
++}
++
++function TicketRow({ t }: { t: TicketSummary }) {
++  const open = t.status === "assigned" || t.status === "in_progress";
++  return (
++    <Link
++      href={`/admin/tickets/${t.id}`}
++      className={`flex gap-3 rounded-2xl border bg-surface p-4 active:bg-surface-2 lg:hover:bg-surface-2 ${
++        t.status === "in_progress" ? "border-primary ring-1 ring-primary" : "border-line"
++      }`}
++    >
++      <TicketTypeIcon type={t.type} />
++      <div className="min-w-0 flex-1">
++        <div className="flex items-start justify-between gap-2">
++          <div className="min-w-0">
++            <p className="text-[13px] font-medium text-muted">
++              {t.ticketNo}, {t.issueType?.name ?? typeLabel[t.type]}
++            </p>
++            <p className="mt-0.5 truncate text-[17px] font-semibold">{t.customer.name}</p>
++          </div>
++          <ChevronRight className="mt-3 size-5 shrink-0 text-muted/60" />
++        </div>
++        <p className="mt-0.5 font-mono text-sm tabular-nums text-ink/80">{formatLandline(t.customer.customerId)}</p>
++        <p className="mt-2 flex items-start gap-1.5 text-sm text-muted">
++          <MapPin className="mt-0.5 size-4 shrink-0" />
++          <span className="line-clamp-1">
++            {t.customer.address}
++            {t.area && `, ${t.area.name}`}
++          </span>
++        </p>
++        {t.status === "assigned" && <SlotLine ticket={t} className="mt-2" />}
++        {t.status === "in_progress" && t.activeLog && (
++          <p className="mt-2 text-sm font-semibold text-primary">Onsite since {formatTime(t.activeLog.startTime)}</p>
++        )}
++        <div className="mt-3 flex flex-wrap items-center gap-2">
++          <StatusBadge status={t.status} view="office" />
++          {needsItems(t) && (
++            <span className="rounded-full bg-amber-soft px-2.5 py-1 text-xs font-semibold text-amber-ink">Items not added</span>
++          )}
++          {!open && t.closedAt && <span className="text-xs text-muted">Closed {timeAgo(t.closedAt)}</span>}
++        </div>
++      </div>
++    </Link>
++  );
++}
+diff --git a/components/TicketManageView.tsx b/components/TicketManageView.tsx
+new file mode 100644
+index 0000000..9c4edee
+--- /dev/null
++++ b/components/TicketManageView.tsx
+@@ -0,0 +1,344 @@
++"use client";
++
++import { useParams, useSearchParams } from "next/navigation";
++import { Suspense, useCallback, useEffect, useState } from "react";
++import { CheckCircle2, MapPin, Phone, UserRound } from "lucide-react";
++import {
++  assignTicket,
++  cancelTicket,
++  getFieldStaff,
++  getOfficeTicket,
++  resolveEnquiry,
++  updateSlot,
++  type FieldStaffOption,
++  type OfficeTicketDetail,
++} from "@/lib/data/office";
++import { formatDateTime, formatLandline, typeLabel, unitLabel } from "@/lib/format";
++import { needsItems } from "@/lib/types";
++import { PageHeader } from "@/components/PageHeader";
++import { StatusBadge } from "@/components/StatusBadge";
++import { TicketTypeIcon } from "@/components/TicketTypeIcon";
++import { Row, VisitCard } from "@/components/TicketParts";
++import { StaffPicker } from "@/components/StaffPicker";
++import { SlotPicker, type SlotValue } from "@/components/SlotPicker";
++import { SlotLine } from "@/components/SlotLine";
++import { BottomSheet } from "@/components/BottomSheet";
++import { Button, Card, ErrorNote, SectionTitle } from "@/components/ui";
++
++/**
++ * Full ticket view with assign, reassign, change visit time, close enquiry
++ * and cancel. Used by office staff and by admins (from a staff member's page).
++ */
++export function TicketManageView({ backHref }: { backHref: string }) {
++  return (
++    <Suspense>
++      <TicketManage backHref={backHref} />
++    </Suspense>
++  );
++}
++
++function TicketManage({ backHref }: { backHref: string }) {
++  const { id } = useParams<{ id: string }>();
++  const created = useSearchParams().get("created") === "1";
++  const [ticket, setTicket] = useState<OfficeTicketDetail | null | undefined>(undefined);
++  const [staff, setStaff] = useState<FieldStaffOption[]>([]);
++  const [sheet, setSheet] = useState<"assign" | "cancel" | "slot" | null>(null);
++  const [slotPick, setSlotPick] = useState<SlotValue | null>(null);
++  const [pick, setPick] = useState<string | null>(null);
++  const [busy, setBusy] = useState(false);
++  const [error, setError] = useState<string | null>(null);
++  const [notice, setNotice] = useState<string | null>(null);
++
++  const load = useCallback(async () => {
++    const t = await getOfficeTicket(id);
++    setTicket(t);
++    if (t) setStaff(await getFieldStaff(t.customer.areaId));
++  }, [id]);
++
++  useEffect(() => {
++    load();
++  }, [load]);
++
++  const run = async (action: () => Promise<void>, done: string) => {
++    setBusy(true);
++    setError(null);
++    try {
++      await action();
++      setSheet(null);
++      setNotice(done);
++      await load();
++    } catch (e) {
++      setError((e as Error).message);
++    } finally {
++      setBusy(false);
++    }
++  };
++
++  if (ticket === undefined) {
++    return (
++      <>
++        <PageHeader title="Ticket" backHref={backHref} wide />
++        <div className="mx-auto max-w-6xl px-4 pt-4 lg:px-6">
++          <div className="h-48 animate-pulse rounded-2xl border border-line bg-surface" />
++        </div>
++      </>
++    );
++  }
++  if (ticket === null) {
++    return (
++      <>
++        <PageHeader title="Ticket not found" backHref={backHref} wide />
++        <p className="mx-auto max-w-6xl px-6 pt-8 text-muted">This ticket doesn&rsquo;t exist or was removed.</p>
++      </>
++    );
++  }
++
++  const { customer } = ticket;
++  const canAssign = ticket.status === "open" || ticket.status === "assigned";
++  const canCancel = canAssign;
++  const canResolve = ticket.type === "enquiry" && canAssign;
++  const banner =
++    notice ??
++    (created
++      ? ticket.status === "completed"
++        ? `${ticket.ticketNo} saved and closed.`
++        : ticket.assignee
++          ? `${ticket.ticketNo} created and assigned to ${ticket.assignee.fullName}.`
++          : `${ticket.ticketNo} created. It's waiting in Unassigned.`
++      : null);
++
++  return (
++    <>
++      <PageHeader title={ticket.ticketNo} subtitle={typeLabel[ticket.type]} backHref={backHref} wide />
++
++      <div className="mx-auto max-w-6xl px-4 pb-10 pt-4 lg:px-6">
++        {banner && (
++          <p role="status" className="mb-4 flex items-center gap-2 rounded-xl bg-green-soft px-4 py-3 text-[15px] font-medium text-green">
++            <CheckCircle2 className="size-5 shrink-0" /> {banner}
++          </p>
++        )}
++        {error && !sheet && (
++          <div className="mb-4">
++            <ErrorNote>{error}</ErrorNote>
++          </div>
++        )}
++
++        <div className="grid gap-x-6 lg:grid-cols-[1fr_340px]">
++          {/* Status and actions: first on phones, right column on desktop */}
++          <div className="lg:order-2">
++            <Card className="p-4">
++              <div className="flex items-center justify-between">
++                <span className="text-[15px] text-muted">Status</span>
++                <StatusBadge status={ticket.status} view="office" />
++              </div>
++              <div className="mt-4 flex items-center gap-3">
++                <span className="grid size-10 place-items-center rounded-full bg-surface-2 text-muted">
++                  <UserRound className="size-5" />
++                </span>
++                <div className="min-w-0 flex-1">
++                  <p className="text-sm text-muted">Assigned to</p>
++                  <p className="truncate font-semibold">{ticket.assignee?.fullName ?? "Nobody yet"}</p>
++                </div>
++                {ticket.assignee && (
++                  <a
++                    href={`tel:${ticket.assignee.phone}`}
++                    className="grid size-11 place-items-center rounded-full bg-primary-soft text-primary"
++                    aria-label={`Call ${ticket.assignee.fullName}`}
++                  >
++                    <Phone className="size-5" />
++                  </a>
++                )}
++              </div>
++
++              {ticket.type !== "enquiry" || ticket.assignee ? (
++                <div className="mt-4 flex items-center gap-3 border-t border-line pt-4">
++                  <div className="min-w-0 flex-1">
++                    <p className="text-sm text-muted">Visit time</p>
++                    <SlotLine ticket={ticket} className="mt-0.5 text-[15px]" />
++                  </div>
++                  {canAssign && (
++                    <button
++                      type="button"
++                      onClick={() => {
++                        setSlotPick(ticket.slotStart && ticket.slotEnd ? { start: ticket.slotStart, end: ticket.slotEnd } : null);
++                        setError(null);
++                        setSheet("slot");
++                      }}
++                      className="min-h-10 shrink-0 rounded-lg px-3 font-semibold text-primary active:bg-primary-soft"
++                    >
++                      Change
++                    </button>
++                  )}
++                </div>
++              ) : null}
++
++              {(canAssign || canResolve || canCancel) && (
++                <div className="mt-4 grid gap-2">
++                  {canAssign && (
++                    <Button
++                      onClick={() => {
++                        setPick(ticket.assignedTo ?? staff.find((s) => s.areaId === customer.areaId)?.id ?? null);
++                        setError(null);
++                        setSheet("assign");
++                      }}
++                    >
++                      {ticket.assignee ? "Reassign" : "Assign field staff"}
++                    </Button>
++                  )}
++                  {canResolve && (
++                    <Button variant="secondary" loading={busy && !sheet} onClick={() => run(() => resolveEnquiry(id), "Enquiry closed.")}>
++                      Close enquiry
++                    </Button>
++                  )}
++                  {canCancel && (
++                    <Button variant="danger-ghost" onClick={() => { setError(null); setSheet("cancel"); }}>
++                      Cancel ticket
++                    </Button>
++                  )}
++                </div>
++              )}
++              {ticket.status === "in_progress" && (
++                <p className="mt-4 text-sm text-muted">
++                  {ticket.assignee?.fullName.split(" ")[0]} is on site. The ticket can be changed after the visit ends.
++                </p>
++              )}
++            </Card>
++
++            <Card className="mt-4 divide-y divide-line">
++              <Row label="Created" value={formatDateTime(ticket.createdAt)} />
++              <Row label="Created by" value={ticket.createdByName} />
++              {ticket.closedAt && (
++                <Row label={ticket.status === "cancelled" ? "Cancelled" : "Closed"} value={formatDateTime(ticket.closedAt)} />
++              )}
++            </Card>
++          </div>
++
++          <div className="lg:order-1 lg:[&>h2:first-child]:mt-0">
++            <SectionTitle>Customer</SectionTitle>
++            <Card className="p-4">
++              <div className="flex items-start gap-3">
++                <TicketTypeIcon type={ticket.type} size="lg" />
++                <div className="min-w-0">
++                  <p className="text-xl font-semibold leading-tight">{customer.name}</p>
++                  <p className="mt-1 font-mono text-[17px] tabular-nums">{formatLandline(customer.customerId)}</p>
++                </div>
++              </div>
++              <p className="mt-4 flex items-start gap-2 text-[15px]">
++                <MapPin className="mt-0.5 size-[18px] shrink-0 text-muted" />
++                <span>
++                  {customer.address}
++                  {ticket.area && <span className="text-muted">, {ticket.area.name}</span>}
++                </span>
++              </p>
++              <a href={`tel:${customer.phone}`} className="mt-2 flex items-center gap-2 text-[15px] font-medium text-primary">
++                <Phone className="size-[18px]" /> {customer.phone}
++              </a>
++            </Card>
++
++            <SectionTitle>Request</SectionTitle>
++            <Card className="divide-y divide-line">
++              {ticket.issueType && <Row label="Complaint type" value={ticket.issueType.name} />}
++              <div className="px-4 py-3">
++                <p className="text-sm text-muted">Description</p>
++                <p className="mt-1 text-[15px] leading-relaxed">{ticket.description}</p>
++              </div>
++            </Card>
++
++            {ticket.workLogs.length > 0 && (
++              <>
++                <SectionTitle>Site visits</SectionTitle>
++                <div className="space-y-3">
++                  {ticket.workLogs.map((log) => (
++                    <VisitCard key={log.id} log={log} />
++                  ))}
++                </div>
++              </>
++            )}
++
++            {ticket.status === "completed" && ticket.type !== "enquiry" && (
++              <>
++                <SectionTitle>Items used</SectionTitle>
++                {needsItems(ticket) ? (
++                  <Card className="p-4 text-[15px] text-amber-ink">
++                    Not added yet. {ticket.assignee?.fullName.split(" ")[0]} adds them at the end of the day.
++                  </Card>
++                ) : ticket.items.length === 0 ? (
++                  <Card className="p-4 text-[15px] text-muted">No items were used on this job.</Card>
++                ) : (
++                  <Card className="divide-y divide-line">
++                    {ticket.items.map((ti) => (
++                      <Row key={ti.id} label={ti.item.name} value={`${ti.quantity} ${unitLabel[ti.item.unit]}`} strong />
++                    ))}
++                  </Card>
++                )}
++              </>
++            )}
++          </div>
++        </div>
++      </div>
++
++      <BottomSheet open={sheet === "assign"} onClose={() => !busy && setSheet(null)} title={ticket.assignee ? "Reassign ticket" : "Assign field staff"}>
++        <StaffPicker
++          staff={staff}
++          areaId={customer.areaId}
++          areaName={ticket.area?.name ?? ""}
++          value={pick}
++          onChange={setPick}
++        />
++        {error && sheet === "assign" && (
++          <div className="mt-3">
++            <ErrorNote>{error}</ErrorNote>
++          </div>
++        )}
++        <Button
++          className="mt-4 w-full"
++          loading={busy}
++          disabled={!pick || pick === ticket.assignedTo}
++          onClick={() => {
++            const name = staff.find((s) => s.id === pick)?.fullName ?? "";
++            run(() => assignTicket(id, pick!), `Assigned to ${name}.`);
++          }}
++        >
++          {ticket.assignee ? "Reassign" : "Assign"}
++        </Button>
++      </BottomSheet>
++
++      <BottomSheet open={sheet === "slot"} onClose={() => !busy && setSheet(null)} title="Change visit time">
++        <SlotPicker value={slotPick} onChange={setSlotPick} />
++        {error && sheet === "slot" && (
++          <div className="mt-3">
++            <ErrorNote>{error}</ErrorNote>
++          </div>
++        )}
++        <Button
++          className="mt-4 w-full"
++          loading={busy}
++          onClick={() => run(() => updateSlot(id, slotPick?.start ?? null, slotPick?.end ?? null), "Visit time updated.")}
++        >
++          Save visit time
++        </Button>
++      </BottomSheet>
++
++      <BottomSheet open={sheet === "cancel"} onClose={() => !busy && setSheet(null)} title="Cancel this ticket?">
++        <p className="text-[15px] text-muted">
++          {ticket.assignee
++            ? `It will be removed from ${ticket.assignee.fullName}'s list. This can't be undone.`
++            : "The ticket will be closed. This can't be undone."}
++        </p>
++        {error && sheet === "cancel" && (
++          <div className="mt-3">
++            <ErrorNote>{error}</ErrorNote>
++          </div>
++        )}
++        <div className="mt-4 grid grid-cols-2 gap-2">
++          <Button variant="secondary" onClick={() => setSheet(null)} disabled={busy}>
++            Keep ticket
++          </Button>
++          <Button variant="danger" loading={busy} onClick={() => run(() => cancelTicket(id), "Ticket cancelled.")}>
++            Cancel ticket
++          </Button>
++        </div>
++      </BottomSheet>
++    </>
++  );
++}
+diff --git a/lib/data/admin.ts b/lib/data/admin.ts
+index 45444b5..5ebbf63 100644
+--- a/lib/data/admin.ts
++++ b/lib/data/admin.ts
+@@ -7,8 +7,8 @@
+ // Never call those from the browser, and never expose the service role key.
+ 
+ import * as db from "@/lib/data/mock-data";
+-import { delay, newId, profile, type StaffProfile } from "@/lib/data/shared";
+-import type { Area, IssueType, Item, ItemUnit, Role } from "@/lib/types";
++import { delay, newId, profile, summarise, type StaffProfile } from "@/lib/data/shared";
++import type { Area, IssueType, Item, ItemUnit, Role, TicketSummary } from "@/lib/types";
+ 
+ const ME = db.DEMO_USERS.admin;
+ 
+@@ -143,6 +143,19 @@ export async function resetPassword(id: string, password: string): Promise<void>
+   if (password.length < 8) throw new Error("The password needs at least 8 characters.");
+ }
+ 
++/**
++ * All tickets ever assigned to a field staff member, newest first.
++ * Supabase version: select from tickets where assigned_to = staffId, joined
++ * with customers, areas, issue_types and any open work_logs row.
++ */
++export async function getStaffTickets(staffId: string): Promise<TicketSummary[]> {
++  await delay(200);
++  return db.tickets
++    .filter((t) => t.assignedTo === staffId)
++    .map((t) => summarise(t.id))
++    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
++}
++
+ // Areas ---------------------------------------------------------------------
+ 
+ export type AreaRow = Area & { customers: number; fieldStaff: number };
