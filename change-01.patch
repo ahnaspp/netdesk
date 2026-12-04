@@ -1,0 +1,1175 @@
+diff --git a/README.md b/README.md
+index 83c2fe7..4c97b86 100644
+--- a/README.md
++++ b/README.md
+@@ -32,7 +32,8 @@ Open http://localhost:3000 and sign in with any 10-digit mobile number and any p
+ | New ticket: find customer by landline ID, phone or name, or add a new one; warns about open tickets; pick type, complaint type and description; assign to area staff by workload | `/office/tickets/new` |
+ | Ticket details: assign or reassign, close enquiry, cancel, view visits with locations and items used | `/office/tickets/[id]` |
+ | Profile | `/office/profile` |
+-| **Admin:** staff list with search and role filters (cards on phone, table on desktop) | `/admin` |
++| **Admin:** tickets list (opens first after sign-in) with search, status chips, and type, area and staff filters; filters stay set after opening a ticket | `/admin` |
++| Staff list with search and role filters (cards on phone, table on desktop) | `/admin/staff` |
+ | Add staff: name, mobile, email, role, area for field staff, generated temporary password, share sign-in details | `/admin/staff/new` |
+ | Staff page: for field staff, a Tickets tab (onsite now, to do, completed, items not added) and a Details tab; other roles show details only | `/admin/staff/[id]` |
+ | Ticket details from a staff member's tickets: same actions as office staff (reassign, change visit time, cancel) | `/admin/tickets/[id]` |
+diff --git a/app/admin/page.tsx b/app/admin/page.tsx
+index 0d655db..5145bb8 100644
+--- a/app/admin/page.tsx
++++ b/app/admin/page.tsx
+@@ -1,187 +1,6 @@
+-"use client";
++import { TicketListView } from "@/components/TicketListView";
+ 
+-import Link from "next/link";
+-import { useRouter } from "next/navigation";
+-import { useEffect, useMemo, useState } from "react";
+-import { ChevronRight, MapPin, Search, UserPlus, Users } from "lucide-react";
+-import { listStaff, type StaffRow } from "@/lib/data/admin";
+-import { roleLabel } from "@/lib/format";
+-import type { Role } from "@/lib/types";
+-import { PageHeader } from "@/components/PageHeader";
+-import { EmptyState, SkeletonList } from "@/components/ui";
+-import { Avatar } from "@/components/Avatar";
+-
+-type Filter = "all" | Role | "inactive";
+-
+-const FILTERS: { key: Filter; label: string }[] = [
+-  { key: "all", label: "All" },
+-  { key: "field_staff", label: "Field staff" },
+-  { key: "office_staff", label: "Office staff" },
+-  { key: "admin", label: "Admins" },
+-  { key: "inactive", label: "Deactivated" },
+-];
+-
+-export default function StaffListPage() {
+-  const router = useRouter();
+-  const [staff, setStaff] = useState<StaffRow[] | null>(null);
+-  const [filter, setFilter] = useState<Filter>("all");
+-  const [query, setQuery] = useState("");
+-
+-  useEffect(() => {
+-    listStaff().then(setStaff);
+-  }, []);
+-
+-  const counts = useMemo(() => {
+-    const c: Record<string, number> = { all: 0, inactive: 0 };
+-    for (const s of staff ?? []) {
+-      if (!s.isActive) c.inactive++;
+-      else {
+-        c.all++;
+-        c[s.role] = (c[s.role] ?? 0) + 1;
+-      }
+-    }
+-    return c;
+-  }, [staff]);
+-
+-  const filtered = useMemo(() => {
+-    const q = query.trim().toLowerCase();
+-    return (staff ?? []).filter((s) => {
+-      if (filter === "inactive" ? s.isActive : !s.isActive) return false;
+-      if (filter !== "all" && filter !== "inactive" && s.role !== filter) return false;
+-      return !q || s.fullName.toLowerCase().includes(q) || (s.email ?? "").includes(q) || s.phone.includes(q);
+-    });
+-  }, [staff, filter, query]);
+-
+-  return (
+-    <>
+-      <PageHeader
+-        title="Staff"
+-        subtitle={staff ? `${counts.all} active` : undefined}
+-        wide
+-        right={
+-          <Link
+-            href="/admin/staff/new"
+-            className="inline-flex h-11 items-center gap-2 rounded-xl bg-primary px-4 font-semibold text-primary-ink"
+-          >
+-            <UserPlus className="size-5" /> <span>Add staff</span>
+-          </Link>
+-        }
+-      />
+-
+-      <div className="mx-auto max-w-6xl px-4 pt-4 lg:px-6">
+-        <label className="relative block lg:max-w-md">
+-          <span className="sr-only">Search staff</span>
+-          <Search className="pointer-events-none absolute left-3.5 top-1/2 size-5 -translate-y-1/2 text-muted" />
+-          <input
+-            type="search"
+-            value={query}
+-            onChange={(e) => setQuery(e.target.value)}
+-            placeholder="Name, mobile number or email"
+-            className="h-11 w-full rounded-xl border border-line bg-surface pl-11 pr-3 outline-none focus:border-primary"
+-          />
+-        </label>
+-
+-        <div className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:mx-0 lg:px-0" role="tablist">
+-          {FILTERS.map((f) => (
+-            <button
+-              key={f.key}
+-              role="tab"
+-              aria-selected={filter === f.key}
+-              onClick={() => setFilter(f.key)}
+-              className={`flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold ${
+-                filter === f.key ? "border-primary bg-primary text-primary-ink" : "border-line bg-surface text-muted"
+-              }`}
+-            >
+-              {f.label}
+-              {staff && <span className="tabular-nums opacity-80">{counts[f.key] ?? 0}</span>}
+-            </button>
+-          ))}
+-        </div>
+-
+-        <div className="mt-4">
+-          {!staff ? (
+-            <SkeletonList count={4} />
+-          ) : filtered.length === 0 ? (
+-            <EmptyState
+-              icon={<Users className="size-8" />}
+-              title={filter === "inactive" ? "No deactivated staff" : "No staff match"}
+-              body={filter === "inactive" ? "Staff you deactivate are listed here and can be reactivated." : "Try another filter or clear the search."}
+-            />
+-          ) : (
+-            <>
+-              <div className="grid gap-3 lg:hidden">
+-                {filtered.map((s) => (
+-                  <Link
+-                    key={s.id}
+-                    href={`/admin/staff/${s.id}`}
+-                    className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-4 active:bg-surface-2"
+-                  >
+-                    <Avatar name={s.fullName} muted={!s.isActive} />
+-                    <div className="min-w-0 flex-1">
+-                      <p className={`truncate text-[17px] font-semibold ${s.isActive ? "" : "text-muted"}`}>{s.fullName}</p>
+-                      <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-sm text-muted">
+-                        <span>{roleLabel[s.role]}</span>
+-                        {s.areaName && (
+-                          <span className="flex items-center gap-1">
+-                            <MapPin className="size-3.5" />
+-                            {s.areaName}
+-                          </span>
+-                        )}
+-                      </p>
+-                      {s.role === "field_staff" && s.isActive && (
+-                        <p className="mt-1 text-sm text-muted">
+-                          {s.openTickets === 1 ? "1 open ticket" : `${s.openTickets} open tickets`}
+-                        </p>
+-                      )}
+-                    </div>
+-                    {!s.isActive && <InactiveBadge />}
+-                    <ChevronRight className="size-5 shrink-0 text-muted/60" />
+-                  </Link>
+-                ))}
+-              </div>
+-
+-              <div className="hidden overflow-x-auto rounded-2xl border border-line bg-surface lg:block">
+-                <table className="w-full text-left text-[15px]">
+-                  <thead className="border-b border-line text-sm text-muted">
+-                    <tr>
+-                      <th className="px-4 py-3 font-medium">Name</th>
+-                      <th className="px-4 py-3 font-medium">Role</th>
+-                      <th className="px-4 py-3 font-medium">Area</th>
+-                      <th className="px-4 py-3 font-medium">Mobile</th>
+-                      <th className="px-4 py-3 font-medium">Email</th>
+-                      <th className="px-4 py-3 text-right font-medium">Open tickets</th>
+-                    </tr>
+-                  </thead>
+-                  <tbody className="divide-y divide-line">
+-                    {filtered.map((s) => (
+-                      <tr key={s.id} onClick={() => router.push(`/admin/staff/${s.id}`)} className="cursor-pointer hover:bg-surface-2">
+-                        <td className="px-4 py-3">
+-                          <Link href={`/admin/staff/${s.id}`} className="flex items-center gap-3" onClick={(e) => e.stopPropagation()}>
+-                            <Avatar name={s.fullName} muted={!s.isActive} small />
+-                            <span className={`font-semibold ${s.isActive ? "" : "text-muted"}`}>{s.fullName}</span>
+-                            {!s.isActive && <InactiveBadge />}
+-                          </Link>
+-                        </td>
+-                        <td className="px-4 py-3">{roleLabel[s.role]}</td>
+-                        <td className="px-4 py-3 text-muted">{s.areaName ?? "–"}</td>
+-                        <td className="px-4 py-3 tabular-nums">{s.phone}</td>
+-                        <td className="px-4 py-3 text-muted">{s.email ?? "–"}</td>
+-                        <td className="px-4 py-3 text-right tabular-nums">
+-                          {s.role === "field_staff" ? s.openTickets : <span className="text-muted">–</span>}
+-                        </td>
+-                      </tr>
+-                    ))}
+-                  </tbody>
+-                </table>
+-              </div>
+-            </>
+-          )}
+-        </div>
+-      </div>
+-    </>
+-  );
+-}
+-
+-function InactiveBadge() {
+-  return <span className="shrink-0 rounded-full bg-surface-2 px-2.5 py-1 text-xs font-semibold text-muted">Deactivated</span>;
++// Admins land here after signing in.
++export default function AdminTicketsPage() {
++  return <TicketListView basePath="/admin/tickets" staffFilter />;
+ }
+diff --git a/app/admin/staff/[id]/page.tsx b/app/admin/staff/[id]/page.tsx
+index 53ac41a..f7f3c77 100644
+--- a/app/admin/staff/[id]/page.tsx
++++ b/app/admin/staff/[id]/page.tsx
+@@ -56,7 +56,7 @@ export default function EditStaffPage() {
+   if (staff === undefined) {
+     return (
+       <>
+-        <PageHeader title="Staff" backHref="/admin" />
++        <PageHeader title="Staff" backHref="/admin/staff" />
+         <div className="mx-auto max-w-3xl px-4 pt-4 lg:px-6">
+           <div className="h-64 animate-pulse rounded-2xl border border-line bg-surface" />
+         </div>
+@@ -66,7 +66,7 @@ export default function EditStaffPage() {
+   if (staff === null) {
+     return (
+       <>
+-        <PageHeader title="Staff not found" backHref="/admin" />
++        <PageHeader title="Staff not found" backHref="/admin/staff" />
+         <p className="mx-auto max-w-3xl px-6 pt-8 text-muted">This staff member doesn&rsquo;t exist.</p>
+       </>
+     );
+@@ -76,7 +76,7 @@ export default function EditStaffPage() {
+ 
+   return (
+     <>
+-      <PageHeader title={staff.fullName} subtitle={roleLabel[staff.role]} backHref="/admin" />
++      <PageHeader title={staff.fullName} subtitle={roleLabel[staff.role]} backHref="/admin/staff" />
+       <div className="mx-auto max-w-3xl px-4 pb-10 pt-4 lg:px-6">
+         {notice && (
+           <p role="status" className="mb-4 flex items-center gap-2 rounded-xl bg-green-soft px-4 py-3 text-[15px] font-medium text-green">
+diff --git a/app/admin/staff/new/page.tsx b/app/admin/staff/new/page.tsx
+index 1bd1627..e027ef6 100644
+--- a/app/admin/staff/new/page.tsx
++++ b/app/admin/staff/new/page.tsx
+@@ -45,7 +45,7 @@ export default function NewStaffPage() {
+ 
+     return (
+       <>
+-        <PageHeader title="Staff added" backHref="/admin" />
++        <PageHeader title="Staff added" backHref="/admin/staff" />
+         <div className="mx-auto max-w-3xl px-4 pb-10 pt-4 lg:px-6">
+           <p role="status" className="flex items-center gap-2 rounded-xl bg-green-soft px-4 py-3 text-[15px] font-medium text-green">
+             <CheckCircle2 className="size-5 shrink-0" />
+@@ -78,7 +78,7 @@ export default function NewStaffPage() {
+               Add another
+             </Button>
+             <Link
+-              href="/admin"
++              href="/admin/staff"
+               className="inline-flex min-h-12 items-center justify-center rounded-xl border border-line bg-surface px-5 font-semibold"
+             >
+               Done
+@@ -91,7 +91,7 @@ export default function NewStaffPage() {
+ 
+   return (
+     <>
+-      <PageHeader title="Add staff" backHref="/admin" />
++      <PageHeader title="Add staff" backHref="/admin/staff" />
+       <div className="mx-auto max-w-3xl px-4 pb-10 pt-4 lg:px-6">
+         <StaffForm
+           key={formKey}
+diff --git a/app/admin/staff/page.tsx b/app/admin/staff/page.tsx
+new file mode 100644
+index 0000000..0d655db
+--- /dev/null
++++ b/app/admin/staff/page.tsx
+@@ -0,0 +1,187 @@
++"use client";
++
++import Link from "next/link";
++import { useRouter } from "next/navigation";
++import { useEffect, useMemo, useState } from "react";
++import { ChevronRight, MapPin, Search, UserPlus, Users } from "lucide-react";
++import { listStaff, type StaffRow } from "@/lib/data/admin";
++import { roleLabel } from "@/lib/format";
++import type { Role } from "@/lib/types";
++import { PageHeader } from "@/components/PageHeader";
++import { EmptyState, SkeletonList } from "@/components/ui";
++import { Avatar } from "@/components/Avatar";
++
++type Filter = "all" | Role | "inactive";
++
++const FILTERS: { key: Filter; label: string }[] = [
++  { key: "all", label: "All" },
++  { key: "field_staff", label: "Field staff" },
++  { key: "office_staff", label: "Office staff" },
++  { key: "admin", label: "Admins" },
++  { key: "inactive", label: "Deactivated" },
++];
++
++export default function StaffListPage() {
++  const router = useRouter();
++  const [staff, setStaff] = useState<StaffRow[] | null>(null);
++  const [filter, setFilter] = useState<Filter>("all");
++  const [query, setQuery] = useState("");
++
++  useEffect(() => {
++    listStaff().then(setStaff);
++  }, []);
++
++  const counts = useMemo(() => {
++    const c: Record<string, number> = { all: 0, inactive: 0 };
++    for (const s of staff ?? []) {
++      if (!s.isActive) c.inactive++;
++      else {
++        c.all++;
++        c[s.role] = (c[s.role] ?? 0) + 1;
++      }
++    }
++    return c;
++  }, [staff]);
++
++  const filtered = useMemo(() => {
++    const q = query.trim().toLowerCase();
++    return (staff ?? []).filter((s) => {
++      if (filter === "inactive" ? s.isActive : !s.isActive) return false;
++      if (filter !== "all" && filter !== "inactive" && s.role !== filter) return false;
++      return !q || s.fullName.toLowerCase().includes(q) || (s.email ?? "").includes(q) || s.phone.includes(q);
++    });
++  }, [staff, filter, query]);
++
++  return (
++    <>
++      <PageHeader
++        title="Staff"
++        subtitle={staff ? `${counts.all} active` : undefined}
++        wide
++        right={
++          <Link
++            href="/admin/staff/new"
++            className="inline-flex h-11 items-center gap-2 rounded-xl bg-primary px-4 font-semibold text-primary-ink"
++          >
++            <UserPlus className="size-5" /> <span>Add staff</span>
++          </Link>
++        }
++      />
++
++      <div className="mx-auto max-w-6xl px-4 pt-4 lg:px-6">
++        <label className="relative block lg:max-w-md">
++          <span className="sr-only">Search staff</span>
++          <Search className="pointer-events-none absolute left-3.5 top-1/2 size-5 -translate-y-1/2 text-muted" />
++          <input
++            type="search"
++            value={query}
++            onChange={(e) => setQuery(e.target.value)}
++            placeholder="Name, mobile number or email"
++            className="h-11 w-full rounded-xl border border-line bg-surface pl-11 pr-3 outline-none focus:border-primary"
++          />
++        </label>
++
++        <div className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:mx-0 lg:px-0" role="tablist">
++          {FILTERS.map((f) => (
++            <button
++              key={f.key}
++              role="tab"
++              aria-selected={filter === f.key}
++              onClick={() => setFilter(f.key)}
++              className={`flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold ${
++                filter === f.key ? "border-primary bg-primary text-primary-ink" : "border-line bg-surface text-muted"
++              }`}
++            >
++              {f.label}
++              {staff && <span className="tabular-nums opacity-80">{counts[f.key] ?? 0}</span>}
++            </button>
++          ))}
++        </div>
++
++        <div className="mt-4">
++          {!staff ? (
++            <SkeletonList count={4} />
++          ) : filtered.length === 0 ? (
++            <EmptyState
++              icon={<Users className="size-8" />}
++              title={filter === "inactive" ? "No deactivated staff" : "No staff match"}
++              body={filter === "inactive" ? "Staff you deactivate are listed here and can be reactivated." : "Try another filter or clear the search."}
++            />
++          ) : (
++            <>
++              <div className="grid gap-3 lg:hidden">
++                {filtered.map((s) => (
++                  <Link
++                    key={s.id}
++                    href={`/admin/staff/${s.id}`}
++                    className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-4 active:bg-surface-2"
++                  >
++                    <Avatar name={s.fullName} muted={!s.isActive} />
++                    <div className="min-w-0 flex-1">
++                      <p className={`truncate text-[17px] font-semibold ${s.isActive ? "" : "text-muted"}`}>{s.fullName}</p>
++                      <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-sm text-muted">
++                        <span>{roleLabel[s.role]}</span>
++                        {s.areaName && (
++                          <span className="flex items-center gap-1">
++                            <MapPin className="size-3.5" />
++                            {s.areaName}
++                          </span>
++                        )}
++                      </p>
++                      {s.role === "field_staff" && s.isActive && (
++                        <p className="mt-1 text-sm text-muted">
++                          {s.openTickets === 1 ? "1 open ticket" : `${s.openTickets} open tickets`}
++                        </p>
++                      )}
++                    </div>
++                    {!s.isActive && <InactiveBadge />}
++                    <ChevronRight className="size-5 shrink-0 text-muted/60" />
++                  </Link>
++                ))}
++              </div>
++
++              <div className="hidden overflow-x-auto rounded-2xl border border-line bg-surface lg:block">
++                <table className="w-full text-left text-[15px]">
++                  <thead className="border-b border-line text-sm text-muted">
++                    <tr>
++                      <th className="px-4 py-3 font-medium">Name</th>
++                      <th className="px-4 py-3 font-medium">Role</th>
++                      <th className="px-4 py-3 font-medium">Area</th>
++                      <th className="px-4 py-3 font-medium">Mobile</th>
++                      <th className="px-4 py-3 font-medium">Email</th>
++                      <th className="px-4 py-3 text-right font-medium">Open tickets</th>
++                    </tr>
++                  </thead>
++                  <tbody className="divide-y divide-line">
++                    {filtered.map((s) => (
++                      <tr key={s.id} onClick={() => router.push(`/admin/staff/${s.id}`)} className="cursor-pointer hover:bg-surface-2">
++                        <td className="px-4 py-3">
++                          <Link href={`/admin/staff/${s.id}`} className="flex items-center gap-3" onClick={(e) => e.stopPropagation()}>
++                            <Avatar name={s.fullName} muted={!s.isActive} small />
++                            <span className={`font-semibold ${s.isActive ? "" : "text-muted"}`}>{s.fullName}</span>
++                            {!s.isActive && <InactiveBadge />}
++                          </Link>
++                        </td>
++                        <td className="px-4 py-3">{roleLabel[s.role]}</td>
++                        <td className="px-4 py-3 text-muted">{s.areaName ?? "–"}</td>
++                        <td className="px-4 py-3 tabular-nums">{s.phone}</td>
++                        <td className="px-4 py-3 text-muted">{s.email ?? "–"}</td>
++                        <td className="px-4 py-3 text-right tabular-nums">
++                          {s.role === "field_staff" ? s.openTickets : <span className="text-muted">–</span>}
++                        </td>
++                      </tr>
++                    ))}
++                  </tbody>
++                </table>
++              </div>
++            </>
++          )}
++        </div>
++      </div>
++    </>
++  );
++}
++
++function InactiveBadge() {
++  return <span className="shrink-0 rounded-full bg-surface-2 px-2.5 py-1 text-xs font-semibold text-muted">Deactivated</span>;
++}
+diff --git a/app/office/page.tsx b/app/office/page.tsx
+index ea96a46..46fbed0 100644
+--- a/app/office/page.tsx
++++ b/app/office/page.tsx
+@@ -1,286 +1,5 @@
+-"use client";
+-
+-import Link from "next/link";
+-import { useRouter } from "next/navigation";
+-import { useCallback, useEffect, useMemo, useState } from "react";
+-import { ChevronRight, ClipboardList, MapPin, Plus, RotateCw, Search, UserRound } from "lucide-react";
+-import { getAreas, listTickets, type OfficeTicket } from "@/lib/data/office";
+-import { formatLandline, timeAgo, typeLabel } from "@/lib/format";
+-import type { Area, TicketStatus, TicketType } from "@/lib/types";
+-import { PageHeader } from "@/components/PageHeader";
+-import { StatusBadge } from "@/components/StatusBadge";
+-import { TicketTypeIcon } from "@/components/TicketTypeIcon";
+-import { EmptyState, SkeletonList } from "@/components/ui";
+-import { SlotLine } from "@/components/SlotLine";
+-
+-type StatusFilter = "active" | TicketStatus | "all";
+-
+-const STATUS_FILTERS: { key: StatusFilter; label: string }[] = [
+-  { key: "active", label: "Active" },
+-  { key: "open", label: "Unassigned" },
+-  { key: "assigned", label: "Assigned" },
+-  { key: "in_progress", label: "Onsite" },
+-  { key: "completed", label: "Completed" },
+-  { key: "cancelled", label: "Cancelled" },
+-  { key: "all", label: "All" },
+-];
+-
+-const ACTIVE: TicketStatus[] = ["open", "assigned", "in_progress"];
++import { TicketListView } from "@/components/TicketListView";
+ 
+ export default function OfficeTicketsPage() {
+-  const router = useRouter();
+-  const [tickets, setTickets] = useState<OfficeTicket[] | null>(null);
+-  const [areas, setAreas] = useState<Area[]>([]);
+-  const [status, setStatus] = useState<StatusFilter>("active");
+-  const [type, setType] = useState<TicketType | "">("");
+-  const [areaId, setAreaId] = useState("");
+-  const [query, setQuery] = useState("");
+-  const [refreshing, setRefreshing] = useState(false);
+-
+-  const load = useCallback(async () => {
+-    setRefreshing(true);
+-    try {
+-      setTickets(await listTickets());
+-    } finally {
+-      setRefreshing(false);
+-    }
+-  }, []);
+-
+-  useEffect(() => {
+-    load();
+-    getAreas().then(setAreas);
+-  }, [load]);
+-
+-  const counts = useMemo(() => {
+-    const c: Record<string, number> = {};
+-    for (const t of tickets ?? []) c[t.status] = (c[t.status] ?? 0) + 1;
+-    c.active = ACTIVE.reduce((n, s) => n + (c[s] ?? 0), 0);
+-    c.all = tickets?.length ?? 0;
+-    return c;
+-  }, [tickets]);
+-
+-  const filtered = useMemo(() => {
+-    const q = query.trim().toLowerCase();
+-    const qd = q.replace(/\D/g, "");
+-    return (tickets ?? []).filter((t) => {
+-      if (status === "active" ? !ACTIVE.includes(t.status) : status !== "all" && t.status !== status) return false;
+-      if (type && t.type !== type) return false;
+-      if (areaId && t.customer.areaId !== areaId) return false;
+-      if (!q) return true;
+-      return (
+-        t.customer.name.toLowerCase().includes(q) ||
+-        t.ticketNo.toLowerCase().includes(q) ||
+-        (qd.length >= 3 && (t.customer.customerId.includes(qd) || t.customer.phone.includes(qd)))
+-      );
+-    });
+-  }, [tickets, status, type, areaId, query]);
+-
+-  const selectCls =
+-    "h-11 min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 text-[15px] outline-none focus:border-primary lg:w-44 lg:flex-none";
+-
+-  return (
+-    <>
+-      <PageHeader
+-        title="Tickets"
+-        wide
+-        subtitle={new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "short" })}
+-        right={
+-          <div className="flex items-center gap-2">
+-            <button
+-              type="button"
+-              onClick={load}
+-              className="grid size-11 place-items-center rounded-full text-muted active:bg-surface"
+-              aria-label="Refresh tickets"
+-            >
+-              <RotateCw className={`size-5 ${refreshing ? "animate-spin" : ""}`} />
+-            </button>
+-            <Link
+-              href="/office/tickets/new"
+-              className="hidden h-11 items-center gap-2 rounded-xl bg-primary px-4 font-semibold text-primary-ink lg:inline-flex"
+-            >
+-              <Plus className="size-5" /> New ticket
+-            </Link>
+-          </div>
+-        }
+-      />
+-
+-      <div className="mx-auto max-w-6xl px-4 pt-4 lg:px-6">
+-        <div className="flex flex-col gap-2 lg:flex-row">
+-          <label className="relative flex-1">
+-            <span className="sr-only">Search tickets</span>
+-            <Search className="pointer-events-none absolute left-3.5 top-1/2 size-5 -translate-y-1/2 text-muted" />
+-            <input
+-              type="search"
+-              value={query}
+-              onChange={(e) => setQuery(e.target.value)}
+-              placeholder="Landline ID, name, phone or ticket no."
+-              className="h-11 w-full rounded-xl border border-line bg-surface pl-11 pr-3 outline-none focus:border-primary"
+-            />
+-          </label>
+-          <div className="flex gap-2">
+-            <select aria-label="Type" value={type} onChange={(e) => setType(e.target.value as TicketType | "")} className={selectCls}>
+-              <option value="">All types</option>
+-              {(Object.keys(typeLabel) as TicketType[]).map((k) => (
+-                <option key={k} value={k}>
+-                  {typeLabel[k]}
+-                </option>
+-              ))}
+-            </select>
+-            <select aria-label="Area" value={areaId} onChange={(e) => setAreaId(e.target.value)} className={selectCls}>
+-              <option value="">All areas</option>
+-              {areas.map((a) => (
+-                <option key={a.id} value={a.id}>
+-                  {a.name}
+-                </option>
+-              ))}
+-            </select>
+-          </div>
+-        </div>
+-
+-        <div className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:mx-0 lg:flex-wrap lg:px-0" role="tablist">
+-          {STATUS_FILTERS.map((f) => {
+-            const active = status === f.key;
+-            return (
+-              <button
+-                key={f.key}
+-                role="tab"
+-                aria-selected={active}
+-                onClick={() => setStatus(f.key)}
+-                className={`flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold transition-colors ${
+-                  active ? "border-primary bg-primary text-primary-ink" : "border-line bg-surface text-muted"
+-                }`}
+-              >
+-                {f.label}
+-                {tickets && (
+-                  <span className={`tabular-nums ${active ? "opacity-80" : ""} ${f.key === "open" && counts.open ? "text-amber" : ""}`}>
+-                    {counts[f.key] ?? 0}
+-                  </span>
+-                )}
+-              </button>
+-            );
+-          })}
+-        </div>
+-
+-        <div className="mt-4">
+-          {!tickets ? (
+-            <SkeletonList />
+-          ) : filtered.length === 0 ? (
+-            <EmptyState
+-              icon={<ClipboardList className="size-8" />}
+-              title="No tickets match"
+-              body="Try a different status or clear the search. New calls go under New ticket."
+-            />
+-          ) : (
+-            <>
+-              {/* Phone: cards */}
+-              <div className="grid gap-3 lg:hidden">
+-                {filtered.map((t) => (
+-                  <OfficeTicketCard key={t.id} ticket={t} />
+-                ))}
+-              </div>
+-
+-              {/* Desktop: table */}
+-              <div className="hidden overflow-x-auto rounded-2xl border border-line bg-surface lg:block">
+-                <table className="w-full text-left text-[15px]">
+-                  <thead className="border-b border-line text-sm text-muted">
+-                    <tr>
+-                      <th className="px-4 py-3 font-medium">Ticket</th>
+-                      <th className="px-4 py-3 font-medium">Customer</th>
+-                      <th className="px-4 py-3 font-medium">Visit time</th>
+-                      <th className="px-4 py-3 font-medium">Area</th>
+-                      <th className="px-4 py-3 font-medium">Assigned to</th>
+-                      <th className="px-4 py-3 font-medium">Status</th>
+-                      <th className="px-4 py-3 text-right font-medium">Created</th>
+-                    </tr>
+-                  </thead>
+-                  <tbody className="divide-y divide-line">
+-                    {filtered.map((t) => (
+-                      <tr
+-                        key={t.id}
+-                        onClick={() => router.push(`/office/tickets/${t.id}`)}
+-                        className="cursor-pointer hover:bg-surface-2"
+-                      >
+-                        <td className="px-4 py-3">
+-                          <Link href={`/office/tickets/${t.id}`} className="flex items-center gap-3" onClick={(e) => e.stopPropagation()}>
+-                            <TicketTypeIcon type={t.type} />
+-                            <span>
+-                              <span className="block font-semibold">{t.ticketNo}</span>
+-                              <span className="block text-sm text-muted">
+-                                {t.issueType?.name ?? typeLabel[t.type]}
+-                              </span>
+-                            </span>
+-                          </Link>
+-                        </td>
+-                        <td className="px-4 py-3">
+-                          <span className="block font-medium">{t.customer.name}</span>
+-                          <span className="block font-mono text-sm tabular-nums text-muted">
+-                            {formatLandline(t.customer.customerId)}
+-                          </span>
+-                        </td>
+-                        <td className="px-4 py-3">
+-                          {t.status === "open" || t.status === "assigned" ? (
+-                            <SlotLine ticket={t} className="font-normal" />
+-                          ) : (
+-                            <span className="text-muted">–</span>
+-                          )}
+-                        </td>
+-                        <td className="px-4 py-3 text-muted">{t.area?.name}</td>
+-                        <td className="px-4 py-3">
+-                          {t.assignee?.fullName ?? <span className="text-muted">Not assigned</span>}
+-                        </td>
+-                        <td className="px-4 py-3">
+-                          <StatusBadge status={t.status} view="office" />
+-                        </td>
+-                        <td className="whitespace-nowrap px-4 py-3 text-right text-sm text-muted">
+-                          {timeAgo(t.createdAt)}
+-                        </td>
+-                      </tr>
+-                    ))}
+-                  </tbody>
+-                </table>
+-              </div>
+-            </>
+-          )}
+-        </div>
+-      </div>
+-    </>
+-  );
+-}
+-
+-function OfficeTicketCard({ ticket: t }: { ticket: OfficeTicket }) {
+-  return (
+-    <Link
+-      href={`/office/tickets/${t.id}`}
+-      className={`flex gap-3 rounded-2xl border bg-surface p-4 active:bg-surface-2 ${
+-        t.status === "open" ? "border-amber/60" : "border-line"
+-      }`}
+-    >
+-      <TicketTypeIcon type={t.type} />
+-      <div className="min-w-0 flex-1">
+-        <div className="flex items-start justify-between gap-2">
+-          <div className="min-w-0">
+-            <p className="text-[13px] font-medium text-muted">
+-              {t.ticketNo}, {t.issueType?.name ?? typeLabel[t.type]}
+-            </p>
+-            <p className="mt-0.5 truncate text-[17px] font-semibold">{t.customer.name}</p>
+-          </div>
+-          <ChevronRight className="mt-3 size-5 shrink-0 text-muted/60" />
+-        </div>
+-        <p className="mt-0.5 font-mono text-sm tabular-nums text-ink/80">{formatLandline(t.customer.customerId)}</p>
+-        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
+-          <span className="flex items-center gap-1">
+-            <MapPin className="size-4" /> {t.area?.name}
+-          </span>
+-          <span className="flex items-center gap-1">
+-            <UserRound className="size-4" /> {t.assignee?.fullName ?? "Not assigned"}
+-          </span>
+-        </div>
+-        {(t.status === "open" || t.status === "assigned") && <SlotLine ticket={t} className="mt-2" />}
+-        <div className="mt-3 flex items-center gap-2">
+-          <StatusBadge status={t.status} view="office" />
+-          <span className="text-xs text-muted">{timeAgo(t.createdAt)}</span>
+-        </div>
+-      </div>
+-    </Link>
+-  );
++  return <TicketListView basePath="/office/tickets" canCreate />;
+ }
+diff --git a/components/AppShell.tsx b/components/AppShell.tsx
+index 0640acb..7ed0251 100644
+--- a/components/AppShell.tsx
++++ b/components/AppShell.tsx
+@@ -32,7 +32,8 @@ const NAV: Record<Section, NavItem[]> = {
+     { href: "/office/profile", label: "Profile", icon: UserRound },
+   ],
+   admin: [
+-    { href: "/admin", label: "Staff", icon: Users, match: /^\/admin(\/(staff|tickets)(\/.*)?)?$/ },
++    { href: "/admin", label: "Tickets", icon: ClipboardList, match: /^\/admin(\/tickets\/.*)?$/, badgeKey: "unassigned" },
++    { href: "/admin/staff", label: "Staff", icon: Users, match: /^\/admin\/staff(\/.*)?$/ },
+     { href: "/admin/settings", label: "Settings", icon: Settings2 },
+     { href: "/admin/profile", label: "Profile", icon: UserRound },
+   ],
+@@ -41,7 +42,6 @@ const NAV: Record<Section, NavItem[]> = {
+ /** Counts shown as badges on the tabs, refreshed on every navigation. */
+ async function loadBadges(section: Section): Promise<Record<string, number>> {
+   if (section === "field") return { pendingItems: (await getItemsPendingTickets()).length };
+-  if (section === "admin") return {};
+   return { unassigned: (await listTickets()).filter((t) => t.status === "open").length };
+ }
+ 
+@@ -109,7 +109,7 @@ export function AppShell({ section, children }: { section: Section; children: Re
+           aria-label="Main"
+           className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 pb-safe backdrop-blur lg:hidden"
+         >
+-          <div className="mx-auto grid h-16 max-w-md grid-cols-3">
++          <div className={`mx-auto grid h-16 max-w-md ${items.length === 4 ? "grid-cols-4" : "grid-cols-3"}`}>
+             {items.map((item) => {
+               const active = isActive(item);
+               const badge = item.badgeKey ? (badges[item.badgeKey] ?? 0) : 0;
+diff --git a/components/TicketListView.tsx b/components/TicketListView.tsx
+new file mode 100644
+index 0000000..3b47513
+--- /dev/null
++++ b/components/TicketListView.tsx
+@@ -0,0 +1,380 @@
++"use client";
++
++import Link from "next/link";
++import { useRouter, useSearchParams } from "next/navigation";
++import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
++import { ChevronRight, ClipboardList, MapPin, Plus, RotateCw, Search, UserRound } from "lucide-react";
++import { getAreas, listTickets, type OfficeTicket } from "@/lib/data/office";
++import { listStaff, type StaffRow } from "@/lib/data/admin";
++import { formatLandline, timeAgo, typeLabel } from "@/lib/format";
++import type { Area, TicketStatus, TicketType } from "@/lib/types";
++import { PageHeader } from "@/components/PageHeader";
++import { StatusBadge } from "@/components/StatusBadge";
++import { TicketTypeIcon } from "@/components/TicketTypeIcon";
++import { EmptyState, SkeletonList } from "@/components/ui";
++import { SlotLine } from "@/components/SlotLine";
++
++type StatusFilter = "active" | TicketStatus | "all";
++
++const STATUS_FILTERS: { key: StatusFilter; label: string }[] = [
++  { key: "active", label: "Active" },
++  { key: "open", label: "Unassigned" },
++  { key: "assigned", label: "Assigned" },
++  { key: "in_progress", label: "Onsite" },
++  { key: "completed", label: "Completed" },
++  { key: "cancelled", label: "Cancelled" },
++  { key: "all", label: "All" },
++];
++
++const STATUS_KEYS = STATUS_FILTERS.map((f) => f.key);
++const TYPE_KEYS = Object.keys(typeLabel) as TicketType[];
++const ACTIVE: TicketStatus[] = ["open", "assigned", "in_progress"];
++
++interface Props {
++  /** Where ticket links go, for example the office or admin tickets path. */
++  basePath: string;
++  /** Show the New ticket button (office staff). */
++  canCreate?: boolean;
++  /** Show the filter by field staff (admin). */
++  staffFilter?: boolean;
++}
++
++/**
++ * All tickets with search, status chips and type, area (and optionally staff)
++ * filters. Used by office staff and admins. Filters are kept in the address,
++ * so they're still set after opening a ticket and coming back.
++ */
++export function TicketListView(props: Props) {
++  return (
++    <Suspense>
++      <TicketList {...props} />
++    </Suspense>
++  );
++}
++
++function TicketList({ basePath, canCreate, staffFilter }: Props) {
++  const router = useRouter();
++  const params = useSearchParams();
++  const [tickets, setTickets] = useState<OfficeTicket[] | null>(null);
++  const [areas, setAreas] = useState<Area[]>([]);
++  const [fieldStaff, setFieldStaff] = useState<StaffRow[]>([]);
++  const [status, setStatus] = useState<StatusFilter>(() => {
++    const s = params.get("status") as StatusFilter | null;
++    return s && STATUS_KEYS.includes(s) ? s : "active";
++  });
++  const [type, setType] = useState<TicketType | "">(() => {
++    const t = params.get("type") as TicketType | null;
++    return t && TYPE_KEYS.includes(t) ? t : "";
++  });
++  const [areaId, setAreaId] = useState(() => params.get("area") ?? "");
++  const [staffId, setStaffId] = useState(() => (staffFilter ? (params.get("staff") ?? "") : ""));
++  const [query, setQuery] = useState("");
++  const [refreshing, setRefreshing] = useState(false);
++
++  const load = useCallback(async () => {
++    setRefreshing(true);
++    try {
++      setTickets(await listTickets());
++    } finally {
++      setRefreshing(false);
++    }
++  }, []);
++
++  useEffect(() => {
++    load();
++    getAreas().then(setAreas);
++    if (staffFilter) {
++      // Deactivated staff stay in the list so their past tickets can be found.
++      listStaff().then((all) => setFieldStaff(all.filter((s) => s.role === "field_staff")));
++    }
++  }, [load, staffFilter]);
++
++  // Keep the filters in the address without adding browser history entries.
++  useEffect(() => {
++    const next = new URLSearchParams();
++    if (status !== "active") next.set("status", status);
++    if (type) next.set("type", type);
++    if (areaId) next.set("area", areaId);
++    if (staffId) next.set("staff", staffId);
++    const qs = next.toString();
++    if (qs !== params.toString()) router.replace(qs ? `?${qs}` : "?", { scroll: false });
++  }, [status, type, areaId, staffId, params, router]);
++
++  // Tickets matching everything except the status chip, so each chip's count
++  // reflects the chosen type, area, staff and search.
++  const matching = useMemo(() => {
++    const q = query.trim().toLowerCase();
++    const qd = q.replace(/\D/g, "");
++    return (tickets ?? []).filter((t) => {
++      if (type && t.type !== type) return false;
++      if (areaId && t.customer.areaId !== areaId) return false;
++      if (staffId && t.assignedTo !== staffId) return false;
++      if (!q) return true;
++      return (
++        t.customer.name.toLowerCase().includes(q) ||
++        t.ticketNo.toLowerCase().includes(q) ||
++        (qd.length >= 3 && (t.customer.customerId.includes(qd) || t.customer.phone.includes(qd)))
++      );
++    });
++  }, [tickets, type, areaId, staffId, query]);
++
++  const counts = useMemo(() => {
++    const c: Record<string, number> = {};
++    for (const t of matching) c[t.status] = (c[t.status] ?? 0) + 1;
++    c.active = ACTIVE.reduce((n, s) => n + (c[s] ?? 0), 0);
++    c.all = matching.length;
++    return c;
++  }, [matching]);
++
++  const filtered = useMemo(
++    () =>
++      matching.filter((t) =>
++        status === "active" ? ACTIVE.includes(t.status) : status === "all" || t.status === status,
++      ),
++    [matching, status],
++  );
++
++  const anyFilter = Boolean(type || areaId || staffId || query.trim());
++  const clearFilters = () => {
++    setType("");
++    setAreaId("");
++    setStaffId("");
++    setQuery("");
++  };
++
++  const selectCls =
++    "h-11 min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 text-[15px] outline-none focus:border-primary lg:w-40 lg:flex-none";
++
++  return (
++    <>
++      <PageHeader
++        title="Tickets"
++        wide
++        subtitle={new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "short" })}
++        right={
++          <div className="flex items-center gap-2">
++            <button
++              type="button"
++              onClick={load}
++              className="grid size-11 place-items-center rounded-full text-muted active:bg-surface"
++              aria-label="Refresh tickets"
++            >
++              <RotateCw className={`size-5 ${refreshing ? "animate-spin" : ""}`} />
++            </button>
++            {canCreate && (
++              <Link
++                href={`${basePath}/new`}
++                className="hidden h-11 items-center gap-2 rounded-xl bg-primary px-4 font-semibold text-primary-ink lg:inline-flex"
++              >
++                <Plus className="size-5" /> New ticket
++              </Link>
++            )}
++          </div>
++        }
++      />
++
++      <div className="mx-auto max-w-6xl px-4 pt-4 lg:px-6">
++        <div className="flex flex-col gap-2 lg:flex-row">
++          <label className="relative flex-1">
++            <span className="sr-only">Search tickets</span>
++            <Search className="pointer-events-none absolute left-3.5 top-1/2 size-5 -translate-y-1/2 text-muted" />
++            <input
++              type="search"
++              value={query}
++              onChange={(e) => setQuery(e.target.value)}
++              placeholder="Landline ID, name, phone or ticket no."
++              className="h-11 w-full rounded-xl border border-line bg-surface pl-11 pr-3 outline-none focus:border-primary"
++            />
++          </label>
++          {/* Phone: type and area side by side, staff on its own row so names fit. */}
++          <div className="grid grid-cols-2 gap-2 lg:flex">
++            <select aria-label="Type" value={type} onChange={(e) => setType(e.target.value as TicketType | "")} className={selectCls}>
++              <option value="">All types</option>
++              {TYPE_KEYS.map((k) => (
++                <option key={k} value={k}>
++                  {typeLabel[k]}
++                </option>
++              ))}
++            </select>
++            <select aria-label="Area" value={areaId} onChange={(e) => setAreaId(e.target.value)} className={selectCls}>
++              <option value="">All areas</option>
++              {areas.map((a) => (
++                <option key={a.id} value={a.id}>
++                  {a.name}
++                </option>
++              ))}
++            </select>
++            {staffFilter && (
++              <select aria-label="Staff" value={staffId} onChange={(e) => setStaffId(e.target.value)} className={`${selectCls} col-span-2`}>
++                <option value="">All staff</option>
++                {fieldStaff.map((s) => (
++                  <option key={s.id} value={s.id}>
++                    {s.fullName}
++                    {s.isActive ? "" : " (deactivated)"}
++                  </option>
++                ))}
++              </select>
++            )}
++          </div>
++        </div>
++
++        <div className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:mx-0 lg:flex-wrap lg:px-0" role="tablist">
++          {STATUS_FILTERS.map((f) => {
++            const active = status === f.key;
++            return (
++              <button
++                key={f.key}
++                role="tab"
++                aria-selected={active}
++                onClick={() => setStatus(f.key)}
++                className={`flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold transition-colors ${
++                  active ? "border-primary bg-primary text-primary-ink" : "border-line bg-surface text-muted"
++                }`}
++              >
++                {f.label}
++                {tickets && (
++                  <span className={`tabular-nums ${active ? "opacity-80" : ""} ${f.key === "open" && counts.open ? "text-amber" : ""}`}>
++                    {counts[f.key] ?? 0}
++                  </span>
++                )}
++              </button>
++            );
++          })}
++        </div>
++
++        <div className="mt-4">
++          {!tickets ? (
++            <SkeletonList />
++          ) : filtered.length === 0 ? (
++            <div>
++              <EmptyState
++                icon={<ClipboardList className="size-8" />}
++                title="No tickets match"
++                body={
++                  canCreate
++                    ? "Try a different status or clear the filters. New calls go under New ticket."
++                    : "Try a different status or clear the filters."
++                }
++              />
++              {anyFilter && (
++                <div className="-mt-10 flex justify-center pb-10">
++                  <button type="button" onClick={clearFilters} className="min-h-11 px-4 font-semibold text-primary">
++                    Clear filters
++                  </button>
++                </div>
++              )}
++            </div>
++          ) : (
++            <>
++              {/* Phone: cards */}
++              <div className="grid gap-3 lg:hidden">
++                {filtered.map((t) => (
++                  <TicketListCard key={t.id} ticket={t} href={`${basePath}/${t.id}`} />
++                ))}
++              </div>
++
++              {/* Desktop: table */}
++              <div className="hidden overflow-x-auto rounded-2xl border border-line bg-surface lg:block">
++                <table className="w-full text-left text-[15px]">
++                  <thead className="border-b border-line text-sm text-muted">
++                    <tr>
++                      <th className="px-4 py-3 font-medium">Ticket</th>
++                      <th className="px-4 py-3 font-medium">Customer</th>
++                      <th className="px-4 py-3 font-medium">Visit time</th>
++                      <th className="px-4 py-3 font-medium">Area</th>
++                      <th className="px-4 py-3 font-medium">Assigned to</th>
++                      <th className="px-4 py-3 font-medium">Status</th>
++                      <th className="px-4 py-3 text-right font-medium">Created</th>
++                    </tr>
++                  </thead>
++                  <tbody className="divide-y divide-line">
++                    {filtered.map((t) => (
++                      <tr
++                        key={t.id}
++                        onClick={() => router.push(`${basePath}/${t.id}`)}
++                        className="cursor-pointer hover:bg-surface-2"
++                      >
++                        <td className="px-4 py-3">
++                          <Link href={`${basePath}/${t.id}`} className="flex items-center gap-3" onClick={(e) => e.stopPropagation()}>
++                            <TicketTypeIcon type={t.type} />
++                            <span>
++                              <span className="block font-semibold">{t.ticketNo}</span>
++                              <span className="block text-sm text-muted">
++                                {t.issueType?.name ?? typeLabel[t.type]}
++                              </span>
++                            </span>
++                          </Link>
++                        </td>
++                        <td className="px-4 py-3">
++                          <span className="block font-medium">{t.customer.name}</span>
++                          <span className="block font-mono text-sm tabular-nums text-muted">
++                            {formatLandline(t.customer.customerId)}
++                          </span>
++                        </td>
++                        <td className="px-4 py-3">
++                          {t.status === "open" || t.status === "assigned" ? (
++                            <SlotLine ticket={t} className="font-normal" />
++                          ) : (
++                            <span className="text-muted">–</span>
++                          )}
++                        </td>
++                        <td className="px-4 py-3 text-muted">{t.area?.name}</td>
++                        <td className="px-4 py-3">
++                          {t.assignee?.fullName ?? <span className="text-muted">Not assigned</span>}
++                        </td>
++                        <td className="px-4 py-3">
++                          <StatusBadge status={t.status} view="office" />
++                        </td>
++                        <td className="whitespace-nowrap px-4 py-3 text-right text-sm text-muted">
++                          {timeAgo(t.createdAt)}
++                        </td>
++                      </tr>
++                    ))}
++                  </tbody>
++                </table>
++              </div>
++            </>
++          )}
++        </div>
++      </div>
++    </>
++  );
++}
++
++function TicketListCard({ ticket: t, href }: { ticket: OfficeTicket; href: string }) {
++  return (
++    <Link
++      href={href}
++      className={`flex gap-3 rounded-2xl border bg-surface p-4 active:bg-surface-2 ${
++        t.status === "open" ? "border-amber/60" : "border-line"
++      }`}
++    >
++      <TicketTypeIcon type={t.type} />
++      <div className="min-w-0 flex-1">
++        <div className="flex items-start justify-between gap-2">
++          <div className="min-w-0">
++            <p className="text-[13px] font-medium text-muted">
++              {t.ticketNo}, {t.issueType?.name ?? typeLabel[t.type]}
++            </p>
++            <p className="mt-0.5 truncate text-[17px] font-semibold">{t.customer.name}</p>
++          </div>
++          <ChevronRight className="mt-3 size-5 shrink-0 text-muted/60" />
++        </div>
++        <p className="mt-0.5 font-mono text-sm tabular-nums text-ink/80">{formatLandline(t.customer.customerId)}</p>
++        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
++          <span className="flex items-center gap-1">
++            <MapPin className="size-4" /> {t.area?.name}
++          </span>
++          <span className="flex items-center gap-1">
++            <UserRound className="size-4" /> {t.assignee?.fullName ?? "Not assigned"}
++          </span>
++        </div>
++        {(t.status === "open" || t.status === "assigned") && <SlotLine ticket={t} className="mt-2" />}
++        <div className="mt-3 flex items-center gap-2">
++          <StatusBadge status={t.status} view="office" />
++          <span className="text-xs text-muted">{timeAgo(t.createdAt)}</span>
++        </div>
++      </div>
++    </Link>
++  );
++}

@@ -45,7 +45,7 @@ export default function NewStaffPage() {
 
     return (
       <>
-        <PageHeader title="Staff added" backHref="/admin" />
+        <PageHeader title="Staff added" backHref="/admin/staff" />
         <div className="mx-auto max-w-3xl px-4 pb-10 pt-4 lg:px-6">
           <p role="status" className="flex items-center gap-2 rounded-xl bg-green-soft px-4 py-3 text-[15px] font-medium text-green">
             <CheckCircle2 className="size-5 shrink-0" />
@@ -78,7 +78,7 @@ export default function NewStaffPage() {
               Add another
             </Button>
             <Link
-              href="/admin"
+              href="/admin/staff"
               className="inline-flex min-h-12 items-center justify-center rounded-xl border border-line bg-surface px-5 font-semibold"
             >
               Done
@@ -91,7 +91,7 @@ export default function NewStaffPage() {
 
   return (
     <>
-      <PageHeader title="Add staff" backHref="/admin" />
+      <PageHeader title="Add staff" backHref="/admin/staff" />
       <div className="mx-auto max-w-3xl px-4 pb-10 pt-4 lg:px-6">
         <StaffForm
           key={formKey}

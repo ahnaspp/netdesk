@@ -32,7 +32,8 @@ Open http://localhost:3000 and sign in with any 10-digit mobile number and any p
 | New ticket: find customer by landline ID, phone or name, or add a new one; warns about open tickets; pick type, complaint type and description; assign to area staff by workload | `/office/tickets/new` |
 | Ticket details: assign or reassign, close enquiry, cancel, view visits with locations and items used | `/office/tickets/[id]` |
 | Profile | `/office/profile` |
-| **Admin:** staff list with search and role filters (cards on phone, table on desktop) | `/admin` |
+| **Admin:** tickets list (opens first after sign-in) with search, status chips, and type, area and staff filters; filters stay set after opening a ticket | `/admin` |
+| Staff list with search and role filters (cards on phone, table on desktop) | `/admin/staff` |
 | Add staff: name, mobile, email, role, area for field staff, generated temporary password, share sign-in details | `/admin/staff/new` |
 | Staff page: for field staff, a Tickets tab (onsite now, to do, completed, items not added) and a Details tab; other roles show details only | `/admin/staff/[id]` |
 | Ticket details from a staff member's tickets: same actions as office staff (reassign, change visit time, cancel) | `/admin/tickets/[id]` |

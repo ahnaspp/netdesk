@@ -32,7 +32,8 @@ const NAV: Record<Section, NavItem[]> = {
     { href: "/office/profile", label: "Profile", icon: UserRound },
   ],
   admin: [
-    { href: "/admin", label: "Staff", icon: Users, match: /^\/admin(\/(staff|tickets)(\/.*)?)?$/ },
+    { href: "/admin", label: "Tickets", icon: ClipboardList, match: /^\/admin(\/tickets\/.*)?$/, badgeKey: "unassigned" },
+    { href: "/admin/staff", label: "Staff", icon: Users, match: /^\/admin\/staff(\/.*)?$/ },
     { href: "/admin/settings", label: "Settings", icon: Settings2 },
     { href: "/admin/profile", label: "Profile", icon: UserRound },
   ],
@@ -41,7 +42,6 @@ const NAV: Record<Section, NavItem[]> = {
 /** Counts shown as badges on the tabs, refreshed on every navigation. */
 async function loadBadges(section: Section): Promise<Record<string, number>> {
   if (section === "field") return { pendingItems: (await getItemsPendingTickets()).length };
-  if (section === "admin") return {};
   return { unassigned: (await listTickets()).filter((t) => t.status === "open").length };
 }
 
@@ -109,7 +109,7 @@ export function AppShell({ section, children }: { section: Section; children: Re
           aria-label="Main"
           className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 pb-safe backdrop-blur lg:hidden"
         >
-          <div className="mx-auto grid h-16 max-w-md grid-cols-3">
+          <div className={`mx-auto grid h-16 max-w-md ${items.length === 4 ? "grid-cols-4" : "grid-cols-3"}`}>
             {items.map((item) => {
               const active = isActive(item);
               const badge = item.badgeKey ? (badges[item.badgeKey] ?? 0) : 0;

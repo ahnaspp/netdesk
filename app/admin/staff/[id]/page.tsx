@@ -56,7 +56,7 @@ export default function EditStaffPage() {
   if (staff === undefined) {
     return (
       <>
-        <PageHeader title="Staff" backHref="/admin" />
+        <PageHeader title="Staff" backHref="/admin/staff" />
         <div className="mx-auto max-w-3xl px-4 pt-4 lg:px-6">
           <div className="h-64 animate-pulse rounded-2xl border border-line bg-surface" />
         </div>
@@ -66,7 +66,7 @@ export default function EditStaffPage() {
   if (staff === null) {
     return (
       <>
-        <PageHeader title="Staff not found" backHref="/admin" />
+        <PageHeader title="Staff not found" backHref="/admin/staff" />
         <p className="mx-auto max-w-3xl px-6 pt-8 text-muted">This staff member doesn&rsquo;t exist.</p>
       </>
     );
@@ -76,7 +76,7 @@ export default function EditStaffPage() {
 
   return (
     <>
-      <PageHeader title={staff.fullName} subtitle={roleLabel[staff.role]} backHref="/admin" />
+      <PageHeader title={staff.fullName} subtitle={roleLabel[staff.role]} backHref="/admin/staff" />
       <div className="mx-auto max-w-3xl px-4 pb-10 pt-4 lg:px-6">
         {notice && (
           <p role="status" className="mb-4 flex items-center gap-2 rounded-xl bg-green-soft px-4 py-3 text-[15px] font-medium text-green">
