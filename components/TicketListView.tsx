@@ -164,7 +164,7 @@ function TicketList({ basePath, canCreate, staffFilter }: Props) {
             {canCreate && (
               <Link
                 href={`${basePath}/new`}
-                className="hidden h-11 items-center gap-2 rounded-xl bg-primary px-4 font-semibold text-primary-ink lg:inline-flex"
+                className="inline-flex h-11 items-center gap-2 rounded-xl bg-primary px-4 font-semibold text-primary-ink"
               >
                 <Plus className="size-5" /> New ticket
               </Link>
