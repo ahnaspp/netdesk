@@ -19,7 +19,7 @@ import type { TicketDetail } from "@/lib/types";
 import { needsItems } from "@/lib/types";
 import { PageHeader } from "@/components/PageHeader";
 import { Row, VisitCard } from "@/components/TicketParts";
-import { SlotLine } from "@/components/SlotLine";
+import { VisitDateLine } from "@/components/VisitDateLine";
 import { StatusBadge } from "@/components/StatusBadge";
 import { TicketTypeIcon } from "@/components/TicketTypeIcon";
 import { BottomSheet } from "@/components/BottomSheet";
@@ -144,8 +144,8 @@ export default function TicketDetailPage() {
         <Card className="divide-y divide-line">
           {(ticket.status === "assigned" || ticket.status === "in_progress") && (
             <div className="flex items-baseline justify-between gap-4 px-4 py-3">
-              <span className="text-[15px] text-muted">Visit time</span>
-              <SlotLine ticket={ticket} className="justify-end text-right text-[15px]" />
+              <span className="text-[15px] text-muted">Visit date</span>
+              <VisitDateLine ticket={ticket} className="justify-end text-right text-[15px]" />
             </div>
           )}
           {ticket.issueType && <Row label="Issue" value={ticket.issueType.name} />}

@@ -9,7 +9,7 @@ import {
   getFieldStaff,
   getOfficeTicket,
   resolveEnquiry,
-  updateSlot,
+  updateVisitDate,
   type FieldStaffOption,
   type OfficeTicketDetail,
 } from "@/lib/data/office";
@@ -20,13 +20,14 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { TicketTypeIcon } from "@/components/TicketTypeIcon";
 import { Row, VisitCard } from "@/components/TicketParts";
 import { StaffPicker } from "@/components/StaffPicker";
-import { SlotPicker, type SlotValue } from "@/components/SlotPicker";
-import { SlotLine } from "@/components/SlotLine";
+import { VisitDatePicker } from "@/components/VisitDatePicker";
+import { VisitDateLine } from "@/components/VisitDateLine";
+import { dateKeyFromToday } from "@/lib/format";
 import { BottomSheet } from "@/components/BottomSheet";
 import { Button, Card, ErrorNote, SectionTitle } from "@/components/ui";
 
 /**
- * Full ticket view with assign, reassign, change visit time, close enquiry
+ * Full ticket view with assign, reassign, change visit date, close enquiry
  * and cancel. Used by office staff and by admins (from a staff member's page).
  */
 export function TicketManageView({ backHref }: { backHref: string }) {
@@ -42,8 +43,8 @@ function TicketManage({ backHref }: { backHref: string }) {
   const created = useSearchParams().get("created") === "1";
   const [ticket, setTicket] = useState<OfficeTicketDetail | null | undefined>(undefined);
   const [staff, setStaff] = useState<FieldStaffOption[]>([]);
-  const [sheet, setSheet] = useState<"assign" | "cancel" | "slot" | null>(null);
-  const [slotPick, setSlotPick] = useState<SlotValue | null>(null);
+  const [sheet, setSheet] = useState<"assign" | "cancel" | "date" | null>(null);
+  const [datePick, setDatePick] = useState("");
   const [pick, setPick] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -153,16 +154,18 @@ function TicketManage({ backHref }: { backHref: string }) {
               {ticket.type !== "enquiry" || ticket.assignee ? (
                 <div className="mt-4 flex items-center gap-3 border-t border-line pt-4">
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm text-muted">Visit time</p>
-                    <SlotLine ticket={ticket} className="mt-0.5 text-[15px]" />
+                    <p className="text-sm text-muted">Visit date</p>
+                    <VisitDateLine ticket={ticket} className="mt-0.5 text-[15px]" />
                   </div>
                   {canAssign && (
                     <button
                       type="button"
                       onClick={() => {
-                        setSlotPick(ticket.slotStart && ticket.slotEnd ? { start: ticket.slotStart, end: ticket.slotEnd } : null);
+                        // An overdue date can't be picked again, so start from today.
+                        const today = dateKeyFromToday(0);
+                        setDatePick(ticket.visitDate && ticket.visitDate >= today ? ticket.visitDate : today);
                         setError(null);
-                        setSheet("slot");
+                        setSheet("date");
                       }}
                       className="min-h-10 shrink-0 rounded-lg px-3 font-semibold text-primary active:bg-primary-soft"
                     >
@@ -303,9 +306,9 @@ function TicketManage({ backHref }: { backHref: string }) {
         </Button>
       </BottomSheet>
 
-      <BottomSheet open={sheet === "slot"} onClose={() => !busy && setSheet(null)} title="Change visit time">
-        <SlotPicker value={slotPick} onChange={setSlotPick} />
-        {error && sheet === "slot" && (
+      <BottomSheet open={sheet === "date"} onClose={() => !busy && setSheet(null)} title="Change visit date">
+        <VisitDatePicker value={datePick} onChange={setDatePick} />
+        {error && sheet === "date" && (
           <div className="mt-3">
             <ErrorNote>{error}</ErrorNote>
           </div>
@@ -313,9 +316,9 @@ function TicketManage({ backHref }: { backHref: string }) {
         <Button
           className="mt-4 w-full"
           loading={busy}
-          onClick={() => run(() => updateSlot(id, slotPick?.start ?? null, slotPick?.end ?? null), "Visit time updated.")}
+          onClick={() => run(() => updateVisitDate(id, datePick), "Visit date updated.")}
         >
-          Save visit time
+          Save visit date
         </Button>
       </BottomSheet>
 

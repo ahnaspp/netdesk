@@ -9,7 +9,7 @@ import type { TicketSummary } from "@/lib/types";
 import { needsItems } from "@/lib/types";
 import { StatusBadge } from "@/components/StatusBadge";
 import { TicketTypeIcon } from "@/components/TicketTypeIcon";
-import { SlotLine } from "@/components/SlotLine";
+import { VisitDateLine } from "@/components/VisitDateLine";
 import { EmptyState, SectionTitle, SkeletonList } from "@/components/ui";
 
 type View = "active" | "completed";
@@ -30,12 +30,12 @@ export function StaffTickets({ staffId, firstName }: { staffId: string; firstNam
     const list = tickets ?? [];
     return {
       onsite: list.filter((t) => t.status === "in_progress"),
-      // Same order as the field staff's own list: earliest visit time first.
+      // Same order as the field staff's own list: earliest visit date first.
       todo: list
         .filter((t) => t.status === "assigned")
         .sort(
           (a, b) =>
-            (a.slotStart ?? "9999").localeCompare(b.slotStart ?? "9999") ||
+            (a.visitDate ?? "9999").localeCompare(b.visitDate ?? "9999") ||
             a.createdAt.localeCompare(b.createdAt),
         ),
       completed: list
@@ -168,7 +168,7 @@ function TicketRow({ t }: { t: TicketSummary }) {
             {t.area && `, ${t.area.name}`}
           </span>
         </p>
-        {t.status === "assigned" && <SlotLine ticket={t} className="mt-2" />}
+        {t.status === "assigned" && <VisitDateLine ticket={t} className="mt-2" />}
         {t.status === "in_progress" && t.activeLog && (
           <p className="mt-2 text-sm font-semibold text-primary">Onsite since {formatTime(t.activeLog.startTime)}</p>
         )}

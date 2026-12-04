@@ -19,7 +19,8 @@ import { formatLandline, typeLabel } from "@/lib/format";
 import type { Area, Customer, IssueType, TicketType } from "@/lib/types";
 import { PageHeader } from "@/components/PageHeader";
 import { StaffPicker } from "@/components/StaffPicker";
-import { SlotPicker, type SlotValue } from "@/components/SlotPicker";
+import { VisitDatePicker } from "@/components/VisitDatePicker";
+import { dateKeyFromToday } from "@/lib/format";
 import { TicketTypeIcon } from "@/components/TicketTypeIcon";
 import { Button, Card, ErrorNote } from "@/components/ui";
 
@@ -42,7 +43,7 @@ export default function NewTicketPage() {
   const [description, setDescription] = useState("");
   const [enquiryMode, setEnquiryMode] = useState<"resolve" | "field">("resolve");
   const [assignedTo, setAssignedTo] = useState<string | null>(null);
-  const [slot, setSlot] = useState<SlotValue | null>(null);
+  const [visitDate, setVisitDate] = useState(() => dateKeyFromToday(0));
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -80,8 +81,7 @@ export default function NewTicketPage() {
         description,
         assignedTo: needsField ? assignedTo : null,
         resolveNow: type === "enquiry" && enquiryMode === "resolve",
-        slotStart: needsField ? (slot?.start ?? null) : null,
-        slotEnd: needsField ? (slot?.end ?? null) : null,
+        visitDate: needsField ? visitDate : null,
       });
       router.replace(`/office/tickets/${t.id}?created=1`);
     } catch (e) {
@@ -253,8 +253,8 @@ export default function NewTicketPage() {
 
             {needsField && (
               <>
-                <Step n={type === "enquiry" ? 4 : 3} title="Visit time">
-                  <SlotPicker value={slot} onChange={setSlot} />
+                <Step n={type === "enquiry" ? 4 : 3} title="Visit date">
+                  <VisitDatePicker value={visitDate} onChange={setVisitDate} />
                 </Step>
                 <Step n={type === "enquiry" ? 5 : 4} title="Assign to">
                   <StaffPicker

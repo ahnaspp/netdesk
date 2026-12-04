@@ -12,7 +12,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { StatusBadge } from "@/components/StatusBadge";
 import { TicketTypeIcon } from "@/components/TicketTypeIcon";
 import { EmptyState, SkeletonList } from "@/components/ui";
-import { SlotLine } from "@/components/SlotLine";
+import { VisitDateLine } from "@/components/VisitDateLine";
 
 type StatusFilter = "active" | TicketStatus | "all";
 
@@ -280,7 +280,7 @@ function TicketList({ basePath, canCreate, staffFilter }: Props) {
                     <tr>
                       <th className="px-4 py-3 font-medium">Ticket</th>
                       <th className="px-4 py-3 font-medium">Customer</th>
-                      <th className="px-4 py-3 font-medium">Visit time</th>
+                      <th className="px-4 py-3 font-medium">Visit date</th>
                       <th className="px-4 py-3 font-medium">Area</th>
                       <th className="px-4 py-3 font-medium">Assigned to</th>
                       <th className="px-4 py-3 font-medium">Status</th>
@@ -313,7 +313,7 @@ function TicketList({ basePath, canCreate, staffFilter }: Props) {
                         </td>
                         <td className="px-4 py-3">
                           {t.status === "open" || t.status === "assigned" ? (
-                            <SlotLine ticket={t} className="font-normal" />
+                            <VisitDateLine ticket={t} className="font-normal" />
                           ) : (
                             <span className="text-muted">–</span>
                           )}
@@ -369,7 +369,7 @@ function TicketListCard({ ticket: t, href }: { ticket: OfficeTicket; href: strin
             <UserRound className="size-4" /> {t.assignee?.fullName ?? "Not assigned"}
           </span>
         </div>
-        {(t.status === "open" || t.status === "assigned") && <SlotLine ticket={t} className="mt-2" />}
+        {(t.status === "open" || t.status === "assigned") && <VisitDateLine ticket={t} className="mt-2" />}
         <div className="mt-3 flex items-center gap-2">
           <StatusBadge status={t.status} view="office" />
           <span className="text-xs text-muted">{timeAgo(t.createdAt)}</span>

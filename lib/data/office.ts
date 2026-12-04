@@ -123,9 +123,8 @@ export interface NewTicketInput {
   assignedTo: string | null;
   /** Enquiries answered on the call are closed straight away. */
   resolveNow: boolean;
-  /** Agreed visit window, or nulls for no fixed time. */
-  slotStart: string | null;
-  slotEnd: string | null;
+  /** Planned visit date as YYYY-MM-DD. Ignored for enquiries closed on the call. */
+  visitDate: string | null;
 }
 
 function nextTicketNo() {
@@ -150,8 +149,7 @@ export async function createTicket(input: NewTicketInput): Promise<Ticket> {
     description: input.description.trim(),
     createdBy: ME,
     assignedTo: resolved ? null : input.assignedTo,
-    slotStart: resolved ? null : input.slotStart,
-    slotEnd: resolved ? null : input.slotEnd,
+    visitDate: resolved ? null : input.visitDate,
     createdAt: now,
     closedAt: resolved ? now : null,
     itemsSubmittedAt: null,
@@ -172,16 +170,15 @@ export async function assignTicket(id: string, staffId: string): Promise<void> {
   t.status = "assigned";
 }
 
-/** Changes the visit time, e.g. when the customer asks to reschedule. */
-export async function updateSlot(id: string, slotStart: string | null, slotEnd: string | null): Promise<void> {
+/** Changes the visit date, e.g. when the customer asks to reschedule. */
+export async function updateVisitDate(id: string, visitDate: string): Promise<void> {
   await delay();
   const t = db.tickets.find((x) => x.id === id);
   if (!t) throw new Error("Ticket not found");
   if (t.status !== "open" && t.status !== "assigned") {
-    throw new Error("The visit time can't be changed once work has started or the ticket is closed.");
+    throw new Error("The visit date can't be changed once work has started or the ticket is closed.");
   }
-  t.slotStart = slotStart;
-  t.slotEnd = slotEnd;
+  t.visitDate = visitDate;
 }
 
 export async function resolveEnquiry(id: string): Promise<void> {

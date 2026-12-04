@@ -14,16 +14,14 @@ import type {
 
 const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
 
-/** A two-hour visit slot starting on the hour, h hours ago (negative = in the future). */
-const slot = (h: number) => {
-  const start = new Date(Date.now() - h * 3_600_000);
-  start.setMinutes(0, 0, 0);
-  return {
-    slotStart: start.toISOString(),
-    slotEnd: new Date(start.getTime() + 2 * 3_600_000).toISOString(),
-  };
+/** Visit date `offset` days from today (negative = in the past), as YYYY-MM-DD. */
+const visitOn = (offset: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() + offset);
+  const pad = (n: number) => n.toString().padStart(2, "0");
+  return { visitDate: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` };
 };
-const noSlot = { slotStart: null, slotEnd: null };
+const noVisitDate = { visitDate: null };
 
 export const areas: Area[] = [
   { id: "area-1", name: "Riverside" },
@@ -178,7 +176,7 @@ export const issueTypes: IssueType[] = [
 export const tickets: Ticket[] = [
   {
     id: "t-1041",
-    ...slot(1),
+    ...visitOn(0),
     ticketNo: "TK-1041",
     type: "complaint",
     status: "in_progress",
@@ -193,7 +191,7 @@ export const tickets: Ticket[] = [
   },
   {
     id: "t-1043",
-    ...slot(-1.5),
+    ...visitOn(1),
     ticketNo: "TK-1043",
     type: "installation",
     status: "assigned",
@@ -208,7 +206,7 @@ export const tickets: Ticket[] = [
   },
   {
     id: "t-1044",
-    ...slot(2.5),
+    ...visitOn(-1),
     ticketNo: "TK-1044",
     type: "complaint",
     status: "assigned",
@@ -223,7 +221,7 @@ export const tickets: Ticket[] = [
   },
   {
     id: "t-1037",
-    ...slot(8),
+    ...visitOn(0),
     ticketNo: "TK-1037",
     type: "installation",
     status: "completed",
@@ -238,7 +236,7 @@ export const tickets: Ticket[] = [
   },
   {
     id: "t-1035",
-    ...slot(11),
+    ...visitOn(0),
     ticketNo: "TK-1035",
     type: "complaint",
     status: "completed",
@@ -253,7 +251,7 @@ export const tickets: Ticket[] = [
   },
   {
     id: "t-1029",
-    ...slot(29),
+    ...visitOn(-1),
     ticketNo: "TK-1029",
     type: "complaint",
     status: "completed",
@@ -268,7 +266,7 @@ export const tickets: Ticket[] = [
   },
   {
     id: "t-1045",
-    ...noSlot,
+    ...visitOn(0),
     ticketNo: "TK-1045",
     type: "complaint",
     status: "open",
@@ -283,7 +281,7 @@ export const tickets: Ticket[] = [
   },
   {
     id: "t-1042",
-    ...slot(1.5),
+    ...visitOn(0),
     ticketNo: "TK-1042",
     type: "installation",
     status: "in_progress",
@@ -298,7 +296,7 @@ export const tickets: Ticket[] = [
   },
   {
     id: "t-1040",
-    ...noSlot,
+    ...noVisitDate,
     ticketNo: "TK-1040",
     type: "enquiry",
     status: "completed",

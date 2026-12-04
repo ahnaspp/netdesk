@@ -23,8 +23,8 @@ Open http://localhost:3000 and sign in with any 10-digit mobile number and any p
 | Screen | Path |
 |---|---|
 | Login (mock) | `/login` |
-| My tickets: today summary (installations done, complaints closed, reached within slot, average time onsite), onsite now, to do sorted by visit time, completed; Go to location and Contact on each card | `/field` |
-| Ticket details: visit time, call, directions, mark onsite and finish work (time and location), visit history | `/field/tickets/[id]` |
+| My tickets: today summary (installations done, complaints closed, site visits done, average time onsite), onsite now, to do sorted by visit date, completed; Go to location and Contact on each card | `/field` |
+| Ticket details: visit date, call, directions, mark onsite and finish work (time and location), visit history | `/field/tickets/[id]` |
 | Items used (end of day entry, locked after saving) | `/field/tickets/[id]/items` |
 | Items pending: completed jobs still missing items | `/field/pending` |
 | Profile | `/field/profile` |
@@ -36,7 +36,7 @@ Open http://localhost:3000 and sign in with any 10-digit mobile number and any p
 | Staff list with search and role filters (cards on phone, table on desktop) | `/admin/staff` |
 | Add staff: name, mobile, email, role, area for field staff, generated temporary password, share sign-in details | `/admin/staff/new` |
 | Staff page: for field staff, a Tickets tab (onsite now, to do, completed, items not added) and a Details tab; other roles show details only | `/admin/staff/[id]` |
-| Ticket details from a staff member's tickets: same actions as office staff (reassign, change visit time, cancel) | `/admin/tickets/[id]` |
+| Ticket details from a staff member's tickets: same actions as office staff (reassign, change visit date, cancel) | `/admin/tickets/[id]` |
 | Settings: areas, items (count or meters) and complaint types; add, rename, take out of use | `/admin/settings` |
 | Profile | `/admin/profile` |
 
@@ -70,9 +70,9 @@ Creating staff, setting passwords and deactivating must run on the server with t
 
 Mock data lives in memory, so it resets when the page is fully reloaded. Field and office screens share it within one browser tab: a ticket the office assigns to Arun shows on his list if you go to `/field` through the app (sign out, then sign in as field staff), not by typing the address.
 
-## Visit time slots
+## Visit date
 
-Office staff pick a day and a two-hour slot when creating a ticket, or "No fixed time". The slots are listed in `VISIT_SLOTS` in `lib/config.ts`; change them to match your working hours. Tickets past their slot without anyone onsite show **Late**.
+Office staff pick the visit date when creating a ticket: a chip for today or one of the next few days, or any later date from the calendar. It defaults to today and can be changed from the ticket until someone is onsite. Tickets still waiting after their visit date show **Overdue**.
 
 ## Restyling
 

@@ -55,9 +55,8 @@ export interface Ticket {
   description: string;
   createdBy: string;
   assignedTo: string | null;
-  /** Visit time window agreed with the customer, or null for no fixed time. */
-  slotStart: string | null;
-  slotEnd: string | null;
+  /** Planned visit date as YYYY-MM-DD, or null (enquiries closed on the call). */
+  visitDate: string | null;
   createdAt: string;
   closedAt: string | null;
   /** Null until the field staff submits the items used for this ticket. */

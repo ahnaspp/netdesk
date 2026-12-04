@@ -35,12 +35,12 @@ export default function MyTicketsPage() {
     const list = tickets ?? [];
     return {
       working: list.filter((t) => t.status === "in_progress"),
-      // Earliest visit slot first; tickets with no fixed time go last.
+      // Earliest visit date first; tickets with no date go last.
       todo: list
         .filter((t) => t.status === "assigned")
         .sort(
           (a, b) =>
-            (a.slotStart ?? "9999").localeCompare(b.slotStart ?? "9999") ||
+            (a.visitDate ?? "9999").localeCompare(b.visitDate ?? "9999") ||
             a.createdAt.localeCompare(b.createdAt),
         ),
       done: list
@@ -150,10 +150,7 @@ function TodayStats({ summary }: { summary: TodaySummary | null }) {
   const tiles = [
     { label: "Installations done", value: summary?.installationsDone },
     { label: "Complaints closed", value: summary?.complaintsClosed },
-    {
-      label: "Reached within slot",
-      value: summary ? (summary.slotAdherence === null ? "–" : `${summary.slotAdherence}%`) : undefined,
-    },
+    { label: "Site visits done", value: summary?.visitsToday },
     {
       label: "Average time onsite",
       value: summary ? (summary.avgOnsiteMinutes === null ? "–" : formatMinutes(summary.avgOnsiteMinutes)) : undefined,

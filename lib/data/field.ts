@@ -105,8 +105,8 @@ export interface TodaySummary {
   firstName: string;
   installationsDone: number;
   complaintsClosed: number;
-  /** Share of today's visits that started within the agreed slot, or null if none had a slot. */
-  slotAdherence: number | null;
+  /** Site visits finished today (a job needing two visits counts twice). */
+  visitsToday: number;
   /** Average minutes on site for visits finished today, or null if none. */
   avgOnsiteMinutes: number | null;
 }
@@ -118,20 +118,6 @@ export async function getTodaySummary(): Promise<TodaySummary> {
   const mine = db.tickets.filter((t) => t.assignedTo === ME);
   const doneToday = mine.filter((t) => t.status === "completed" && isToday(t.closedAt));
 
-  // Slot adherence: for each ticket with a slot whose first visit started
-  // today, did that visit start before the slot ended?
-  let withSlot = 0;
-  let onTime = 0;
-  for (const t of mine) {
-    if (!t.slotEnd) continue;
-    const first = db.workLogs
-      .filter((l) => l.ticketId === t.id && l.staffId === ME)
-      .sort((a, b) => a.startTime.localeCompare(b.startTime))[0];
-    if (!first || !isToday(first.startTime)) continue;
-    withSlot++;
-    if (first.startTime <= t.slotEnd) onTime++;
-  }
-
   const finishedToday = db.workLogs.filter((l) => l.staffId === ME && l.endTime && isToday(l.endTime));
   const totalMinutes = finishedToday.reduce(
     (sum, l) => sum + (new Date(l.endTime!).getTime() - new Date(l.startTime).getTime()) / 60_000,
@@ -142,7 +128,7 @@ export async function getTodaySummary(): Promise<TodaySummary> {
     firstName: db.staff.find((s) => s.id === ME)!.fullName.split(" ")[0],
     installationsDone: doneToday.filter((t) => t.type === "installation").length,
     complaintsClosed: doneToday.filter((t) => t.type === "complaint").length,
-    slotAdherence: withSlot ? Math.round((onTime / withSlot) * 100) : null,
+    visitsToday: finishedToday.length,
     avgOnsiteMinutes: finishedToday.length ? Math.round(totalMinutes / finishedToday.length) : null,
   };
 }

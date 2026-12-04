@@ -38,7 +38,6 @@ export default function LoginPage() {
           {APP_NAME.slice(0, 1)}
         </span>
         <h1 className="mt-6 text-3xl font-semibold tracking-tight">Sign in to {APP_NAME}</h1>
-        <p className="mt-2 text-[15px] text-muted">Use your mobile number and the password from your admin.</p>
 
         <form onSubmit={submit} className="mt-8 space-y-4" noValidate>
           <label className="block">

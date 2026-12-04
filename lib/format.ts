@@ -82,33 +82,40 @@ export const initials = (name: string) =>
     .join("")
     .toUpperCase();
 
-function dayLabel(d: Date) {
-  const today = new Date();
-  const tomorrow = new Date(Date.now() + 86_400_000);
-  const yesterday = new Date(Date.now() - 86_400_000);
-  if (d.toDateString() === today.toDateString()) return "Today";
-  if (d.toDateString() === tomorrow.toDateString()) return "Tomorrow";
-  if (d.toDateString() === yesterday.toDateString()) return "Yesterday";
-  return d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+/** A date as YYYY-MM-DD in the device's own time zone. */
+export function toDateKey(d: Date) {
+  const pad = (n: number) => n.toString().padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-/** "Today, 11:00 AM – 1:00 PM" */
-export function formatSlot(startIso: string, endIso: string) {
-  return `${dayLabel(new Date(startIso))}, ${formatTime(startIso)} – ${formatTime(endIso)}`;
+/** Today plus `offset` days, as YYYY-MM-DD. */
+export function dateKeyFromToday(offset = 0) {
+  const d = new Date();
+  d.setDate(d.getDate() + offset);
+  return toDateKey(d);
 }
 
-/** "9–11 AM" style label for a slot chip. */
-export function slotHoursLabel(start: number, end: number) {
-  const h = (n: number) => ((n + 11) % 12) + 1;
-  const ap = (n: number) => (n < 12 ? "AM" : "PM");
-  return ap(start) === ap(end) ? `${h(start)}–${h(end)} ${ap(end)}` : `${h(start)} ${ap(start)}–${h(end)} ${ap(end)}`;
+/** "Today", "Tomorrow", "Yesterday" or "Mon, 7 Dec" for a YYYY-MM-DD date. */
+export function formatVisitDate(key: string) {
+  if (key === dateKeyFromToday(0)) return "Today";
+  if (key === dateKeyFromToday(1)) return "Tomorrow";
+  if (key === dateKeyFromToday(-1)) return "Yesterday";
+  const [y, m, d] = key.split("-").map(Number);
+  const date = new Date(y, m - 1, d);
+  const sameYear = y === new Date().getFullYear();
+  return date.toLocaleDateString(undefined, {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    ...(sameYear ? {} : { year: "numeric" }),
+  });
 }
 
-/** Where "now" is relative to a ticket's visit slot. */
-export function slotState(t: { slotStart: string | null; slotEnd: string | null; status: string }) {
-  if (!t.slotStart || !t.slotEnd || (t.status !== "open" && t.status !== "assigned")) return null;
-  const now = Date.now();
-  if (now > new Date(t.slotEnd).getTime()) return "late" as const;
-  if (now >= new Date(t.slotStart).getTime()) return "now" as const;
+/** Whether a ticket nobody has visited yet is due today or overdue. */
+export function visitDateState(t: { visitDate: string | null; status: string }) {
+  if (!t.visitDate || (t.status !== "open" && t.status !== "assigned")) return null;
+  const today = dateKeyFromToday(0);
+  if (t.visitDate < today) return "overdue" as const;
+  if (t.visitDate === today) return "today" as const;
   return null;
 }

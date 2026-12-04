@@ -6,7 +6,7 @@ import { addressMapsLink } from "@/lib/geo";
 import { formatLandline, timeAgo, typeLabel } from "@/lib/format";
 import { ItemsPendingBadge, StatusBadge } from "@/components/StatusBadge";
 import { TicketTypeIcon } from "@/components/TicketTypeIcon";
-import { SlotLine } from "@/components/SlotLine";
+import { VisitDateLine } from "@/components/VisitDateLine";
 
 /**
  * Field staff ticket card. Open tickets get Go to location and Contact
@@ -45,7 +45,7 @@ export function TicketCard({ ticket, href }: { ticket: TicketSummary; href?: str
             <MapPin className="mt-0.5 size-4 shrink-0" />
             <span className="line-clamp-2">{ticket.customer.address}</span>
           </p>
-          {open && <SlotLine ticket={ticket} className="mt-2" />}
+          {open && <VisitDateLine ticket={ticket} className="mt-2" />}
           <div className="mt-3 flex flex-wrap items-center gap-2">
             {pending ? <ItemsPendingBadge /> : <StatusBadge status={ticket.status} />}
             {ticket.closedAt && <span className="text-xs text-muted">Closed {timeAgo(ticket.closedAt)}</span>}
