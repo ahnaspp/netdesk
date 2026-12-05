@@ -100,6 +100,7 @@ export const customers: Customer[] = [
     phone: "9847012345",
     address: "TC 12/450, Riverside Lane, near Govt. School",
     areaId: "area-1",
+    location: { lat: 8.52512, lng: 76.93498 },
   },
   {
     customerId: "04712349012",
@@ -107,6 +108,7 @@ export const customers: Customer[] = [
     phone: "9847023456",
     address: "Shop 4, Riverside Shopping Complex",
     areaId: "area-1",
+    location: { lat: 8.52418, lng: 76.93661 },
   },
   {
     customerId: "04712341177",
@@ -114,6 +116,7 @@ export const customers: Customer[] = [
     phone: "9847034567",
     address: "Rose Villa, 3rd Cross, Riverside",
     areaId: "area-1",
+    location: { lat: 8.52621, lng: 76.93718 },
   },
   {
     customerId: "04712346620",
@@ -121,6 +124,7 @@ export const customers: Customer[] = [
     phone: "9847045678",
     address: "House 22, Canal Bank Road, Riverside",
     areaId: "area-1",
+    location: { lat: 8.52322, lng: 76.93811 },
   },
   {
     customerId: "04712340315",
@@ -128,6 +132,7 @@ export const customers: Customer[] = [
     phone: "9847056789",
     address: "Clinic Road, Riverside Junction",
     areaId: "area-1",
+    location: null,
   },
   {
     customerId: "04712358801",
@@ -135,6 +140,7 @@ export const customers: Customer[] = [
     phone: "9847067890",
     address: "Green House, Market Road East",
     areaId: "area-2",
+    location: { lat: 8.51034, lng: 76.95092 },
   },
   {
     customerId: "04712358842",
@@ -142,6 +148,7 @@ export const customers: Customer[] = [
     phone: "9847078901",
     address: "12 Market Road, opposite bus stand",
     areaId: "area-2",
+    location: null,
   },
   {
     customerId: "04712367710",
@@ -149,6 +156,7 @@ export const customers: Customer[] = [
     phone: "9847089012",
     address: "Sreevalsam, Hill View Colony, Lane 2",
     areaId: "area-3",
+    location: { lat: 8.53877, lng: 76.92245 },
   },
   {
     customerId: "04712367785",
@@ -156,6 +164,7 @@ export const customers: Customer[] = [
     phone: "9847090123",
     address: "Block B, Hill View Apartments",
     areaId: "area-3",
+    location: null,
   },
 ];
 

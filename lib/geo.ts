@@ -52,5 +52,45 @@ export function getCurrentLocation(): Promise<GeoPoint> {
 export const mapsLink = (lat: number, lng: number) =>
   `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
 
-export const addressMapsLink = (address: string) =>
-  `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
+/** Opens turn-by-turn directions to a saved customer location. */
+export const directionsLink = (lat: number, lng: number) =>
+  `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
+
+const valid = (lat: number, lng: number) =>
+  Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0);
+
+const round = (n: number) => Math.round(n * 1e6) / 1e6;
+
+/**
+ * Reads a location from a pasted Google Maps link or plain coordinates, such
+ * as "8.5241, 76.9366", a WhatsApp location link or a link copied from the
+ * browser. Returns null if no coordinates can be found.
+ */
+export function parseLocation(text: string): { lat: number; lng: number } | null {
+  let t = text.trim();
+  try {
+    t = decodeURIComponent(t); // turns %2C back into a comma
+  } catch {
+    // Not URL-encoded; use as typed.
+  }
+  t = t.replace(/\s+/g, " ");
+  const patterns = [
+    /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/, // exact pin inside a place link
+    /[?&](?:q|query|ll|destination|daddr|center)=(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/,
+    /@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/, // map view centre
+    /^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/, // plain "lat, lng"
+    /(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})/, // coordinates anywhere in the text
+  ];
+  for (const p of patterns) {
+    const m = t.match(p);
+    if (m) {
+      const lat = Number(m[1]);
+      const lng = Number(m[2]);
+      if (valid(lat, lng)) return { lat: round(lat), lng: round(lng) };
+    }
+  }
+  return null;
+}
+
+/** Short share links hide the coordinates until they're opened. */
+export const isShortMapsLink = (text: string) => /(maps\.app\.goo\.gl|goo\.gl\/maps)/i.test(text);

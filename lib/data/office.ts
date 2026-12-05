@@ -23,6 +23,26 @@ const digits = (s: string) => s.replace(/\D/g, "");
 
 // Customers -----------------------------------------------------------------
 
+const areaName = (areaId: string) => db.areas.find((a) => a.id === areaId)?.name ?? "";
+
+export type CustomerRow = Customer & {
+  areaName: string;
+  openTickets: number;
+  totalTickets: number;
+};
+
+const OPEN_STATUSES = ["open", "assigned", "in_progress"];
+
+function customerRow(c: Customer): CustomerRow {
+  const mine = db.tickets.filter((t) => t.customerId === c.customerId);
+  return {
+    ...c,
+    areaName: areaName(c.areaId),
+    openTickets: mine.filter((t) => OPEN_STATUSES.includes(t.status)).length,
+    totalTickets: mine.length,
+  };
+}
+
 /** Finds customers by landline ID, phone or name. */
 export async function searchCustomers(query: string): Promise<(Customer & { areaName: string })[]> {
   await delay(200);
@@ -36,24 +56,77 @@ export async function searchCustomers(query: string): Promise<(Customer & { area
         c.name.toLowerCase().includes(q),
     )
     .slice(0, 8)
-    .map((c) => ({ ...c, areaName: db.areas.find((a) => a.id === c.areaId)?.name ?? "" }));
+    .map((c) => ({ ...c, areaName: areaName(c.areaId) }));
+}
+
+/**
+ * Every customer, sorted by name. Supabase version: with thousands of
+ * migrated customers, search and filter in the query and fetch a page at a
+ * time instead of loading them all.
+ */
+export async function listCustomers(): Promise<CustomerRow[]> {
+  await delay(200);
+  return db.customers.map(customerRow).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export async function getCustomer(
+  customerId: string,
+): Promise<(CustomerRow & { tickets: OfficeTicket[] }) | null> {
+  await delay(200);
+  const c = db.customers.find((x) => x.customerId === customerId);
+  if (!c) return null;
+  return {
+    ...customerRow(c),
+    tickets: db.tickets
+      .filter((t) => t.customerId === customerId)
+      .map((t) => withAssignee(summarise(t.id)))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+  };
+}
+
+function cleanCustomer(input: Customer): Customer {
+  const customer: Customer = {
+    customerId: digits(input.customerId),
+    name: input.name.trim().replace(/\s+/g, " "),
+    phone: digits(input.phone).slice(-10),
+    address: input.address.trim(),
+    areaId: input.areaId,
+    location: input.location,
+  };
+  if (!customer.customerId) throw new Error("Enter the landline ID.");
+  if (!customer.name) throw new Error("Enter the customer's name.");
+  if (customer.phone.length !== 10) throw new Error("Enter a 10-digit mobile number.");
+  if (!customer.areaId) throw new Error("Choose the area.");
+  if (!customer.address) throw new Error("Enter the address.");
+  return customer;
 }
 
 export async function createCustomer(input: Customer): Promise<Customer> {
   await delay(300);
-  const customer: Customer = {
-    customerId: digits(input.customerId),
-    name: input.name.trim(),
-    phone: digits(input.phone),
-    address: input.address.trim(),
-    areaId: input.areaId,
-  };
-  if (!customer.customerId) throw new Error("Enter the landline ID.");
+  const customer = cleanCustomer(input);
   if (db.customers.some((c) => c.customerId === customer.customerId)) {
     throw new Error("A customer with this landline ID already exists. Search for them instead.");
   }
   db.customers.push(customer);
   return customer;
+}
+
+/** Updates a customer's details. The landline ID can't be changed. */
+export async function updateCustomer(customerId: string, input: Omit<Customer, "customerId">): Promise<void> {
+  await delay(300);
+  const c = db.customers.find((x) => x.customerId === customerId);
+  if (!c) throw new Error("Customer not found.");
+  Object.assign(c, cleanCustomer({ ...input, customerId }));
+}
+
+/** Only customers with no tickets can be deleted, so ticket history stays complete. */
+export async function deleteCustomer(customerId: string): Promise<void> {
+  await delay(300);
+  if (db.tickets.some((t) => t.customerId === customerId)) {
+    throw new Error("This customer has tickets, so they can't be deleted. Their details can still be edited.");
+  }
+  const i = db.customers.findIndex((c) => c.customerId === customerId);
+  if (i >= 0) db.customers.splice(i, 1);
 }
 
 /** Tickets still open for a customer, to warn about duplicate complaints. */

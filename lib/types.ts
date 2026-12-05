@@ -23,6 +23,11 @@ export interface Staff {
   isActive: boolean;
 }
 
+export interface LatLng {
+  lat: number;
+  lng: number;
+}
+
 export interface Customer {
   /** The landline ID. Stored as text so leading zeros are kept. */
   customerId: string;
@@ -30,6 +35,8 @@ export interface Customer {
   phone: string;
   address: string;
   areaId: string;
+  /** Exact spot of the house on the map. Optional: many customers won't have it at first. */
+  location: LatLng | null;
 }
 
 export interface Item {

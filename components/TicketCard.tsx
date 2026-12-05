@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ChevronRight, MapPin, Navigation, Phone } from "lucide-react";
 import type { TicketSummary } from "@/lib/types";
 import { needsItems } from "@/lib/types";
-import { addressMapsLink } from "@/lib/geo";
+import { directionsLink } from "@/lib/geo";
 import { formatLandline, timeAgo, typeLabel } from "@/lib/format";
 import { ItemsPendingBadge, StatusBadge } from "@/components/StatusBadge";
 import { TicketTypeIcon } from "@/components/TicketTypeIcon";
@@ -11,6 +11,7 @@ import { VisitDateLine } from "@/components/VisitDateLine";
 /**
  * Field staff ticket card. Open tickets get Go to location and Contact
  * buttons on the card itself, so the most common actions are one tap away.
+ * Go to location only works when the customer has a saved map location.
  */
 export function TicketCard({ ticket, href }: { ticket: TicketSummary; href?: string }) {
   const onsite = ticket.status === "in_progress";
@@ -55,14 +56,25 @@ export function TicketCard({ ticket, href }: { ticket: TicketSummary; href?: str
 
       {open && (
         <div className="grid grid-cols-2 gap-2 border-t border-line px-4 py-3">
-          <a
-            href={addressMapsLink(ticket.customer.address)}
-            target="_blank"
-            rel="noreferrer"
-            className="flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line font-semibold text-ink active:bg-surface-2"
-          >
-            <Navigation className="size-[18px] text-primary" /> Go to location
-          </a>
+          {ticket.customer.location ? (
+            <a
+              href={directionsLink(ticket.customer.location.lat, ticket.customer.location.lng)}
+              target="_blank"
+              rel="noreferrer"
+              className="flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line font-semibold text-ink active:bg-surface-2"
+            >
+              <Navigation className="size-[18px] text-primary" /> Go to location
+            </a>
+          ) : (
+            // No saved map location: an address alone can send staff to the wrong place.
+            <span
+              aria-disabled="true"
+              title="No map location saved for this customer"
+              className="flex min-h-11 cursor-not-allowed items-center justify-center gap-2 rounded-xl border border-dashed border-line font-semibold text-muted/70"
+            >
+              <Navigation className="size-[18px]" /> No location
+            </span>
+          )}
           <a
             href={`tel:${ticket.customer.phone}`}
             className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary font-semibold text-primary-ink active:brightness-95"

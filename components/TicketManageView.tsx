@@ -1,8 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
-import { CheckCircle2, MapPin, Phone, UserRound } from "lucide-react";
+import { CheckCircle2, ChevronRight, MapPin, Phone, UserRound } from "lucide-react";
 import {
   assignTicket,
   cancelTicket,
@@ -19,6 +20,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { StatusBadge } from "@/components/StatusBadge";
 import { TicketTypeIcon } from "@/components/TicketTypeIcon";
 import { Row, VisitCard } from "@/components/TicketParts";
+import { LocationBadge } from "@/components/CustomerListView";
 import { StaffPicker } from "@/components/StaffPicker";
 import { VisitDatePicker } from "@/components/VisitDatePicker";
 import { VisitDateLine } from "@/components/VisitDateLine";
@@ -236,6 +238,16 @@ function TicketManage({ backHref }: { backHref: string }) {
               <a href={`tel:${customer.phone}`} className="mt-2 flex items-center gap-2 text-[15px] font-medium text-primary">
                 <Phone className="size-[18px]" /> {customer.phone}
               </a>
+              <div className="mt-2">
+                <LocationBadge saved={Boolean(customer.location)} />
+              </div>
+              <Link
+                href={`${backHref}/customers/${customer.customerId}`}
+                className="-mx-4 -mb-4 mt-4 flex min-h-12 items-center justify-between border-t border-line px-4 text-[15px] font-semibold text-primary active:bg-surface-2"
+              >
+                {customer.location ? "View customer" : "View customer to add a map location"}
+                <ChevronRight className="size-5" />
+              </Link>
             </Card>
 
             <SectionTitle>Request</SectionTitle>

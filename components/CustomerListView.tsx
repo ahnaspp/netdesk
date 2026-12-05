@@ -1,0 +1,267 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { ChevronRight, MapPin, MapPinned, MapPinOff, Phone, Search, UserPlus, Users } from "lucide-react";
+import { getAreas, listCustomers, type CustomerRow } from "@/lib/data/office";
+import { formatLandline } from "@/lib/format";
+import type { Area } from "@/lib/types";
+import { PageHeader } from "@/components/PageHeader";
+import { EmptyState, SkeletonList } from "@/components/ui";
+
+type LocationFilter = "" | "saved" | "missing";
+
+/** How many customers to show before "Show more", so long lists stay quick. */
+const PAGE = 50;
+
+/**
+ * All customers with search and filters, for office staff and admins.
+ * Filters are kept in the address, like the Tickets screen.
+ */
+export function CustomerListView(props: { basePath: string }) {
+  return (
+    <Suspense>
+      <CustomerList {...props} />
+    </Suspense>
+  );
+}
+
+function CustomerList({ basePath }: { basePath: string }) {
+  const router = useRouter();
+  const params = useSearchParams();
+  const [customers, setCustomers] = useState<CustomerRow[] | null>(null);
+  const [areas, setAreas] = useState<Area[]>([]);
+  const [query, setQuery] = useState("");
+  const [areaId, setAreaId] = useState(() => params.get("area") ?? "");
+  const [location, setLocation] = useState<LocationFilter>(() => {
+    const l = params.get("location");
+    return l === "saved" || l === "missing" ? l : "";
+  });
+  const [shown, setShown] = useState(PAGE);
+
+  useEffect(() => {
+    listCustomers().then(setCustomers);
+    getAreas().then(setAreas);
+  }, []);
+
+  useEffect(() => {
+    const next = new URLSearchParams();
+    if (areaId) next.set("area", areaId);
+    if (location) next.set("location", location);
+    const qs = next.toString();
+    if (qs !== params.toString()) router.replace(qs ? `?${qs}` : "?", { scroll: false });
+  }, [areaId, location, params, router]);
+
+  useEffect(() => setShown(PAGE), [query, areaId, location]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const qd = q.replace(/\D/g, "");
+    return (customers ?? []).filter((c) => {
+      if (areaId && c.areaId !== areaId) return false;
+      if (location === "saved" && !c.location) return false;
+      if (location === "missing" && c.location) return false;
+      if (!q) return true;
+      return (
+        c.name.toLowerCase().includes(q) ||
+        c.address.toLowerCase().includes(q) ||
+        (qd.length >= 3 && (c.customerId.includes(qd) || c.phone.includes(qd)))
+      );
+    });
+  }, [customers, query, areaId, location]);
+
+  const missingCount = (customers ?? []).filter((c) => !c.location).length;
+  const visible = filtered.slice(0, shown);
+  const selectCls =
+    "h-11 min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 text-[15px] outline-none focus:border-primary lg:w-44 lg:flex-none";
+
+  return (
+    <>
+      <PageHeader
+        title="Customers"
+        subtitle={
+          customers
+            ? `${customers.length} customers${missingCount ? `, ${missingCount} without a map location` : ""}`
+            : undefined
+        }
+        wide
+        right={
+          <Link
+            href={`${basePath}/new`}
+            className="inline-flex h-11 items-center gap-2 rounded-xl bg-primary px-4 font-semibold text-primary-ink"
+          >
+            <UserPlus className="size-5" /> Add customer
+          </Link>
+        }
+      />
+
+      <div className="mx-auto max-w-6xl px-4 pt-4 lg:px-6">
+        <div className="flex flex-col gap-2 lg:flex-row">
+          <label className="relative flex-1">
+            <span className="sr-only">Search customers</span>
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 size-5 -translate-y-1/2 text-muted" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Landline ID, name, phone or address"
+              className="h-11 w-full rounded-xl border border-line bg-surface pl-11 pr-3 outline-none focus:border-primary"
+            />
+          </label>
+          <div className="flex gap-2">
+            <select aria-label="Area" value={areaId} onChange={(e) => setAreaId(e.target.value)} className={selectCls}>
+              <option value="">All areas</option>
+              {areas.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Map location"
+              value={location}
+              onChange={(e) => setLocation(e.target.value as LocationFilter)}
+              className={selectCls}
+            >
+              <option value="">Any location</option>
+              <option value="saved">Location saved</option>
+              <option value="missing">No location</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="mt-4 pb-6">
+          {!customers ? (
+            <SkeletonList />
+          ) : filtered.length === 0 ? (
+            <EmptyState
+              icon={<Users className="size-8" />}
+              title={customers.length === 0 ? "No customers yet" : "No customers match"}
+              body={
+                customers.length === 0
+                  ? "Add your first customer, or they'll be added as tickets are created."
+                  : "Try a different search or clear the filters."
+              }
+            />
+          ) : (
+            <>
+              <p className="mb-2 px-1 text-sm text-muted">
+                {filtered.length === customers.length
+                  ? `${filtered.length} customers`
+                  : `${filtered.length} of ${customers.length} customers`}
+              </p>
+
+              {/* Phone: cards */}
+              <div className="grid gap-3 lg:hidden">
+                {visible.map((c) => (
+                  <Link
+                    key={c.customerId}
+                    href={`${basePath}/${c.customerId}`}
+                    className="flex gap-3 rounded-2xl border border-line bg-surface p-4 active:bg-surface-2"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="truncate text-[17px] font-semibold">{c.name}</p>
+                          <p className="font-mono text-sm tabular-nums text-ink/80">{formatLandline(c.customerId)}</p>
+                        </div>
+                        <ChevronRight className="mt-1 size-5 shrink-0 text-muted/60" />
+                      </div>
+                      <p className="mt-2 flex items-start gap-1.5 text-sm text-muted">
+                        <MapPin className="mt-0.5 size-4 shrink-0" />
+                        <span className="line-clamp-2">
+                          {c.address}, {c.areaName}
+                        </span>
+                      </p>
+                      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                        <span className="flex items-center gap-1.5 text-muted">
+                          <Phone className="size-4" /> {c.phone}
+                        </span>
+                        <LocationBadge saved={Boolean(c.location)} />
+                        {c.openTickets > 0 && (
+                          <span className="font-semibold text-primary">
+                            {c.openTickets === 1 ? "1 open ticket" : `${c.openTickets} open tickets`}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+
+              {/* Desktop: table */}
+              <div className="hidden overflow-x-auto rounded-2xl border border-line bg-surface lg:block">
+                <table className="w-full text-left text-[15px]">
+                  <thead className="border-b border-line text-sm text-muted">
+                    <tr>
+                      <th className="px-4 py-3 font-medium">Customer</th>
+                      <th className="px-4 py-3 font-medium">Mobile</th>
+                      <th className="px-4 py-3 font-medium">Address</th>
+                      <th className="px-4 py-3 font-medium">Area</th>
+                      <th className="px-4 py-3 font-medium">Map location</th>
+                      <th className="px-4 py-3 text-right font-medium">Open tickets</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line">
+                    {visible.map((c) => (
+                      <tr
+                        key={c.customerId}
+                        onClick={() => router.push(`${basePath}/${c.customerId}`)}
+                        className="cursor-pointer hover:bg-surface-2"
+                      >
+                        <td className="px-4 py-3">
+                          <Link href={`${basePath}/${c.customerId}`} onClick={(e) => e.stopPropagation()} className="block">
+                            <span className="block font-semibold">{c.name}</span>
+                            <span className="block font-mono text-sm tabular-nums text-muted">
+                              {formatLandline(c.customerId)}
+                            </span>
+                          </Link>
+                        </td>
+                        <td className="px-4 py-3 tabular-nums">{c.phone}</td>
+                        <td className="max-w-xs px-4 py-3 text-muted">
+                          <span className="line-clamp-2">{c.address}</span>
+                        </td>
+                        <td className="px-4 py-3 text-muted">{c.areaName}</td>
+                        <td className="px-4 py-3">
+                          <LocationBadge saved={Boolean(c.location)} />
+                        </td>
+                        <td className="px-4 py-3 text-right tabular-nums">
+                          {c.openTickets || <span className="text-muted">–</span>}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {filtered.length > shown && (
+                <div className="mt-4 flex justify-center">
+                  <button
+                    type="button"
+                    onClick={() => setShown((n) => n + PAGE)}
+                    className="min-h-11 rounded-xl border border-line bg-surface px-5 font-semibold text-primary"
+                  >
+                    Show more ({filtered.length - shown} left)
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}
+
+export function LocationBadge({ saved }: { saved: boolean }) {
+  return saved ? (
+    <span className="inline-flex items-center gap-1 text-sm font-medium text-green">
+      <MapPinned className="size-4" /> Location saved
+    </span>
+  ) : (
+    <span className="inline-flex items-center gap-1 text-sm text-muted">
+      <MapPinOff className="size-4" /> No location
+    </span>
+  );
+}

@@ -13,7 +13,7 @@ import {
   Square,
 } from "lucide-react";
 import { finishWork, getTicket, startWork } from "@/lib/data/field";
-import { addressMapsLink, getCurrentLocation, LocationError } from "@/lib/geo";
+import { directionsLink, getCurrentLocation, LocationError } from "@/lib/geo";
 import { formatDateTime, formatElapsed, formatLandline, typeLabel, unitLabel } from "@/lib/format";
 import type { TicketDetail } from "@/lib/types";
 import { needsItems } from "@/lib/types";
@@ -128,15 +128,29 @@ export default function TicketDetailPage() {
             >
               <Phone className="size-5" /> Call
             </a>
-            <a
-              href={addressMapsLink(customer.address)}
-              target="_blank"
-              rel="noreferrer"
-              className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-primary-soft font-semibold text-primary active:brightness-95"
-            >
-              <Navigation className="size-5" /> Directions
-            </a>
+            {customer.location ? (
+              <a
+                href={directionsLink(customer.location.lat, customer.location.lng)}
+                target="_blank"
+                rel="noreferrer"
+                className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-primary-soft font-semibold text-primary active:brightness-95"
+              >
+                <Navigation className="size-5" /> Go to location
+              </a>
+            ) : (
+              <span
+                aria-disabled="true"
+                className="flex min-h-12 cursor-not-allowed items-center justify-center gap-2 rounded-xl border border-dashed border-line font-semibold text-muted/70"
+              >
+                <Navigation className="size-5" /> No location
+              </span>
+            )}
           </div>
+          {!customer.location && (
+            <p className="mt-2 text-sm text-muted">
+              No map location saved for this customer. Call them for directions, or ask the office to add it.
+            </p>
+          )}
         </Card>
 
         {/* Job */}

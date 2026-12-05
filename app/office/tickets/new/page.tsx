@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { AlertTriangle, Loader2, MapPin, Phone, Search, UserPlus } from "lucide-react";
 import {
   createCustomer,
+  getCustomer,
   createTicket,
   getAreas,
   getFieldStaff,
@@ -19,6 +20,7 @@ import { formatLandline, typeLabel } from "@/lib/format";
 import type { Area, Customer, IssueType, TicketType } from "@/lib/types";
 import { PageHeader } from "@/components/PageHeader";
 import { StaffPicker } from "@/components/StaffPicker";
+import { CustomerForm } from "@/components/CustomerForm";
 import { VisitDatePicker } from "@/components/VisitDatePicker";
 import { dateKeyFromToday } from "@/lib/format";
 import { TicketTypeIcon } from "@/components/TicketTypeIcon";
@@ -26,11 +28,18 @@ import { Button, Card, ErrorNote } from "@/components/ui";
 
 type FoundCustomer = Customer & { areaName: string };
 
-const inputCls =
-  "mt-1.5 h-12 w-full rounded-xl border border-line bg-surface px-4 outline-none focus:border-primary";
-
 export default function NewTicketPage() {
+  return (
+    <Suspense>
+      <NewTicket />
+    </Suspense>
+  );
+}
+
+function NewTicket() {
   const router = useRouter();
+  // Opened from a customer's page: start with that customer already chosen.
+  const presetCustomer = useSearchParams().get("customer");
   const [areas, setAreas] = useState<Area[]>([]);
   const [issueTypes, setIssueTypes] = useState<IssueType[]>([]);
 
@@ -52,6 +61,13 @@ export default function NewTicketPage() {
     getAreas().then(setAreas);
     getIssueTypes().then(setIssueTypes);
   }, []);
+
+  useEffect(() => {
+    if (!presetCustomer) return;
+    getCustomer(presetCustomer).then((c) => c && selectCustomer(c));
+    // selectCustomer only sets state; run once for the address's customer.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [presetCustomer]);
 
   const selectCustomer = async (c: FoundCustomer) => {
     setCustomer(c);
@@ -405,88 +421,21 @@ function NewCustomerForm({
   onCancel: () => void;
   onSaved: (c: FoundCustomer) => void;
 }) {
-  const [form, setForm] = useState({
-    customerId: initialId,
-    name: initialName,
-    phone: "",
-    address: "",
-    areaId: "",
-  });
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
-    setForm((f) => ({ ...f, [k]: e.target.value }));
-
-  const save = async () => {
-    setError(null);
-    const missing = [
-      !form.customerId.trim() && "landline ID",
-      !form.name.trim() && "name",
-      !form.phone.trim() && "phone",
-      !form.address.trim() && "address",
-      !form.areaId && "area",
-    ].filter(Boolean);
-    if (missing.length) return setError(`Fill in the ${missing.join(", ")}.`);
-    setSaving(true);
-    try {
-      const c = await createCustomer(form);
-      onSaved({ ...c, areaName: areas.find((a) => a.id === c.areaId)?.name ?? "" });
-    } catch (e) {
-      setError((e as Error).message);
-      setSaving(false);
-    }
-  };
-
   return (
     <Card className="p-4">
-      <p className="font-semibold">New customer</p>
-      <div className="mt-3 grid gap-4 lg:grid-cols-2">
-        <label className="block">
-          <span className="text-[15px] font-medium">Landline ID</span>
-          <input inputMode="numeric" value={form.customerId} onChange={set("customerId")} className={`${inputCls} font-mono tabular-nums`} />
-        </label>
-        <label className="block">
-          <span className="text-[15px] font-medium">Name</span>
-          <input value={form.name} onChange={set("name")} autoCapitalize="words" className={inputCls} />
-        </label>
-        <label className="block">
-          <span className="text-[15px] font-medium">Mobile number</span>
-          <input type="tel" inputMode="tel" value={form.phone} onChange={set("phone")} className={inputCls} />
-        </label>
-        <label className="block">
-          <span className="text-[15px] font-medium">Area</span>
-          <select value={form.areaId} onChange={set("areaId")} className={inputCls}>
-            <option value="">Choose area</option>
-            {areas.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="block lg:col-span-2">
-          <span className="text-[15px] font-medium">Address</span>
-          <textarea
-            value={form.address}
-            onChange={set("address")}
-            rows={2}
-            className="mt-1.5 w-full rounded-xl border border-line bg-surface px-4 py-3 outline-none focus:border-primary"
-          />
-        </label>
-      </div>
-      {error && (
-        <div className="mt-4">
-          <ErrorNote>{error}</ErrorNote>
-        </div>
-      )}
-      <div className="mt-4 flex gap-2">
-        <Button variant="secondary" onClick={onCancel} className="flex-1 lg:flex-none">
-          Back to search
-        </Button>
-        <Button onClick={save} loading={saving} className="flex-1 lg:flex-none">
-          Save customer
-        </Button>
-      </div>
+      <p className="mb-3 font-semibold">New customer</p>
+      <CustomerForm
+        areas={areas}
+        isNew
+        initial={{ customerId: initialId, name: initialName }}
+        submitLabel="Save customer"
+        cancelLabel="Back to search"
+        onCancel={onCancel}
+        onSubmit={async (input) => {
+          const c = await createCustomer(input);
+          onSaved({ ...c, areaName: areas.find((a) => a.id === c.areaId)?.name ?? "" });
+        }}
+      />
     </Card>
   );
 }
