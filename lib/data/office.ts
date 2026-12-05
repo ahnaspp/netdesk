@@ -88,14 +88,15 @@ function cleanCustomer(input: Customer): Customer {
   const customer: Customer = {
     customerId: digits(input.customerId),
     name: input.name.trim().replace(/\s+/g, " "),
-    phone: digits(input.phone).slice(-10),
+    phone: digits(input.phone ?? "").slice(-10),
     address: input.address.trim(),
     areaId: input.areaId,
     location: input.location,
   };
   if (!customer.customerId) throw new Error("Enter the landline ID.");
   if (!customer.name) throw new Error("Enter the customer's name.");
-  if (customer.phone.length !== 10) throw new Error("Enter a 10-digit mobile number.");
+  // Mobile number is optional, but if given it must be a full number.
+  if (customer.phone && customer.phone.length !== 10) throw new Error("Enter a 10-digit mobile number, or leave it empty.");
   if (!customer.areaId) throw new Error("Choose the area.");
   if (!customer.address) throw new Error("Enter the address.");
   return customer;

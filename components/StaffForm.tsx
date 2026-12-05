@@ -11,11 +11,7 @@ import { Button, Card, ErrorNote } from "@/components/ui";
 export const inputCls =
   "mt-1.5 h-12 w-full rounded-xl border border-line bg-surface px-4 outline-none focus:border-primary disabled:bg-surface-2 disabled:text-muted";
 
-const ROLE_HELP: Record<Role, string> = {
-  field_staff: "Sees tickets assigned to them, records visits and items used.",
-  office_staff: "Creates tickets from customer calls and assigns field staff.",
-  admin: "Manages staff, areas, items and complaint types.",
-};
+const ROLES: Role[] = ["field_staff", "office_staff", "admin"];
 
 /** A readable temporary password, e.g. "kemo-4821-tavi". */
 export function generatePassword() {
@@ -124,7 +120,7 @@ export function StaffForm({
             <input value={form.fullName} onChange={(e) => set("fullName", e.target.value)} autoCapitalize="words" className={inputCls} />
           </label>
           <label className="block">
-            <span className="text-[15px] font-medium">Mobile number (used to sign in)</span>
+            <span className="text-[15px] font-medium">Mobile number</span>
             <input type="tel" inputMode="numeric" value={form.phone} onChange={(e) => set("phone", e.target.value)} className={`${inputCls} tabular-nums`} />
           </label>
           <label className="block">
@@ -142,8 +138,8 @@ export function StaffForm({
       </Card>
 
       <h2 className="mb-2 mt-6 px-1 text-[15px] font-semibold text-muted">Role</h2>
-      <div className="grid gap-2 lg:grid-cols-3" role="radiogroup" aria-label="Role">
-        {(Object.keys(ROLE_HELP) as Role[]).map((r) => (
+      <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Role">
+        {ROLES.map((r) => (
           <button
             key={r}
             type="button"
@@ -151,12 +147,11 @@ export function StaffForm({
             aria-checked={form.role === r}
             disabled={lockRole && form.role !== r}
             onClick={() => set("role", r)}
-            className={`rounded-2xl border-2 p-4 text-left disabled:opacity-40 ${
+            className={`min-h-12 rounded-xl border-2 px-4 py-3 text-left disabled:opacity-40 ${
               form.role === r ? "border-primary bg-primary-soft/50" : "border-line bg-surface"
             }`}
           >
             <span className="block font-semibold">{roleLabel[r]}</span>
-            <span className="mt-0.5 block text-sm text-muted">{ROLE_HELP[r]}</span>
           </button>
         ))}
       </div>
@@ -164,7 +159,7 @@ export function StaffForm({
 
       {form.role === "field_staff" && (
         <label className="mt-4 block">
-          <span className="text-[15px] font-medium">Area they cover</span>
+          <span className="text-[15px] font-medium">Area</span>
           <select value={form.areaId ?? ""} onChange={(e) => set("areaId", e.target.value || null)} className={`${inputCls} lg:max-w-sm`}>
             <option value="">Choose area</option>
             {areas.map((a) => (

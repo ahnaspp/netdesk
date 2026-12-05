@@ -52,7 +52,6 @@ export function CustomerForm({
     const missing = [
       !form.customerId.trim() && "landline ID",
       !form.name.trim() && "name",
-      !form.phone.trim() && "mobile number",
       !form.areaId && "area",
       !form.address.trim() && "address",
     ].filter(Boolean);
@@ -86,7 +85,9 @@ export function CustomerForm({
           <input value={form.name} onChange={set("name")} autoCapitalize="words" className={inputCls} />
         </label>
         <label className="block">
-          <span className="text-[15px] font-medium">Mobile number</span>
+          <span className="text-[15px] font-medium">
+            Mobile number <span className="font-normal text-muted">(optional)</span>
+          </span>
           <input type="tel" inputMode="tel" value={form.phone} onChange={set("phone")} className={`${inputCls} tabular-nums`} />
         </label>
         <label className="block">

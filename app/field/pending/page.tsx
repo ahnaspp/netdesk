@@ -12,7 +12,7 @@ import { EmptyState, SkeletonList } from "@/components/ui";
 export default function ItemsPendingPage() {
   return (
     <>
-      <PageHeader title="Items pending" subtitle="Completed jobs that need the items used" />
+      <PageHeader title="Items pending" />
       <Suspense>
         <PendingList />
       </Suspense>

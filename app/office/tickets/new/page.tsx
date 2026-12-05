@@ -115,7 +115,7 @@ function NewTicket() {
 
   return (
     <>
-      <PageHeader title="New ticket" subtitle="For a customer call" />
+      <PageHeader title="New ticket" />
 
       <div className="mx-auto max-w-3xl px-4 pb-10 pt-4 lg:px-6">
         <Step n={1} title="Customer">
@@ -142,10 +142,12 @@ function NewTicket() {
                   <MapPin className="mt-0.5 size-4 shrink-0" />
                   {customer.address}, {customer.areaName}
                 </p>
-                <p className="mt-1 flex items-center gap-2 text-[15px] text-muted">
-                  <Phone className="size-4 shrink-0" />
-                  {customer.phone}
-                </p>
+                {customer.phone && (
+                  <p className="mt-1 flex items-center gap-2 text-[15px] text-muted">
+                    <Phone className="size-4 shrink-0" />
+                    {customer.phone}
+                  </p>
+                )}
               </Card>
 
               {openTickets.length > 0 && (

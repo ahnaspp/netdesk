@@ -119,3 +119,6 @@ export function visitDateState(t: { visitDate: string | null; status: string }) 
   if (t.visitDate === today) return "today" as const;
   return null;
 }
+
+/** The number to call a customer on: their mobile, or their landline when no mobile is saved. */
+export const contactNumber = (c: { phone: string; customerId: string }) => c.phone || c.customerId;

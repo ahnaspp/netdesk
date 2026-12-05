@@ -71,7 +71,6 @@ function CustomerList({ basePath }: { basePath: string }) {
     });
   }, [customers, query, areaId, location]);
 
-  const missingCount = (customers ?? []).filter((c) => !c.location).length;
   const visible = filtered.slice(0, shown);
   const selectCls =
     "h-11 min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 text-[15px] outline-none focus:border-primary lg:w-44 lg:flex-none";
@@ -80,11 +79,6 @@ function CustomerList({ basePath }: { basePath: string }) {
     <>
       <PageHeader
         title="Customers"
-        subtitle={
-          customers
-            ? `${customers.length} customers${missingCount ? `, ${missingCount} without a map location` : ""}`
-            : undefined
-        }
         wide
         right={
           <Link
@@ -175,9 +169,11 @@ function CustomerList({ basePath }: { basePath: string }) {
                         </span>
                       </p>
                       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-                        <span className="flex items-center gap-1.5 text-muted">
-                          <Phone className="size-4" /> {c.phone}
-                        </span>
+                        {c.phone && (
+                          <span className="flex items-center gap-1.5 text-muted">
+                            <Phone className="size-4" /> {c.phone}
+                          </span>
+                        )}
                         <LocationBadge saved={Boolean(c.location)} />
                         {c.openTickets > 0 && (
                           <span className="font-semibold text-primary">
@@ -218,7 +214,7 @@ function CustomerList({ basePath }: { basePath: string }) {
                             </span>
                           </Link>
                         </td>
-                        <td className="px-4 py-3 tabular-nums">{c.phone}</td>
+                        <td className="px-4 py-3 tabular-nums">{c.phone || <span className="text-muted">–</span>}</td>
                         <td className="max-w-xs px-4 py-3 text-muted">
                           <span className="line-clamp-2">{c.address}</span>
                         </td>

@@ -94,9 +94,11 @@ export function CustomerDetailView({
         )}
 
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-1">
-          <a href={`tel:${customer.phone}`} className="flex min-h-10 items-center gap-1.5 font-semibold text-primary">
-            <Phone className="size-[18px]" /> {customer.phone}
-          </a>
+          {customer.phone && (
+            <a href={`tel:${customer.phone}`} className="flex min-h-10 items-center gap-1.5 font-semibold text-primary">
+              <Phone className="size-[18px]" /> {customer.phone}
+            </a>
+          )}
           <LocationBadge saved={Boolean(customer.location)} />
           {newTicketHref && (
             <Link
@@ -160,10 +162,7 @@ export function CustomerDetailView({
                 className="flex w-full items-center gap-3 px-4 py-4 text-left active:bg-surface-2"
               >
                 <Trash2 className="size-5 text-red" />
-                <span className="flex-1">
-                  <span className="block font-semibold text-red">Delete customer</span>
-                  <span className="block text-sm text-muted">Only possible for customers with no tickets.</span>
-                </span>
+                <span className="flex-1 font-semibold text-red">Delete customer</span>
               </button>
             </Card>
           </>

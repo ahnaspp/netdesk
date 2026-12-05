@@ -3,7 +3,7 @@ import { ChevronRight, MapPin, Navigation, Phone } from "lucide-react";
 import type { TicketSummary } from "@/lib/types";
 import { needsItems } from "@/lib/types";
 import { directionsLink } from "@/lib/geo";
-import { formatLandline, timeAgo, typeLabel } from "@/lib/format";
+import { contactNumber, formatLandline, timeAgo, typeLabel } from "@/lib/format";
 import { ItemsPendingBadge, StatusBadge } from "@/components/StatusBadge";
 import { TicketTypeIcon } from "@/components/TicketTypeIcon";
 import { VisitDateLine } from "@/components/VisitDateLine";
@@ -76,7 +76,7 @@ export function TicketCard({ ticket, href }: { ticket: TicketSummary; href?: str
             </span>
           )}
           <a
-            href={`tel:${ticket.customer.phone}`}
+            href={`tel:${contactNumber(ticket.customer)}`}
             className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary font-semibold text-primary-ink active:brightness-95"
           >
             <Phone className="size-[18px]" /> Contact

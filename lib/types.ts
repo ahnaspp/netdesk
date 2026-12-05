@@ -32,6 +32,7 @@ export interface Customer {
   /** The landline ID. Stored as text so leading zeros are kept. */
   customerId: string;
   name: string;
+  /** Mobile number, optional: empty string when not known. */
   phone: string;
   address: string;
   areaId: string;

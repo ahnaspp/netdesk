@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { finishWork, getTicket, startWork } from "@/lib/data/field";
 import { directionsLink, getCurrentLocation, LocationError } from "@/lib/geo";
-import { formatDateTime, formatElapsed, formatLandline, typeLabel, unitLabel } from "@/lib/format";
+import { contactNumber, formatDateTime, formatElapsed, formatLandline, typeLabel, unitLabel } from "@/lib/format";
 import type { TicketDetail } from "@/lib/types";
 import { needsItems } from "@/lib/types";
 import { PageHeader } from "@/components/PageHeader";
@@ -123,7 +123,7 @@ export default function TicketDetailPage() {
 
           <div className="mt-4 grid grid-cols-2 gap-2">
             <a
-              href={`tel:${customer.phone}`}
+              href={`tel:${contactNumber(customer)}`}
               className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-primary-soft font-semibold text-primary active:brightness-95"
             >
               <Phone className="size-5" /> Call
@@ -148,7 +148,7 @@ export default function TicketDetailPage() {
           </div>
           {!customer.location && (
             <p className="mt-2 text-sm text-muted">
-              No map location saved for this customer. Call them for directions, or ask the office to add it.
+              No map location saved for this customer. Ask the office to add it.
             </p>
           )}
         </Card>

@@ -144,21 +144,13 @@ export default function EditStaffPage() {
             <Card className="divide-y divide-line">
               <button type="button" onClick={() => openSheet("password")} className="flex w-full items-center gap-3 px-4 py-4 text-left active:bg-surface-2">
                 <KeyRound className="size-5 text-primary" />
-                <span className="flex-1">
-                  <span className="block font-semibold">Set a new password</span>
-                  <span className="block text-sm text-muted">For when {first} forgets their password.</span>
-                </span>
+                <span className="flex-1 font-semibold">Set a new password</span>
               </button>
               {!isMe && (
                 <button type="button" onClick={() => openSheet("active")} className="flex w-full items-center gap-3 px-4 py-4 text-left active:bg-surface-2">
                   {staff.isActive ? <UserX className="size-5 text-red" /> : <UserCheck className="size-5 text-green" />}
-                  <span className="flex-1">
-                    <span className={`block font-semibold ${staff.isActive ? "text-red" : "text-green"}`}>
-                      {staff.isActive ? "Deactivate" : "Reactivate"}
-                    </span>
-                    <span className="block text-sm text-muted">
-                      {staff.isActive ? "Stops sign-in. Their name stays on past tickets." : `Lets ${first} sign in again.`}
-                    </span>
+                  <span className={`flex-1 font-semibold ${staff.isActive ? "text-red" : "text-green"}`}>
+                    {staff.isActive ? "Deactivate" : "Reactivate"}
                   </span>
                 </button>
               )}
@@ -207,7 +199,7 @@ export default function EditStaffPage() {
         )}
         <div className="mt-4 grid grid-cols-2 gap-2">
           <Button variant="secondary" onClick={() => setSheet(null)} disabled={busy}>
-            Keep as is
+            Cancel
           </Button>
           <Button
             variant={staff.isActive ? "danger" : "success"}

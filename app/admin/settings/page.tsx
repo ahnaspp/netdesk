@@ -20,10 +20,10 @@ import { Button, Card, ErrorNote } from "@/components/ui";
 
 type Tab = "areas" | "items" | "issues";
 
-const TABS: { key: Tab; label: string; help: string }[] = [
-  { key: "areas", label: "Areas", help: "Customers and field staff belong to an area. Office staff assign tickets by area." },
-  { key: "items", label: "Items", help: "What field staff choose from when they add the items used on a job." },
-  { key: "issues", label: "Complaint types", help: "Office staff pick one of these when they create a complaint ticket." },
+const TABS: { key: Tab; label: string }[] = [
+  { key: "areas", label: "Areas" },
+  { key: "items", label: "Items" },
+  { key: "issues", label: "Complaint types" },
 ];
 
 /** What the edit sheet is working on. id null means adding a new one. */
@@ -95,13 +95,12 @@ export default function SettingsPage() {
     return run(() => saveIssueType(editing.id, { name, isActive: editing.isActive }), `${name} ${verb}.`);
   };
 
-  const current = TABS.find((t) => t.key === tab)!;
   const addLabel = tab === "areas" ? "Add area" : tab === "items" ? "Add item" : "Add complaint type";
   const kindLabel = editing?.kind === "areas" ? "area" : editing?.kind === "items" ? "item" : "complaint type";
 
   return (
     <>
-      <PageHeader title="Settings" subtitle="Lists used across the app" />
+      <PageHeader title="Settings" />
       <div className="mx-auto max-w-3xl px-4 pb-10 pt-4 lg:px-6">
         <div className="grid grid-cols-3 rounded-xl bg-surface-2 p-1" role="tablist">
           {TABS.map((t) => (
@@ -122,7 +121,6 @@ export default function SettingsPage() {
           ))}
         </div>
 
-        <p className="mt-4 px-1 text-[15px] text-muted">{current.help}</p>
 
         {notice && (
           <p role="status" className="mt-4 flex items-center gap-2 rounded-xl bg-green-soft px-4 py-3 text-[15px] font-medium text-green">

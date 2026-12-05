@@ -235,9 +235,11 @@ function TicketManage({ backHref }: { backHref: string }) {
                   {ticket.area && <span className="text-muted">, {ticket.area.name}</span>}
                 </span>
               </p>
-              <a href={`tel:${customer.phone}`} className="mt-2 flex items-center gap-2 text-[15px] font-medium text-primary">
-                <Phone className="size-[18px]" /> {customer.phone}
-              </a>
+              {customer.phone && (
+                <a href={`tel:${customer.phone}`} className="mt-2 flex items-center gap-2 text-[15px] font-medium text-primary">
+                  <Phone className="size-[18px]" /> {customer.phone}
+                </a>
+              )}
               <div className="mt-2">
                 <LocationBadge saved={Boolean(customer.location)} />
               </div>

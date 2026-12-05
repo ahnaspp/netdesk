@@ -78,7 +78,6 @@ export function LocationField({ value, onChange }: { value: LatLng | null; onCha
       <p className="text-[15px] font-medium">
         Location on map <span className="font-normal text-muted">(optional)</span>
       </p>
-      <p className="mt-0.5 text-sm text-muted">Lets field staff get directions straight to the house.</p>
 
       {value ? (
         <div className="mt-2 overflow-hidden rounded-xl border border-line">
