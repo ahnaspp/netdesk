@@ -16,25 +16,32 @@ export function BottomSheet({
   children: React.ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  // Pages pass a new onClose on every render (e.g. each keystroke in a field
+  // inside the sheet). Reading it from a ref keeps the effect below tied to
+  // opening only, so it doesn't run again and pull focus out of the field.
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onCloseRef.current();
     document.addEventListener("keydown", onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    ref.current?.focus();
+    // Focus the sheet once when it opens, unless a field inside already took
+    // focus (autoFocus), so keyboard users start inside the sheet.
+    if (!ref.current?.contains(document.activeElement)) ref.current?.focus();
     return () => {
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = prev;
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center lg:items-center" role="dialog" aria-modal aria-label={title}>
-      <div className="absolute inset-0 bg-black/40 [animation:fade-in_150ms_ease-out]" onClick={onClose} />
+      <div className="absolute inset-0 bg-black/40 [animation:fade-in_150ms_ease-out]" onClick={() => onCloseRef.current()} />
       <div
         ref={ref}
         tabIndex={-1}
@@ -45,7 +52,7 @@ export function BottomSheet({
           <h2 className="text-lg font-semibold">{title}</h2>
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => onCloseRef.current()}
             className="grid size-10 place-items-center rounded-full text-muted active:bg-surface-2"
             aria-label="Close"
           >

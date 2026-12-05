@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ClipboardPaste, Crosshair, ExternalLink, MapPin, MapPinned, X } from "lucide-react";
 import { DEFAULT_MAP_CENTER } from "@/lib/config";
 import { getCurrentLocation, isShortMapsLink, mapsLink, parseLocation } from "@/lib/geo";
@@ -213,16 +213,18 @@ function MapPickerOverlay({
   onCancel: () => void;
   onSave: () => void;
 }) {
+  const cancelRef = useRef(onCancel);
+  cancelRef.current = onCancel;
   useEffect(() => {
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onCancel();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && cancelRef.current();
     document.addEventListener("keydown", onKey);
     return () => {
       document.body.style.overflow = prev;
       document.removeEventListener("keydown", onKey);
     };
-  }, [onCancel]);
+  }, []);
 
   return (
     <div className="fixed inset-0 z-50 lg:bg-black/40 lg:p-8" onClick={(e) => e.target === e.currentTarget && onCancel()}>
