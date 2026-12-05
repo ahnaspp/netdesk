@@ -6,4 +6,4 @@ export const APP_SHORT_NAME = "NetDesk";
  * Where the map opens when picking a customer's location and nothing is saved
  * yet. Set it to the middle of your service area. [latitude, longitude]
  */
-export const DEFAULT_MAP_CENTER: [number, number] = [8.5241, 76.9366];
+export const DEFAULT_MAP_CENTER: [number, number] = [11.2357, 76.0512]; // Areekode

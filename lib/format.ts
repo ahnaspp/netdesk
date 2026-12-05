@@ -64,7 +64,7 @@ export function formatDuration(fromIso: string, toIso: string) {
   return `${Math.floor(mins / 60)} hr ${mins % 60} min`;
 }
 
-/** Shows a landline ID in readable groups, e.g. 0471 234 5678. */
+/** Shows a landline ID in readable groups, e.g. 0483 285 2140. */
 export function formatLandline(id: string) {
   const digits = id.replace(/\D/g, "");
   if (digits.length === 11) return `${digits.slice(0, 4)} ${digits.slice(4, 7)} ${digits.slice(7)}`;

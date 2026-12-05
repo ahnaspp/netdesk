@@ -16,7 +16,7 @@ export function getCurrentLocation(): Promise<GeoPoint> {
 
   if (!window.isSecureContext && process.env.NODE_ENV === "development") {
     console.warn("Insecure context: using a sample location for development.");
-    return Promise.resolve({ lat: 8.5241, lng: 76.9366, accuracy: 999 });
+    return Promise.resolve({ lat: 11.2357, lng: 76.0512, accuracy: 999 });
   }
 
   if (!("geolocation" in navigator)) {
@@ -63,7 +63,7 @@ const round = (n: number) => Math.round(n * 1e6) / 1e6;
 
 /**
  * Reads a location from a pasted Google Maps link or plain coordinates, such
- * as "8.5241, 76.9366", a WhatsApp location link or a link copied from the
+ * as "11.2357, 76.0512", a WhatsApp location link or a link copied from the
  * browser. Returns null if no coordinates can be found.
  */
 export function parseLocation(text: string): { lat: number; lng: number } | null {

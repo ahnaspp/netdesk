@@ -44,7 +44,10 @@ export function TicketCard({ ticket, href }: { ticket: TicketSummary; href?: str
           </p>
           <p className="mt-2 flex items-start gap-1.5 text-sm text-muted">
             <MapPin className="mt-0.5 size-4 shrink-0" />
-            <span className="line-clamp-2">{ticket.customer.address}</span>
+            <span className="line-clamp-2">
+              {ticket.customer.address}
+              {ticket.area && `, ${ticket.area.name}`}
+            </span>
           </p>
           {open && <VisitDateLine ticket={ticket} className="mt-2" />}
           <div className="mt-3 flex flex-wrap items-center gap-2">

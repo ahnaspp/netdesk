@@ -187,7 +187,7 @@ export default function SettingsPage() {
                 onChange={(e) => setEditing({ ...editing, name: e.target.value })}
                 autoFocus
                 className={inputCls}
-                placeholder={editing.kind === "areas" ? "e.g. Lake Road" : editing.kind === "items" ? "e.g. Patch cord" : "e.g. Router not working"}
+                placeholder={editing.kind === "areas" ? "e.g. Kizhuparamba" : editing.kind === "items" ? "e.g. Patch cord" : "e.g. Router not working"}
               />
             </label>
 

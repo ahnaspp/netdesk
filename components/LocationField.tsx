@@ -67,7 +67,7 @@ export function LocationField({ value, onChange }: { value: LatLng | null; onCha
       );
     }
     const p = parseLocation(text);
-    if (!p) return setError("No location found. Paste a Google Maps link or coordinates like 8.5241, 76.9366.");
+    if (!p) return setError("No location found. Paste a Google Maps link or coordinates like 11.2357, 76.0512.");
     setPasteText("");
     setPasteOpen(false);
     openPicker(p, "Check the pin is on the house, then save.");
@@ -134,7 +134,7 @@ export function LocationField({ value, onChange }: { value: LatLng | null; onCha
                   onChange={(e) => setPasteText(e.target.value)}
                   rows={2}
                   autoFocus
-                  placeholder="https://maps.google.com/?q=8.5241,76.9366"
+                  placeholder="https://maps.google.com/?q=11.2357,76.0512"
                   className="mt-1 w-full rounded-xl border border-line bg-surface px-3 py-2 outline-none focus:border-primary"
                 />
               </label>
