@@ -56,13 +56,13 @@ export function EmptyState({
 }: {
   icon: React.ReactNode;
   title: string;
-  body: string;
+  body?: string;
 }) {
   return (
     <div className="flex flex-col items-center px-6 py-16 text-center">
       <div className="mb-4 grid size-16 place-items-center rounded-full bg-surface text-muted">{icon}</div>
       <p className="text-lg font-semibold">{title}</p>
-      <p className="mt-1 max-w-xs text-[15px] text-muted">{body}</p>
+      {body && <p className="mt-1 max-w-xs text-[15px] text-muted">{body}</p>}
     </div>
   );
 }

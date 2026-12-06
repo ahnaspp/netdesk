@@ -132,11 +132,7 @@ function CustomerList({ basePath }: { basePath: string }) {
             <EmptyState
               icon={<Users className="size-8" />}
               title={customers.length === 0 ? "No customers yet" : "No customers match"}
-              body={
-                customers.length === 0
-                  ? "Add your first customer, or they'll be added as tickets are created."
-                  : "Try a different search or clear the filters."
-              }
+              body={customers.length === 0 ? undefined : "Try a different search or clear the filters."}
             />
           ) : (
             <>

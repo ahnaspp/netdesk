@@ -62,7 +62,7 @@ export default function NewStaffPage() {
               <span className="font-mono font-semibold">{created.password}</span>
             </div>
           </Card>
-          <p className="mt-2 px-1 text-sm text-muted">This password isn&rsquo;t shown again. You can set a new one from their staff page.</p>
+          <p className="mt-2 px-1 text-sm text-muted">This password isn&rsquo;t shown again.</p>
           <Button className="mt-4 w-full lg:w-auto" onClick={share}>
             <Share2 className="size-5" /> {copied ? "Copied" : "Share sign-in details"}
           </Button>

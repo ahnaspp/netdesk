@@ -170,7 +170,7 @@ function NewTicket() {
                       </li>
                     ))}
                   </ul>
-                  <p className="mt-2 text-sm">If the customer is calling about the same problem, open that ticket instead.</p>
+                  <p className="mt-2 text-sm">Same problem? Open that ticket instead.</p>
                 </div>
               )}
             </>
@@ -263,9 +263,6 @@ function NewTicket() {
                     </button>
                   ))}
                 </div>
-                {!needsField && (
-                  <p className="mt-3 px-1 text-[15px] text-muted">The enquiry is saved and closed straight away.</p>
-                )}
               </Step>
             )}
 

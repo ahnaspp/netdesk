@@ -185,11 +185,11 @@ export default function EditStaffPage() {
       >
         <p className="text-[15px] text-muted">
           {staff.isActive && staff.workingNow
-            ? `${first} is on a job right now. You can deactivate them after the visit is finished.`
+            ? `${first} is on a job. Try again after the visit.`
             : staff.isActive
             ? staff.openTickets > 0
-              ? `${first} won't be able to sign in. Their ${staff.openTickets} open ticket${staff.openTickets === 1 ? "" : "s"} will move to Unassigned so the office can reassign them.`
-              : `${first} won't be able to sign in. You can reactivate them later.`
+              ? `${first} can't sign in after this. ${staff.openTickets} open ticket${staff.openTickets === 1 ? "" : "s"} will move to Unassigned.`
+              : `${first} can't sign in after this.`
             : `${first} will be able to sign in again with their existing password.`}
         </p>
         {error && (

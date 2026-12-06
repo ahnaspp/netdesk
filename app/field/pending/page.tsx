@@ -45,7 +45,7 @@ function PendingList() {
         <EmptyState
           icon={<PackageCheck className="size-8" />}
           title="All caught up"
-          body="Every completed job has its items added. Jobs you complete will appear here until you add their items."
+          body="All items are added."
         />
       ) : (
         <>

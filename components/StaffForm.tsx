@@ -63,7 +63,7 @@ export function PasswordField({ value, onChange }: { value: string; onChange: (v
         </button>
       </div>
       <span className="mt-1.5 block text-sm text-muted">
-        {copied ? "Copied." : "Share this with the staff member. At least 8 characters."}
+        {copied ? "Copied." : "Minimum 8 characters."}
       </span>
     </label>
   );

@@ -209,7 +209,7 @@ export function CustomerDetailView({
       <BottomSheet open={deleteOpen} onClose={() => !deleting && setDeleteOpen(false)} title={`Delete ${customer.name}?`}>
         <p className="text-[15px] text-muted">
           {customer.totalTickets > 0
-            ? `This customer has ${customer.totalTickets} ticket${customer.totalTickets === 1 ? "" : "s"}, so they can't be deleted. You can still edit their details.`
+            ? "Customers with tickets can't be deleted."
             : "The customer will be removed. This can't be undone."}
         </p>
         {deleteError && (

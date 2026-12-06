@@ -10,12 +10,15 @@ import { ChevronLeft } from "lucide-react";
 export function PageHeader({
   title,
   subtitle,
+  detail,
   backHref,
   right,
   wide,
 }: {
   title: string;
   subtitle?: string;
+  /** An optional second line under the subtitle, such as a landline ID. */
+  detail?: string;
   backHref?: string;
   right?: React.ReactNode;
   /** Use the wider content width of the office screens. */
@@ -45,6 +48,7 @@ export function PageHeader({
             {title}
           </h1>
           {subtitle && <p className="truncate text-sm text-muted">{subtitle}</p>}
+          {detail && <p className="truncate font-mono text-sm tabular-nums text-muted">{detail}</p>}
         </div>
         {right && <div className="-mr-2 shrink-0">{right}</div>}
       </div>

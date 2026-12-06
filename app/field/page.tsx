@@ -102,7 +102,7 @@ export default function MyTicketsPage() {
             <EmptyState
               icon={<ClipboardCheck className="size-8" />}
               title="No tickets right now"
-              body="New tickets assigned to you will show up here. Tap refresh to check again."
+              body="New tickets will show up here."
             />
           ) : (
             <>

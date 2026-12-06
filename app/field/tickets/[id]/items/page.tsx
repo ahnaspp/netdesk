@@ -44,7 +44,7 @@ export default function ItemsEntryPage() {
   const save = async () => {
     setError(null);
     if (invalid) return setError("Check the quantities. Use numbers only, like 2 or 12.5.");
-    if (!anyUsed && !noneUsed) return setError("Enter the items used, or tick “No items were used”.");
+    if (!anyUsed && !noneUsed) return setError("Enter the items used, or tick “No items used”.");
     setSaving(true);
     try {
       await submitTicketItems(
@@ -76,7 +76,7 @@ export default function ItemsEntryPage() {
         <p className="mx-auto max-w-3xl px-6 pt-8 text-muted">
           {ticket === null
             ? "This ticket isn’t assigned to you, or it no longer exists."
-            : "Items for this ticket have already been added. Ask the office if anything needs correcting."}
+            : "Items already saved."}
         </p>
       </>
     );
@@ -87,15 +87,12 @@ export default function ItemsEntryPage() {
       <PageHeader
         title="Items used"
         subtitle={`${ticket.ticketNo}, ${ticket.customer.name}`}
+        detail={formatLandline(ticket.customer.customerId)}
         backHref="/field/pending"
       />
 
       <div className="mx-auto max-w-3xl px-4 pt-4 pb-dock lg:px-6">
-        <p className="px-1 text-[15px] text-muted">
-          Landline {formatLandline(ticket.customer.customerId)}. Enter everything you used on this job.
-        </p>
-
-        <Card className="mt-4 divide-y divide-line">
+        <Card className="divide-y divide-line">
           {items.map((it) => {
             const value = qty[it.id] ?? "";
             const n = Number(value || 0);
@@ -149,11 +146,11 @@ export default function ItemsEntryPage() {
             onChange={(e) => setNoneUsed(e.target.checked)}
             className="size-5 accent-[var(--primary)]"
           />
-          <span className={`text-[15px] ${anyUsed ? "text-muted" : ""}`}>No items were used on this job</span>
+          <span className={`text-[15px] ${anyUsed ? "text-muted" : ""}`}>No items used</span>
         </label>
 
         <p className="mt-4 px-1 text-sm text-muted">
-          Items can&rsquo;t be changed after saving. If something is wrong later, ask the office to correct it.
+          Check before saving. Items can&rsquo;t be changed later.
         </p>
       </div>
 

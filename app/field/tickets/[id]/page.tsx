@@ -146,11 +146,6 @@ export default function TicketDetailPage() {
               </span>
             )}
           </div>
-          {!customer.location && (
-            <p className="mt-2 text-sm text-muted">
-              No map location saved for this customer. Ask the office to add it.
-            </p>
-          )}
         </Card>
 
         {/* Job */}
@@ -179,11 +174,11 @@ export default function TicketDetailPage() {
               <div className="rounded-2xl border border-amber/40 bg-amber-soft p-4 text-amber-ink">
                 <p className="font-semibold">Items not added yet</p>
                 <p className="mt-1 text-[15px]">
-                  Add the items you used on this job before the end of the day.
+                  Add them before the end of the day.
                 </p>
               </div>
             ) : ticket.items.length === 0 ? (
-              <Card className="p-4 text-[15px] text-muted">No items were used on this job.</Card>
+              <Card className="p-4 text-[15px] text-muted">No items used</Card>
             ) : (
               <Card className="divide-y divide-line">
                 {ticket.items.map((ti) => (
@@ -307,13 +302,12 @@ function FinishSheet({
     {
       value: "completed" as const,
       title: "Job completed",
-      body: "The ticket is closed. You can add the items used later today.",
+      body: "Add items used later today.",
       icon: <CheckCircle2 className="size-6 text-green" />,
     },
     {
       value: "revisit" as const,
       title: "Needs another visit",
-      body: "The ticket stays on your list for the next visit.",
       icon: <RotateCcw className="size-6 text-amber" />,
     },
   ];
@@ -340,7 +334,7 @@ function FinishSheet({
             {o.icon}
             <span>
               <span className="block font-semibold">{o.title}</span>
-              <span className="block text-[15px] text-muted">{o.body}</span>
+              {"body" in o && <span className="block text-[15px] text-muted">{o.body}</span>}
             </span>
           </label>
         ))}
@@ -368,7 +362,6 @@ function FinishSheet({
       >
         {busy ? "Getting your location…" : "Finish work"}
       </Button>
-      <p className="mt-2 text-center text-sm text-muted">Your location is recorded when you finish.</p>
     </BottomSheet>
   );
 }

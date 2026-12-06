@@ -105,7 +105,7 @@ export default function StaffListPage() {
             <EmptyState
               icon={<Users className="size-8" />}
               title={filter === "inactive" ? "No deactivated staff" : "No staff match"}
-              body={filter === "inactive" ? "Staff you deactivate are listed here and can be reactivated." : "Try another filter or clear the search."}
+              body={filter === "inactive" ? undefined : "Try another filter or clear the search."}
             />
           ) : (
             <>

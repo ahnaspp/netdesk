@@ -247,7 +247,7 @@ function TicketManage({ backHref }: { backHref: string }) {
                 href={`${backHref}/customers/${customer.customerId}`}
                 className="-mx-4 -mb-4 mt-4 flex min-h-12 items-center justify-between border-t border-line px-4 text-[15px] font-semibold text-primary active:bg-surface-2"
               >
-                {customer.location ? "View customer" : "View customer to add a map location"}
+                View customer
                 <ChevronRight className="size-5" />
               </Link>
             </Card>
@@ -280,7 +280,7 @@ function TicketManage({ backHref }: { backHref: string }) {
                     Not added yet. {ticket.assignee?.fullName.split(" ")[0]} adds them at the end of the day.
                   </Card>
                 ) : ticket.items.length === 0 ? (
-                  <Card className="p-4 text-[15px] text-muted">No items were used on this job.</Card>
+                  <Card className="p-4 text-[15px] text-muted">No items used</Card>
                 ) : (
                   <Card className="divide-y divide-line">
                     {ticket.items.map((ti) => (
@@ -337,11 +337,7 @@ function TicketManage({ backHref }: { backHref: string }) {
       </BottomSheet>
 
       <BottomSheet open={sheet === "cancel"} onClose={() => !busy && setSheet(null)} title="Cancel this ticket?">
-        <p className="text-[15px] text-muted">
-          {ticket.assignee
-            ? `It will be removed from ${ticket.assignee.fullName}'s list. This can't be undone.`
-            : "The ticket will be closed. This can't be undone."}
-        </p>
+        <p className="text-[15px] text-muted">This can&rsquo;t be undone.</p>
         {error && sheet === "cancel" && (
           <div className="mt-3">
             <ErrorNote>{error}</ErrorNote>

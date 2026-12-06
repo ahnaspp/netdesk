@@ -78,7 +78,7 @@ export default function LoginPage() {
             </button>
             {forgotOpen && (
               <p className="rounded-xl bg-primary-soft px-4 py-3 text-left text-[15px] text-ink">
-                Ask your admin to set a new password for you. They can share it with you on WhatsApp or SMS.
+                Contact your admin for a new password.
               </p>
             )}
           </div>

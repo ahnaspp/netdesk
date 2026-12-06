@@ -250,11 +250,7 @@ function TicketList({ basePath, canCreate, staffFilter }: Props) {
               <EmptyState
                 icon={<ClipboardList className="size-8" />}
                 title="No tickets match"
-                body={
-                  canCreate
-                    ? "Try a different status or clear the filters. New calls go under New ticket."
-                    : "Try a different status or clear the filters."
-                }
+                body="Try a different status or filter."
               />
               {anyFilter && (
                 <div className="-mt-10 flex justify-center pb-10">

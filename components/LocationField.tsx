@@ -62,9 +62,7 @@ export function LocationField({ value, onChange }: { value: LatLng | null; onCha
     const text = pasteText.trim();
     if (!text) return;
     if (isShortMapsLink(text)) {
-      return setError(
-        "Short links like maps.app.goo.gl can't be read here. Open the link, then copy the full address from the browser, or copy the coordinates from Google Maps.",
-      );
+      return setError("Short links can't be read. Open the link and copy the full address.");
     }
     const p = parseLocation(text);
     if (!p) return setError("No location found. Paste a Google Maps link or coordinates like 11.2357, 76.0512.");
