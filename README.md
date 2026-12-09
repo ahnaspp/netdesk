@@ -23,25 +23,20 @@ Open http://localhost:3000 and sign in with any 10-digit mobile number and any p
 | Screen | Path |
 |---|---|
 | Login (mock) | `/login` |
-| My tickets: today summary (installations done, complaints closed, site visits done, average time onsite), onsite now, to do sorted by visit date, completed; Go to location and Contact on each card | `/field` |
-| Ticket details: visit date, call, directions, mark onsite and finish work (time and location), visit history | `/field/tickets/[id]` |
-| Items used (end of day entry, locked after saving) | `/field/tickets/[id]/items` |
-| Items pending: completed jobs still missing items | `/field/pending` |
+| **Field staff:** My jobs: today summary, onsite now, to do sorted by visit date, completed; each card tagged Complaint or Installation, with Go to location and Contact | `/field` |
+| Job page: visit date, call, directions, mark onsite; save or update the customer's map location; add optical power; Finish work with items used (for both "Job completed" and "Needs another visit") | `/field/tickets/[id]` |
 | Profile | `/field/profile` |
-| **Office:** tickets list with search, status chips, type and area filters (cards on phone, table on desktop) | `/office` |
-| New ticket: find customer by landline ID, phone or name, or add a new one; warns about open tickets; pick type, complaint type and description; assign to area staff by workload | `/office/tickets/new` |
-| Ticket details: assign or reassign, close enquiry, cancel, view visits with locations and items used | `/office/tickets/[id]` |
-| Customers: search by landline ID, name, phone or address; filter by area and by whether a map location is saved | `/office/customers` |
-| Add customer, with an optional map location (tap the map, paste a Google Maps link or coordinates, or use your own position when at the house) | `/office/customers/new` |
-| Customer page: edit details and map location, see their tickets, start a new ticket for them, delete (only if they have no tickets) | `/office/customers/[id]` |
+| **Office:** Jobs, with Complaints, Installations and Enquiries tabs, search, status chips and area filter. Numbering: CMP-, INS-, ENQ- | `/office` |
+| New: choose complaint, installation or enquiry; find or add the customer (landline ID optional); plan required for installations; enquiries get a follow-up date or are closed straight away | `/office/tickets/new` |
+| Job page: assign, change visit date, cancel, edit items used after closing. Enquiry page: history, add follow-up, convert to installation, close | `/office/tickets/[id]` |
+| Customers: search, filter by area and map location; plan and latest optical power on each customer | `/office/customers` |
+| Add customer: landline ID or mobile, area, address, optional plan and map location | `/office/customers/new` |
+| Customer page: edit details, plan and map location; add a landline ID later; see their jobs; start a new one | `/office/customers/[id]` |
 | Profile | `/office/profile` |
-| **Admin:** tickets list (opens first after sign-in) with search, status chips, and type, area and staff filters; filters stay set after opening a ticket | `/admin` |
-| Staff list with search and role filters (cards on phone, table on desktop) | `/admin/staff` |
-| Add staff: name, mobile, email, role, area for field staff, generated temporary password, share sign-in details | `/admin/staff/new` |
-| Staff page: for field staff, a Tickets tab (onsite now, to do, completed, items not added) and a Details tab; other roles show details only | `/admin/staff/[id]` |
-| Ticket details from a staff member's tickets: same actions as office staff (reassign, change visit date, cancel) | `/admin/tickets/[id]` |
-| Customers: same as office staff, without the New ticket button | `/admin/customers` |
-| Settings: areas, items (count or meters) and complaint types; add, rename, take out of use | `/admin/settings` |
+| **Admin:** Jobs, same as office plus a staff filter (no New, no convert) | `/admin` |
+| Staff list, add staff, staff page with Jobs and Details tabs | `/admin/staff` |
+| Customers: same as office staff | `/admin/customers` |
+| Settings: areas, plans, items (count or meters) and complaint types | `/admin/settings` |
 | Profile | `/admin/profile` |
 
 Phones get a bottom tab bar; screens 1024px and wider get a left sidebar.
@@ -72,7 +67,7 @@ Only the files in `lib/data/` need to change.
 
 Creating staff, setting passwords and deactivating must run on the server with the Supabase service role key (`supabase.auth.admin.*`), never in the browser. The comments in `lib/data/admin.ts` mark each place. Each function keeps its name and return type; replace the mock body with a Supabase query. Pages and components stay as they are.
 
-Mock data lives in memory, so it resets when the page is fully reloaded. Field and office screens share it within one browser tab: a ticket the office assigns to Arun shows on his list if you go to `/field` through the app (sign out, then sign in as field staff), not by typing the address.
+Mock data lives in memory, so it resets when the page is fully reloaded. Field and office screens share it within one browser tab: a job the office assigns to Arun shows on his list if you go to `/field` through the app (sign out, then sign in as field staff), not by typing the address.
 
 ## Customer map locations
 

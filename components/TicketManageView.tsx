@@ -3,51 +3,68 @@
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
-import { CheckCircle2, ChevronRight, MapPin, Phone, UserRound } from "lucide-react";
+import { ArrowRightLeft, CheckCircle2, ChevronRight, MapPin, Phone, UserRound } from "lucide-react";
 import {
+  addFollowUp,
   assignTicket,
   cancelTicket,
+  closeEnquiry,
+  correctTicketItems,
   getFieldStaff,
+  getItems,
   getOfficeTicket,
-  resolveEnquiry,
   updateVisitDate,
   type FieldStaffOption,
   type OfficeTicketDetail,
 } from "@/lib/data/office";
-import { formatDateTime, formatLandline, typeLabel, unitLabel } from "@/lib/format";
-import { needsItems } from "@/lib/types";
+import {
+  dateKeyFromToday,
+  formatDateTime,
+  formatOpticalPower,
+  formatVisitDate,
+  landlineText,
+  typeLabel,
+  unitLabel,
+} from "@/lib/format";
+import type { Item } from "@/lib/types";
 import { PageHeader } from "@/components/PageHeader";
-import { StatusBadge } from "@/components/StatusBadge";
+import { EnquiryStatusBadge, StatusBadge } from "@/components/StatusBadge";
 import { TicketTypeIcon } from "@/components/TicketTypeIcon";
 import { Row, VisitCard } from "@/components/TicketParts";
 import { LocationBadge } from "@/components/CustomerListView";
 import { StaffPicker } from "@/components/StaffPicker";
 import { VisitDatePicker } from "@/components/VisitDatePicker";
-import { VisitDateLine } from "@/components/VisitDateLine";
-import { dateKeyFromToday } from "@/lib/format";
+import { FollowUpLine, VisitDateLine } from "@/components/VisitDateLine";
 import { BottomSheet } from "@/components/BottomSheet";
+import { ItemsEditor, readQuantities, type ItemQuantities } from "@/components/ItemsEditor";
 import { Button, Card, ErrorNote, SectionTitle } from "@/components/ui";
 
 /**
- * Full ticket view with assign, reassign, change visit date, close enquiry
- * and cancel. Used by office staff and by admins (from a staff member's page).
+ * A job (complaint or installation) or an enquiry, for office staff and
+ * admins. Jobs: assign, change visit date, cancel, correct items. Enquiries:
+ * follow-ups, close, and (office staff) convert to an installation.
  */
-export function TicketManageView({ backHref }: { backHref: string }) {
+export function TicketManageView({ backHref, canCreate }: { backHref: string; canCreate?: boolean }) {
   return (
     <Suspense>
-      <TicketManage backHref={backHref} />
+      <TicketManage backHref={backHref} canCreate={canCreate} />
     </Suspense>
   );
 }
 
-function TicketManage({ backHref }: { backHref: string }) {
+type Sheet = "assign" | "cancel" | "date" | "items" | "follow" | "close" | null;
+
+function TicketManage({ backHref, canCreate }: { backHref: string; canCreate?: boolean }) {
   const { id } = useParams<{ id: string }>();
   const created = useSearchParams().get("created") === "1";
   const [ticket, setTicket] = useState<OfficeTicketDetail | null | undefined>(undefined);
   const [staff, setStaff] = useState<FieldStaffOption[]>([]);
-  const [sheet, setSheet] = useState<"assign" | "cancel" | "date" | null>(null);
+  const [items, setItems] = useState<Item[]>([]);
+  const [sheet, setSheet] = useState<Sheet>(null);
   const [datePick, setDatePick] = useState("");
   const [pick, setPick] = useState<string | null>(null);
+  const [qty, setQty] = useState<ItemQuantities>({});
+  const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -55,12 +72,18 @@ function TicketManage({ backHref }: { backHref: string }) {
   const load = useCallback(async () => {
     const t = await getOfficeTicket(id);
     setTicket(t);
-    if (t) setStaff(await getFieldStaff(t.customer.areaId));
+    if (t && t.type !== "enquiry") setStaff(await getFieldStaff(t.customer.areaId));
   }, [id]);
 
   useEffect(() => {
     load();
+    getItems().then(setItems);
   }, [load]);
+
+  const open = (s: Sheet) => {
+    setError(null);
+    setSheet(s);
+  };
 
   const run = async (action: () => Promise<void>, done: string) => {
     setBusy(true);
@@ -80,7 +103,7 @@ function TicketManage({ backHref }: { backHref: string }) {
   if (ticket === undefined) {
     return (
       <>
-        <PageHeader title="Ticket" backHref={backHref} wide />
+        <PageHeader title="Job" backHref={backHref} wide />
         <div className="mx-auto max-w-6xl px-4 pt-4 lg:px-6">
           <div className="h-48 animate-pulse rounded-2xl border border-line bg-surface" />
         </div>
@@ -90,25 +113,76 @@ function TicketManage({ backHref }: { backHref: string }) {
   if (ticket === null) {
     return (
       <>
-        <PageHeader title="Ticket not found" backHref={backHref} wide />
-        <p className="mx-auto max-w-6xl px-6 pt-8 text-muted">This ticket doesn&rsquo;t exist or was removed.</p>
+        <PageHeader title="Not found" backHref={backHref} wide />
+        <p className="mx-auto max-w-6xl px-6 pt-8 text-muted">This doesn&rsquo;t exist or was removed.</p>
       </>
     );
   }
 
   const { customer } = ticket;
-  const canAssign = ticket.status === "open" || ticket.status === "assigned";
-  const canCancel = canAssign;
-  const canResolve = ticket.type === "enquiry" && canAssign;
+  const isEnquiry = ticket.type === "enquiry";
+  const today = dateKeyFromToday(0);
+  const ticketsPath = `${backHref}/tickets`;
   const banner =
     notice ??
     (created
-      ? ticket.status === "completed"
-        ? `${ticket.ticketNo} saved and closed.`
+      ? isEnquiry
+        ? ticket.status === "open"
+          ? `${ticket.ticketNo} created.`
+          : `${ticket.ticketNo} saved and closed.`
         : ticket.assignee
           ? `${ticket.ticketNo} created and assigned to ${ticket.assignee.fullName}.`
           : `${ticket.ticketNo} created. It's waiting in Unassigned.`
       : null);
+
+  // ---- Shared: customer card --------------------------------------------
+  const customerCard = (
+    <Card className="p-4">
+      <div className="flex items-start gap-3">
+        <TicketTypeIcon type={ticket.type} size="lg" />
+        <div className="min-w-0">
+          <p className="text-xl font-semibold leading-tight">{customer.name}</p>
+          <p className="mt-1 font-mono text-[17px] tabular-nums">{landlineText(customer)}</p>
+        </div>
+      </div>
+      <p className="mt-4 flex items-start gap-2 text-[15px]">
+        <MapPin className="mt-0.5 size-[18px] shrink-0 text-muted" />
+        <span>
+          {customer.address}
+          {ticket.area && <span className="text-muted">, {ticket.area.name}</span>}
+        </span>
+      </p>
+      {customer.phone && (
+        <a href={`tel:${customer.phone}`} className="mt-2 flex items-center gap-2 text-[15px] font-medium text-primary">
+          <Phone className="size-[18px]" /> {customer.phone}
+        </a>
+      )}
+      {!isEnquiry && (
+        <div className="mt-2">
+          <LocationBadge saved={Boolean(customer.location)} />
+        </div>
+      )}
+      <Link
+        href={`${backHref}/customers/${customer.id}`}
+        className="-mx-4 -mb-4 mt-4 flex min-h-12 items-center justify-between border-t border-line px-4 text-[15px] font-semibold text-primary active:bg-surface-2"
+      >
+        View customer
+        <ChevronRight className="size-5" />
+      </Link>
+    </Card>
+  );
+
+  const linkedRow = ticket.linked && (
+    <Link
+      href={`${ticketsPath}/${ticket.linked.id}`}
+      className="flex min-h-12 items-center justify-between px-4 text-[15px] active:bg-surface-2"
+    >
+      <span className="text-muted">{isEnquiry ? "Converted to" : "From enquiry"}</span>
+      <span className="flex items-center gap-1 font-semibold text-primary">
+        {ticket.linked.ticketNo} <ChevronRight className="size-4" />
+      </span>
+    </Link>
+  );
 
   return (
     <>
@@ -126,187 +200,186 @@ function TicketManage({ backHref }: { backHref: string }) {
           </div>
         )}
 
-        <div className="grid gap-x-6 lg:grid-cols-[1fr_340px]">
-          {/* Status and actions: first on phones, right column on desktop */}
-          <div className="lg:order-2">
-            <Card className="p-4">
-              <div className="flex items-center justify-between">
-                <span className="text-[15px] text-muted">Status</span>
-                <StatusBadge status={ticket.status} view="office" />
-              </div>
-              <div className="mt-4 flex items-center gap-3">
-                <span className="grid size-10 place-items-center rounded-full bg-surface-2 text-muted">
-                  <UserRound className="size-5" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm text-muted">Assigned to</p>
-                  <p className="truncate font-semibold">{ticket.assignee?.fullName ?? "Nobody yet"}</p>
+        {isEnquiry ? (
+          <div className="grid gap-x-6 lg:grid-cols-[1fr_340px]">
+            {/* Status and actions */}
+            <div className="lg:order-2">
+              <Card className="p-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-[15px] text-muted">Status</span>
+                  <EnquiryStatusBadge ticket={ticket} />
                 </div>
-                {ticket.assignee && (
-                  <a
-                    href={`tel:${ticket.assignee.phone}`}
-                    className="grid size-11 place-items-center rounded-full bg-primary-soft text-primary"
-                    aria-label={`Call ${ticket.assignee.fullName}`}
-                  >
-                    <Phone className="size-5" />
-                  </a>
+                {ticket.status === "open" && (
+                  <>
+                    <div className="mt-4 border-t border-line pt-4">
+                      <p className="text-sm text-muted">Next follow-up</p>
+                      <FollowUpLine ticket={ticket} label={false} className="mt-0.5 text-[15px]" />
+                    </div>
+                    <div className="mt-4 grid gap-2">
+                      <Button
+                        onClick={() => {
+                          setNote("");
+                          setDatePick(dateKeyFromToday(1));
+                          open("follow");
+                        }}
+                      >
+                        Add follow-up
+                      </Button>
+                      {canCreate && (
+                        <Link
+                          href={`${ticketsPath}/new?type=installation&customer=${customer.id}&from=${ticket.id}`}
+                          className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-line bg-surface font-semibold active:bg-surface-2"
+                        >
+                          <ArrowRightLeft className="size-5 text-primary" /> Convert to installation
+                        </Link>
+                      )}
+                      <Button
+                        variant="ghost"
+                        onClick={() => {
+                          setNote("");
+                          open("close");
+                        }}
+                      >
+                        Close enquiry
+                      </Button>
+                    </div>
+                  </>
                 )}
-              </div>
+              </Card>
+              <Card className="mt-4 divide-y divide-line">
+                <Row label="Created" value={formatDateTime(ticket.createdAt)} />
+                <Row label="Created by" value={ticket.createdByName} />
+                {ticket.closedAt && <Row label={ticket.convertedTo ? "Converted" : "Closed"} value={formatDateTime(ticket.closedAt)} />}
+                {linkedRow}
+              </Card>
+            </div>
 
-              {ticket.type !== "enquiry" || ticket.assignee ? (
-                <div className="mt-4 flex items-center gap-3 border-t border-line pt-4">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm text-muted">Visit date</p>
-                    <VisitDateLine ticket={ticket} className="mt-0.5 text-[15px]" />
+            <div className="lg:order-1 lg:[&>h2:first-child]:mt-0">
+              <SectionTitle>Customer</SectionTitle>
+              {customerCard}
+
+              <SectionTitle>Enquiry</SectionTitle>
+              <Card className="px-4 py-3">
+                <p className="text-[15px] leading-relaxed">{ticket.description}</p>
+              </Card>
+
+              <SectionTitle>History</SectionTitle>
+              <Card className="divide-y divide-line">
+                {ticket.notes.map((n) => (
+                  <div key={n.id} className="px-4 py-3">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="text-sm font-semibold">
+                        {n.kind === "created" ? "Enquiry received" : n.kind === "follow_up" ? "Follow-up" : n.kind === "closed" ? "Closed" : "Converted"}
+                      </span>
+                      <span className="shrink-0 text-xs text-muted">{formatDateTime(n.at)}</span>
+                    </div>
+                    {n.kind !== "created" && <p className="mt-1 text-[15px]">{n.note}</p>}
+                    <p className="mt-1 text-xs text-muted">
+                      {n.byName}
+                      {n.nextDate && `, next follow-up ${formatVisitDate(n.nextDate)}`}
+                    </p>
                   </div>
-                  {canAssign && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        // An overdue date can't be picked again, so start from today.
-                        const today = dateKeyFromToday(0);
-                        setDatePick(ticket.visitDate && ticket.visitDate >= today ? ticket.visitDate : today);
-                        setError(null);
-                        setSheet("date");
-                      }}
-                      className="min-h-10 shrink-0 rounded-lg px-3 font-semibold text-primary active:bg-primary-soft"
-                    >
-                      Change
-                    </button>
-                  )}
-                </div>
-              ) : null}
-
-              {(canAssign || canResolve || canCancel) && (
-                <div className="mt-4 grid gap-2">
-                  {canAssign && (
-                    <Button
-                      onClick={() => {
-                        setPick(ticket.assignedTo ?? staff.find((s) => s.areaId === customer.areaId)?.id ?? null);
-                        setError(null);
-                        setSheet("assign");
-                      }}
-                    >
-                      {ticket.assignee ? "Reassign" : "Assign field staff"}
-                    </Button>
-                  )}
-                  {canResolve && (
-                    <Button variant="secondary" loading={busy && !sheet} onClick={() => run(() => resolveEnquiry(id), "Enquiry closed.")}>
-                      Close enquiry
-                    </Button>
-                  )}
-                  {canCancel && (
-                    <Button variant="danger-ghost" onClick={() => { setError(null); setSheet("cancel"); }}>
-                      Cancel ticket
-                    </Button>
-                  )}
-                </div>
-              )}
-              {ticket.status === "in_progress" && (
-                <p className="mt-4 text-sm text-muted">
-                  {ticket.assignee?.fullName.split(" ")[0]} is on site. The ticket can be changed after the visit ends.
-                </p>
-              )}
-            </Card>
-
-            <Card className="mt-4 divide-y divide-line">
-              <Row label="Created" value={formatDateTime(ticket.createdAt)} />
-              <Row label="Created by" value={ticket.createdByName} />
-              {ticket.closedAt && (
-                <Row label={ticket.status === "cancelled" ? "Cancelled" : "Closed"} value={formatDateTime(ticket.closedAt)} />
-              )}
-            </Card>
+                ))}
+              </Card>
+            </div>
           </div>
-
-          <div className="lg:order-1 lg:[&>h2:first-child]:mt-0">
-            <SectionTitle>Customer</SectionTitle>
-            <Card className="p-4">
-              <div className="flex items-start gap-3">
-                <TicketTypeIcon type={ticket.type} size="lg" />
-                <div className="min-w-0">
-                  <p className="text-xl font-semibold leading-tight">{customer.name}</p>
-                  <p className="mt-1 font-mono text-[17px] tabular-nums">{formatLandline(customer.customerId)}</p>
-                </div>
-              </div>
-              <p className="mt-4 flex items-start gap-2 text-[15px]">
-                <MapPin className="mt-0.5 size-[18px] shrink-0 text-muted" />
-                <span>
-                  {customer.address}
-                  {ticket.area && <span className="text-muted">, {ticket.area.name}</span>}
-                </span>
-              </p>
-              {customer.phone && (
-                <a href={`tel:${customer.phone}`} className="mt-2 flex items-center gap-2 text-[15px] font-medium text-primary">
-                  <Phone className="size-[18px]" /> {customer.phone}
-                </a>
-              )}
-              <div className="mt-2">
-                <LocationBadge saved={Boolean(customer.location)} />
-              </div>
-              <Link
-                href={`${backHref}/customers/${customer.customerId}`}
-                className="-mx-4 -mb-4 mt-4 flex min-h-12 items-center justify-between border-t border-line px-4 text-[15px] font-semibold text-primary active:bg-surface-2"
-              >
-                View customer
-                <ChevronRight className="size-5" />
-              </Link>
-            </Card>
-
-            <SectionTitle>Request</SectionTitle>
-            <Card className="divide-y divide-line">
-              {ticket.issueType && <Row label="Complaint type" value={ticket.issueType.name} />}
-              <div className="px-4 py-3">
-                <p className="text-sm text-muted">Description</p>
-                <p className="mt-1 text-[15px] leading-relaxed">{ticket.description}</p>
-              </div>
-            </Card>
-
-            {ticket.workLogs.length > 0 && (
-              <>
-                <SectionTitle>Site visits</SectionTitle>
-                <div className="space-y-3">
-                  {ticket.workLogs.map((log) => (
-                    <VisitCard key={log.id} log={log} />
-                  ))}
-                </div>
-              </>
-            )}
-
-            {ticket.status === "completed" && ticket.type !== "enquiry" && (
-              <>
-                <SectionTitle>Items used</SectionTitle>
-                {needsItems(ticket) ? (
-                  <Card className="p-4 text-[15px] text-amber-ink">
-                    Not added yet. {ticket.assignee?.fullName.split(" ")[0]} adds them at the end of the day.
-                  </Card>
-                ) : ticket.items.length === 0 ? (
-                  <Card className="p-4 text-[15px] text-muted">No items used</Card>
-                ) : (
-                  <Card className="divide-y divide-line">
-                    {ticket.items.map((ti) => (
-                      <Row key={ti.id} label={ti.item.name} value={`${ti.quantity} ${unitLabel[ti.item.unit]}`} strong />
-                    ))}
-                  </Card>
+        ) : (
+          <div className="grid gap-x-6 lg:grid-cols-[1fr_340px]">
+            {/* Status and actions: first on phones, right column on desktop */}
+            <div className="lg:order-2">
+              <JobActions
+                ticket={ticket}
+                onAssign={() => {
+                  setPick(ticket.assignedTo ?? staff.find((s) => s.areaId === customer.areaId)?.id ?? null);
+                  open("assign");
+                }}
+                onDate={() => {
+                  // An overdue date can't be picked again, so start from today.
+                  setDatePick(ticket.visitDate && ticket.visitDate >= today ? ticket.visitDate : today);
+                  open("date");
+                }}
+                onCancel={() => open("cancel")}
+              />
+              <Card className="mt-4 divide-y divide-line">
+                <Row label="Created" value={formatDateTime(ticket.createdAt)} />
+                <Row label="Created by" value={ticket.createdByName} />
+                {ticket.closedAt && (
+                  <Row label={ticket.status === "cancelled" ? "Cancelled" : "Completed"} value={formatDateTime(ticket.closedAt)} />
                 )}
-              </>
-            )}
-          </div>
-        </div>
-      </div>
+                {linkedRow}
+              </Card>
+            </div>
 
-      <BottomSheet open={sheet === "assign"} onClose={() => !busy && setSheet(null)} title={ticket.assignee ? "Reassign ticket" : "Assign field staff"}>
-        <StaffPicker
-          staff={staff}
-          areaId={customer.areaId}
-          areaName={ticket.area?.name ?? ""}
-          value={pick}
-          onChange={setPick}
-        />
-        {error && sheet === "assign" && (
-          <div className="mt-3">
-            <ErrorNote>{error}</ErrorNote>
+            <div className="lg:order-1 lg:[&>h2:first-child]:mt-0">
+              <SectionTitle>Customer</SectionTitle>
+              {customerCard}
+
+              <SectionTitle>Details</SectionTitle>
+              <Card className="divide-y divide-line">
+                {ticket.issueType && <Row label="Complaint type" value={ticket.issueType.name} />}
+                {ticket.plan && <Row label="Plan" value={ticket.plan.name} />}
+                {ticket.description && (
+                  <div className="px-4 py-3">
+                    <p className="text-sm text-muted">Description</p>
+                    <p className="mt-1 text-[15px] leading-relaxed">{ticket.description}</p>
+                  </div>
+                )}
+                {ticket.opticalPower !== null && <Row label="Optical power" value={formatOpticalPower(ticket.opticalPower)} strong />}
+              </Card>
+
+              {(ticket.items.length > 0 || ticket.status === "completed") && (
+                <>
+                  <div className="mb-2 mt-6 flex items-center justify-between px-1">
+                    <h2 className="text-[15px] font-semibold text-muted">Items used</h2>
+                    {ticket.status === "completed" && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQty(Object.fromEntries(ticket.items.map((i) => [i.itemId, String(i.quantity)])));
+                          open("items");
+                        }}
+                        className="min-h-9 rounded-lg px-2 text-[15px] font-semibold text-primary active:bg-primary-soft"
+                      >
+                        Edit
+                      </button>
+                    )}
+                  </div>
+                  {ticket.items.length === 0 ? (
+                    <Card className="p-4 text-[15px] text-muted">No items used</Card>
+                  ) : (
+                    <Card className="divide-y divide-line">
+                      {ticket.items.map((ti) => (
+                        <Row key={ti.id} label={ti.item.name} value={`${ti.quantity} ${unitLabel[ti.item.unit]}`} strong />
+                      ))}
+                    </Card>
+                  )}
+                  {ticket.itemsEditedAt && (
+                    <p className="mt-2 px-1 text-xs text-muted">
+                      Edited by {ticket.itemsEditedByName}, {formatDateTime(ticket.itemsEditedAt)}
+                    </p>
+                  )}
+                </>
+              )}
+
+              {ticket.workLogs.length > 0 && (
+                <>
+                  <SectionTitle>Site visits</SectionTitle>
+                  <div className="space-y-3">
+                    {ticket.workLogs.map((log) => (
+                      <VisitCard key={log.id} log={log} />
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         )}
+      </div>
+
+      {/* ---- Job sheets ---- */}
+      <BottomSheet open={sheet === "assign"} onClose={() => !busy && setSheet(null)} title={ticket.assignee ? "Reassign" : "Assign field staff"}>
+        <StaffPicker staff={staff} areaId={customer.areaId} areaName={ticket.area?.name ?? ""} value={pick} onChange={setPick} />
+        <SheetError show={sheet === "assign"} error={error} />
         <Button
           className="mt-4 w-full"
           loading={busy}
@@ -322,36 +395,159 @@ function TicketManage({ backHref }: { backHref: string }) {
 
       <BottomSheet open={sheet === "date"} onClose={() => !busy && setSheet(null)} title="Change visit date">
         <VisitDatePicker value={datePick} onChange={setDatePick} />
-        {error && sheet === "date" && (
-          <div className="mt-3">
-            <ErrorNote>{error}</ErrorNote>
-          </div>
-        )}
-        <Button
-          className="mt-4 w-full"
-          loading={busy}
-          onClick={() => run(() => updateVisitDate(id, datePick), "Visit date updated.")}
-        >
+        <SheetError show={sheet === "date"} error={error} />
+        <Button className="mt-4 w-full" loading={busy} onClick={() => run(() => updateVisitDate(id, datePick), "Visit date updated.")}>
           Save visit date
         </Button>
       </BottomSheet>
 
-      <BottomSheet open={sheet === "cancel"} onClose={() => !busy && setSheet(null)} title="Cancel this ticket?">
+      <BottomSheet open={sheet === "cancel"} onClose={() => !busy && setSheet(null)} title="Cancel this job?">
         <p className="text-[15px] text-muted">This can&rsquo;t be undone.</p>
-        {error && sheet === "cancel" && (
-          <div className="mt-3">
-            <ErrorNote>{error}</ErrorNote>
-          </div>
-        )}
+        <SheetError show={sheet === "cancel"} error={error} />
         <div className="mt-4 grid grid-cols-2 gap-2">
           <Button variant="secondary" onClick={() => setSheet(null)} disabled={busy}>
-            Keep ticket
+            Keep job
           </Button>
-          <Button variant="danger" loading={busy} onClick={() => run(() => cancelTicket(id), "Ticket cancelled.")}>
-            Cancel ticket
+          <Button variant="danger" loading={busy} onClick={() => run(() => cancelTicket(id), "Job cancelled.")}>
+            Cancel job
+          </Button>
+        </div>
+      </BottomSheet>
+
+      <BottomSheet open={sheet === "items"} onClose={() => !busy && setSheet(null)} title="Edit items used">
+        <ItemsEditor items={items} value={qty} onChange={setQty} />
+        <SheetError show={sheet === "items"} error={error} />
+        <Button
+          className="mt-4 w-full"
+          loading={busy}
+          onClick={() => {
+            const { rows, error: qtyError } = readQuantities(items, qty);
+            if (qtyError) return setError(qtyError);
+            run(() => correctTicketItems(id, rows), "Items updated.");
+          }}
+        >
+          Save items
+        </Button>
+      </BottomSheet>
+
+      {/* ---- Enquiry sheets ---- */}
+      <BottomSheet open={sheet === "follow"} onClose={() => !busy && setSheet(null)} title="Add follow-up">
+        <label className="block">
+          <span className="text-[15px] font-medium">Note</span>
+          <textarea
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            rows={3}
+            autoFocus
+            placeholder="What the customer said"
+            className="mt-1.5 w-full rounded-xl border border-line bg-surface px-4 py-3 outline-none focus:border-primary"
+          />
+        </label>
+        <p className="mb-2 mt-4 text-[15px] font-medium">Next follow-up</p>
+        <VisitDatePicker value={datePick} onChange={setDatePick} />
+        <SheetError show={sheet === "follow"} error={error} />
+        <Button className="mt-4 w-full" loading={busy} onClick={() => run(() => addFollowUp(id, note, datePick), "Follow-up saved.")}>
+          Save follow-up
+        </Button>
+      </BottomSheet>
+
+      <BottomSheet open={sheet === "close"} onClose={() => !busy && setSheet(null)} title="Close enquiry?">
+        <label className="block">
+          <span className="text-[15px] font-medium">
+            Note <span className="font-normal text-muted">(optional)</span>
+          </span>
+          <textarea
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            rows={2}
+            placeholder="e.g. Not interested for now"
+            className="mt-1.5 w-full rounded-xl border border-line bg-surface px-4 py-3 outline-none focus:border-primary"
+          />
+        </label>
+        <SheetError show={sheet === "close"} error={error} />
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          <Button variant="secondary" onClick={() => setSheet(null)} disabled={busy}>
+            Cancel
+          </Button>
+          <Button loading={busy} onClick={() => run(() => closeEnquiry(id, note), "Enquiry closed.")}>
+            Close enquiry
           </Button>
         </div>
       </BottomSheet>
     </>
+  );
+}
+
+function SheetError({ show, error }: { show: boolean; error: string | null }) {
+  if (!show || !error) return null;
+  return (
+    <div className="mt-3">
+      <ErrorNote>{error}</ErrorNote>
+    </div>
+  );
+}
+
+/** Status card for a complaint or installation: assignee, visit date and actions. */
+function JobActions({
+  ticket,
+  onAssign,
+  onDate,
+  onCancel,
+}: {
+  ticket: OfficeTicketDetail;
+  onAssign: () => void;
+  onDate: () => void;
+  onCancel: () => void;
+}) {
+  const canChange = ticket.status === "open" || ticket.status === "assigned";
+  return (
+    <Card className="p-4">
+      <div className="flex items-center justify-between">
+        <span className="text-[15px] text-muted">Status</span>
+        <StatusBadge status={ticket.status} view="office" />
+      </div>
+      <div className="mt-4 flex items-center gap-3">
+        <span className="grid size-10 place-items-center rounded-full bg-surface-2 text-muted">
+          <UserRound className="size-5" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm text-muted">Assigned to</p>
+          <p className="truncate font-semibold">{ticket.assignee?.fullName ?? "Nobody yet"}</p>
+        </div>
+        {ticket.assignee && (
+          <a
+            href={`tel:${ticket.assignee.phone}`}
+            className="grid size-11 place-items-center rounded-full bg-primary-soft text-primary"
+            aria-label={`Call ${ticket.assignee.fullName}`}
+          >
+            <Phone className="size-5" />
+          </a>
+        )}
+      </div>
+
+      <div className="mt-4 flex items-center gap-3 border-t border-line pt-4">
+        <div className="min-w-0 flex-1">
+          <p className="text-sm text-muted">Visit date</p>
+          <VisitDateLine ticket={ticket} className="mt-0.5 text-[15px]" />
+        </div>
+        {canChange && (
+          <button type="button" onClick={onDate} className="min-h-10 shrink-0 rounded-lg px-3 font-semibold text-primary active:bg-primary-soft">
+            Change
+          </button>
+        )}
+      </div>
+
+      {canChange && (
+        <div className="mt-4 grid gap-2">
+          <Button onClick={onAssign}>{ticket.assignee ? "Reassign" : "Assign field staff"}</Button>
+          <Button variant="danger-ghost" onClick={onCancel}>
+            Cancel job
+          </Button>
+        </div>
+      )}
+      {ticket.status === "in_progress" && (
+        <p className="mt-4 text-sm text-muted">{ticket.assignee?.fullName.split(" ")[0]} is onsite.</p>
+      )}
+    </Card>
   );
 }

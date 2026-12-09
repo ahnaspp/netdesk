@@ -43,7 +43,7 @@ export function LocationField({ value, onChange }: { value: LatLng | null; onCha
       const here = { lat: Math.round(p.lat * 1e6) / 1e6, lng: Math.round(p.lng * 1e6) / 1e6 };
       const message =
         p.accuracy > 100
-          ? `Your position is approximate (within about ${p.accuracy} m). Drag the pin onto the house.`
+          ? `Approximate (about ${p.accuracy} m). Drag the pin onto the house.`
           : "Check the pin is on the house, then save.";
       if (thenOpen) openPicker(here, message);
       else {
@@ -278,5 +278,61 @@ function MapPickerOverlay({
       </div>
     </div>
     </div>
+  );
+}
+
+/**
+ * The map picker on its own, for updating a saved location (field staff on a
+ * job). Opens at `initial`; "My location" moves the pin to the phone's GPS.
+ */
+export function MapPicker({
+  initial,
+  onCancel,
+  onSave,
+}: {
+  initial: LatLng | null;
+  onCancel: () => void;
+  onSave: (p: LatLng) => Promise<void>;
+}) {
+  const [draft, setDraft] = useState<LatLng | null>(initial);
+  const [note, setNote] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [locating, setLocating] = useState(false);
+
+  const locate = async () => {
+    setError(null);
+    setLocating(true);
+    try {
+      const p = await getCurrentLocation();
+      setDraft({ lat: Math.round(p.lat * 1e6) / 1e6, lng: Math.round(p.lng * 1e6) / 1e6 });
+      setNote(p.accuracy > 100 ? `Approximate (about ${p.accuracy} m). Drag the pin onto the house.` : null);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setLocating(false);
+    }
+  };
+
+  return (
+    <MapPickerOverlay
+      draft={draft}
+      note={note}
+      error={error}
+      locating={locating}
+      onDraft={(p) => {
+        setDraft(p);
+        setNote(null);
+      }}
+      onLocate={locate}
+      onCancel={onCancel}
+      onSave={async () => {
+        if (!draft) return;
+        try {
+          await onSave(draft);
+        } catch (e) {
+          setError((e as Error).message);
+        }
+      }}
+    />
   );
 }

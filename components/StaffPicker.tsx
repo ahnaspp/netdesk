@@ -89,7 +89,7 @@ function Option({
   showArea?: boolean;
 }) {
   const load =
-    s.openTickets === 0 ? "No open tickets" : s.openTickets === 1 ? "1 open ticket" : `${s.openTickets} open tickets`;
+    s.openTickets === 0 ? "No open jobs" : s.openTickets === 1 ? "1 open job" : `${s.openTickets} open jobs`;
   return (
     <button
       type="button"

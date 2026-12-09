@@ -1,7 +1,7 @@
 import type { ItemUnit, TicketStatus, TicketType } from "@/lib/types";
 
 export const typeLabel: Record<TicketType, string> = {
-  installation: "New installation",
+  installation: "Installation",
   complaint: "Complaint",
   enquiry: "Enquiry",
 };
@@ -121,4 +121,11 @@ export function visitDateState(t: { visitDate: string | null; status: string }) 
 }
 
 /** The number to call a customer on: their mobile, or their landline when no mobile is saved. */
-export const contactNumber = (c: { phone: string; customerId: string }) => c.phone || c.customerId;
+export const contactNumber = (c: { phone: string; landlineId: string | null }) => c.phone || c.landlineId || "";
+
+/** A customer's landline ID for display, or "No landline ID" for new customers. */
+export const landlineText = (c: { landlineId: string | null }) =>
+  c.landlineId ? formatLandline(c.landlineId) : "No landline ID";
+
+/** Optical power for display, e.g. "−18.5 dBm". */
+export const formatOpticalPower = (v: number) => `${v < 0 ? "−" : ""}${Math.abs(v)} dBm`;

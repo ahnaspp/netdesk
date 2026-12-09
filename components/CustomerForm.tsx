@@ -1,20 +1,25 @@
 "use client";
 
 import { useState } from "react";
-import type { Area, Customer } from "@/lib/types";
+import type { CustomerInput } from "@/lib/data/office";
+import type { Area, Plan } from "@/lib/types";
 import { LocationField } from "@/components/LocationField";
 import { Button, ErrorNote } from "@/components/ui";
 
 const inputCls =
   "mt-1.5 h-12 w-full rounded-xl border border-line bg-surface px-4 outline-none focus:border-primary disabled:bg-surface-2 disabled:text-muted";
 
+const Optional = () => <span className="font-normal text-muted"> (optional)</span>;
+
 /**
  * Customer details form, used when adding a customer (from the Customers
- * menu or while creating a ticket) and when editing one. The landline ID is
- * the customer's permanent ID, so it can only be entered when adding.
+ * menu or while creating a job or enquiry) and when editing one.
+ * A landline ID or a mobile number is needed. A landline ID can be added
+ * later, but once saved it can't be changed.
  */
 export function CustomerForm({
   areas,
+  plans,
   initial,
   isNew,
   submitLabel,
@@ -23,26 +28,30 @@ export function CustomerForm({
   cancelLabel = "Cancel",
 }: {
   areas: Area[];
-  initial?: Partial<Customer>;
+  plans: Plan[];
+  initial?: Partial<CustomerInput>;
   isNew: boolean;
   submitLabel: string;
-  onSubmit: (c: Customer) => Promise<void>;
+  onSubmit: (c: CustomerInput) => Promise<void>;
   onCancel?: () => void;
   cancelLabel?: string;
 }) {
-  const [form, setForm] = useState<Customer>({
-    customerId: initial?.customerId ?? "",
+  const [form, setForm] = useState({
+    landlineId: initial?.landlineId ?? "",
     name: initial?.name ?? "",
     phone: initial?.phone ?? "",
     address: initial?.address ?? "",
     areaId: initial?.areaId ?? "",
+    planId: initial?.planId ?? "",
     location: initial?.location ?? null,
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A landline ID saved earlier is locked; an empty one can still be added.
+  const landlineLocked = !isNew && Boolean(initial?.landlineId);
 
   const set =
-    (k: "customerId" | "name" | "phone" | "address" | "areaId") =>
+    (k: "landlineId" | "name" | "phone" | "address" | "areaId" | "planId") =>
     (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
       setForm((f) => ({ ...f, [k]: e.target.value }));
 
@@ -50,15 +59,15 @@ export function CustomerForm({
     e.preventDefault();
     setError(null);
     const missing = [
-      !form.customerId.trim() && "landline ID",
       !form.name.trim() && "name",
       !form.areaId && "area",
       !form.address.trim() && "address",
     ].filter(Boolean);
     if (missing.length) return setError(`Fill in the ${missing.join(", ")}.`);
+    if (!form.landlineId.trim() && !form.phone.trim()) return setError("Enter a landline ID or a mobile number.");
     setSaving(true);
     try {
-      await onSubmit(form);
+      await onSubmit({ ...form, landlineId: form.landlineId || null, planId: form.planId || null });
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -70,15 +79,18 @@ export function CustomerForm({
     <form onSubmit={save} noValidate>
       <div className="grid gap-4 lg:grid-cols-2">
         <label className="block">
-          <span className="text-[15px] font-medium">Landline ID</span>
+          <span className="text-[15px] font-medium">
+            Landline ID
+            {!landlineLocked && <Optional />}
+          </span>
           <input
             inputMode="numeric"
-            value={form.customerId}
-            onChange={set("customerId")}
-            disabled={!isNew}
+            value={form.landlineId}
+            onChange={set("landlineId")}
+            disabled={landlineLocked}
             className={`${inputCls} font-mono tabular-nums`}
           />
-          {!isNew && <span className="mt-1 block text-sm text-muted">The landline ID can&rsquo;t be changed.</span>}
+          {landlineLocked && <span className="mt-1 block text-sm text-muted">The landline ID can&rsquo;t be changed.</span>}
         </label>
         <label className="block">
           <span className="text-[15px] font-medium">Name</span>
@@ -86,7 +98,8 @@ export function CustomerForm({
         </label>
         <label className="block">
           <span className="text-[15px] font-medium">
-            Mobile number <span className="font-normal text-muted">(optional)</span>
+            Mobile number
+            <Optional />
           </span>
           <input type="tel" inputMode="tel" value={form.phone} onChange={set("phone")} className={`${inputCls} tabular-nums`} />
         </label>
@@ -109,6 +122,20 @@ export function CustomerForm({
             rows={2}
             className="mt-1.5 w-full rounded-xl border border-line bg-surface px-4 py-3 outline-none focus:border-primary"
           />
+        </label>
+        <label className="block">
+          <span className="text-[15px] font-medium">
+            Plan
+            <Optional />
+          </span>
+          <select value={form.planId} onChange={set("planId")} className={inputCls}>
+            <option value="">No plan</option>
+            {plans.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
         </label>
         <div className="lg:col-span-2">
           <LocationField value={form.location} onChange={(location) => setForm((f) => ({ ...f, location }))} />

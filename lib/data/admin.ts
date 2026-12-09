@@ -8,7 +8,7 @@
 
 import * as db from "@/lib/data/mock-data";
 import { delay, newId, profile, summarise, type StaffProfile } from "@/lib/data/shared";
-import type { Area, IssueType, Item, ItemUnit, Role, TicketSummary } from "@/lib/types";
+import type { Area, IssueType, Item, ItemUnit, Plan, Role, TicketSummary } from "@/lib/types";
 
 const ME = db.DEMO_USERS.admin;
 
@@ -99,7 +99,7 @@ export async function updateStaff(id: string, input: StaffInput): Promise<void> 
   validateStaff(input, id);
   if (id === ME && input.role !== "admin") throw new Error("You can't remove your own admin role.");
   if (s.role === "field_staff" && input.role !== "field_staff" && openTicketsFor(id).length > 0) {
-    throw new Error("This person still has open tickets. Reassign them before changing the role.");
+    throw new Error("This person still has open jobs. Reassign them before changing the role.");
   }
   Object.assign(s, {
     fullName: clean(input.fullName),
@@ -207,7 +207,7 @@ export async function saveItem(
   if (id && !item) throw new Error("Item not found.");
   // Changing the unit would change the meaning of quantities already recorded.
   if (item && item.unit !== input.unit && db.ticketItems.some((t) => t.itemId === id)) {
-    throw new Error("This item is already used on tickets, so its unit can't be changed. Add a new item instead.");
+    throw new Error("This item is already used on jobs, so its unit can't be changed. Add a new item instead.");
   }
   if (item) Object.assign(item, { name: clean(input.name), unit: input.unit, isActive: input.isActive });
   else db.items.push({ id: newId("item"), name: clean(input.name), unit: input.unit, isActive: true });
@@ -228,4 +228,19 @@ export async function saveIssueType(id: string | null, input: { name: string; is
   }
   if (id) Object.assign(db.issueTypes.find((i) => i.id === id)!, { name: clean(input.name), isActive: input.isActive });
   else db.issueTypes.push({ id: newId("issue"), name: clean(input.name), isActive: true });
+}
+
+// Plans ---------------------------------------------------------------------
+
+export async function listPlans(): Promise<Plan[]> {
+  await delay(150);
+  return [...db.plans].sort((a, b) => Number(b.isActive) - Number(a.isActive));
+}
+
+export async function savePlan(id: string | null, input: { name: string; isActive: boolean }): Promise<void> {
+  await delay(250);
+  if (!clean(input.name)) throw new Error("Enter the plan name.");
+  if (db.plans.some((p) => sameName(p.name, input.name) && p.id !== id)) throw new Error("This plan already exists.");
+  if (id) Object.assign(db.plans.find((p) => p.id === id)!, { name: clean(input.name), isActive: input.isActive });
+  else db.plans.push({ id: newId("plan"), name: clean(input.name), isActive: true });
 }

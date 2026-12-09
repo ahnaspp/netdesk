@@ -6,26 +6,17 @@
 // No page or component needs to change.
 
 import * as db from "@/lib/data/mock-data";
-import { delay, detail, newId, summarise } from "@/lib/data/shared";
-import type { GeoPoint, Item, TicketDetail, TicketSummary, WorkLog } from "@/lib/types";
-import { needsItems } from "@/lib/types";
+import { addTicketItems, delay, detail, newId, normaliseOpticalPower, summarise } from "@/lib/data/shared";
+import type { GeoPoint, Item, LatLng, TicketDetail, TicketSummary, WorkLog } from "@/lib/types";
 
 const ME = db.DEMO_USERS.field;
 
-/** Tickets assigned to the signed-in field staff member. */
+/** Complaints and installations assigned to the signed-in field staff member. */
 export async function getMyTickets(): Promise<TicketSummary[]> {
   await delay();
   return db.tickets
-    .filter((t) => t.assignedTo === ME && t.status !== "cancelled")
+    .filter((t) => t.assignedTo === ME && t.type !== "enquiry" && t.status !== "cancelled")
     .map((t) => summarise(t.id));
-}
-
-/** Completed tickets that still need the items used to be entered. */
-export async function getItemsPendingTickets(): Promise<TicketSummary[]> {
-  const mine = await getMyTickets();
-  return mine
-    .filter(needsItems)
-    .sort((a, b) => (a.closedAt ?? "").localeCompare(b.closedAt ?? ""));
 }
 
 export async function getTicket(id: string): Promise<TicketDetail | null> {
@@ -62,14 +53,18 @@ export async function startWork(ticketId: string, location: GeoPoint): Promise<v
   t.status = "in_progress";
 }
 
-/** Records the end of a site visit and moves the ticket on. */
+/**
+ * Records the end of a site visit with the items used on it, and moves the
+ * ticket on. Items from several visits add up on the ticket.
+ */
 export async function finishWork(
   ticketId: string,
   location: GeoPoint,
   outcome: "completed" | "revisit",
   note: string,
+  items: { itemId: string; quantity: number }[],
 ): Promise<void> {
-  await delay();
+  await delay(400);
   const t = db.tickets.find((x) => x.id === ticketId);
   const log = db.workLogs.find((l) => l.ticketId === ticketId && l.endTime === null);
   if (!t || !log) throw new Error("No visit in progress for this ticket.");
@@ -78,6 +73,7 @@ export async function finishWork(
   log.end = location;
   log.outcome = outcome;
   log.note = note.trim() || null;
+  addTicketItems(ticketId, items);
   if (outcome === "completed") {
     t.status = "completed";
     t.closedAt = now;
@@ -86,19 +82,31 @@ export async function finishWork(
   }
 }
 
-/** Saves the items used on a completed ticket. Items are locked afterwards. */
-export async function submitTicketItems(
-  ticketId: string,
-  rows: { itemId: string; quantity: number }[],
-): Promise<void> {
-  await delay(400);
-  const t = db.tickets.find((x) => x.id === ticketId);
+const openTicketOf = (ticketId: string) => {
+  const t = db.tickets.find((x) => x.id === ticketId && x.assignedTo === ME);
   if (!t) throw new Error("Ticket not found");
-  if (t.itemsSubmittedAt) throw new Error("Items for this ticket were already submitted.");
-  for (const r of rows.filter((r) => r.quantity > 0)) {
-    db.ticketItems.push({ id: newId("ti"), ticketId, itemId: r.itemId, quantity: r.quantity });
-  }
-  t.itemsSubmittedAt = new Date().toISOString();
+  if (t.status !== "assigned" && t.status !== "in_progress") throw new Error("This job is closed.");
+  return t;
+};
+
+/** Saves the customer's map location from a job. */
+export async function updateCustomerLocation(ticketId: string, location: LatLng): Promise<void> {
+  await delay();
+  const t = openTicketOf(ticketId);
+  const c = db.customers.find((x) => x.id === t.customerId)!;
+  c.location = { lat: location.lat, lng: location.lng };
+}
+
+/** Records optical power (dBm) on the job and as the customer's latest reading. */
+export async function updateOpticalPower(ticketId: string, value: number): Promise<number> {
+  await delay();
+  const t = openTicketOf(ticketId);
+  const v = normaliseOpticalPower(value);
+  t.opticalPower = v;
+  const c = db.customers.find((x) => x.id === t.customerId)!;
+  c.opticalPower = v;
+  c.opticalPowerAt = new Date().toISOString();
+  return v;
 }
 
 export interface TodaySummary {

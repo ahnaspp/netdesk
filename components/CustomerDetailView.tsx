@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { CheckCircle2, ChevronRight, ClipboardList, Phone, Plus, Trash2 } from "lucide-react";
-import { deleteCustomer, getAreas, getCustomer, updateCustomer, type CustomerRow, type OfficeTicket } from "@/lib/data/office";
-import { formatDateTime, formatLandline, typeLabel } from "@/lib/format";
-import type { Area } from "@/lib/types";
+import { CheckCircle2, ChevronRight, ClipboardList, Gauge, Phone, Plus, Trash2 } from "lucide-react";
+import { deleteCustomer, getAreas, getCustomer, getPlans, updateCustomer, type CustomerRow, type OfficeTicket } from "@/lib/data/office";
+import { formatDateTime, formatOpticalPower, landlineText, typeLabel } from "@/lib/format";
+import type { Area, Plan } from "@/lib/types";
 import { PageHeader } from "@/components/PageHeader";
 import { CustomerForm } from "@/components/CustomerForm";
 import { LocationBadge } from "@/components/CustomerListView";
-import { StatusBadge } from "@/components/StatusBadge";
+import { EnquiryStatusBadge, StatusBadge } from "@/components/StatusBadge";
 import { TicketTypeIcon } from "@/components/TicketTypeIcon";
 import { BottomSheet } from "@/components/BottomSheet";
 import { Button, Card, EmptyState, ErrorNote } from "@/components/ui";
@@ -18,8 +18,8 @@ import { Button, Card, EmptyState, ErrorNote } from "@/components/ui";
 type Detail = CustomerRow & { tickets: OfficeTicket[] };
 
 /**
- * One customer: edit their details and map location, and see their tickets.
- * `newTicketHref` is set for office staff, who create tickets.
+ * One customer: edit their details, plan and map location, and see their jobs.
+ * `newTicketHref` is set for office staff, who create jobs and enquiries.
  */
 export function CustomerDetailView({
   basePath,
@@ -34,6 +34,7 @@ export function CustomerDetailView({
   const router = useRouter();
   const [customer, setCustomer] = useState<Detail | null | undefined>(undefined);
   const [areas, setAreas] = useState<Area[]>([]);
+  const [plans, setPlans] = useState<Plan[]>([]);
   const [tab, setTab] = useState<"details" | "tickets">("details");
   const [notice, setNotice] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -44,6 +45,7 @@ export function CustomerDetailView({
   useEffect(() => {
     load();
     getAreas().then(setAreas);
+    getPlans().then(setPlans);
   }, [load]);
 
   // Arriving from Add customer.
@@ -74,7 +76,7 @@ export function CustomerDetailView({
     setDeleting(true);
     setDeleteError(null);
     try {
-      await deleteCustomer(customer.customerId);
+      await deleteCustomer(customer.id);
       router.replace(basePath);
     } catch (e) {
       setDeleteError((e as Error).message);
@@ -84,7 +86,7 @@ export function CustomerDetailView({
 
   return (
     <>
-      <PageHeader title={customer.name} subtitle={formatLandline(customer.customerId)} backHref={basePath} />
+      <PageHeader title={customer.name} subtitle={landlineText(customer)} backHref={basePath} />
 
       <div className="mx-auto max-w-3xl px-4 pb-10 pt-4 lg:px-6">
         {notice && (
@@ -100,12 +102,19 @@ export function CustomerDetailView({
             </a>
           )}
           <LocationBadge saved={Boolean(customer.location)} />
+          {customer.opticalPower !== null && (
+            <span className="flex items-center gap-1.5 text-sm text-muted">
+              <Gauge className="size-4" />
+              <span className="font-semibold tabular-nums text-ink">{formatOpticalPower(customer.opticalPower)}</span>
+              {customer.opticalPowerAt && <span>{formatDateTime(customer.opticalPowerAt)}</span>}
+            </span>
+          )}
           {newTicketHref && (
             <Link
-              href={`${newTicketHref}?customer=${customer.customerId}`}
+              href={`${newTicketHref}?customer=${customer.id}`}
               className="ml-auto inline-flex h-11 items-center gap-2 rounded-xl bg-primary px-4 font-semibold text-primary-ink"
             >
-              <Plus className="size-5" /> New ticket
+              <Plus className="size-5" /> New
             </Link>
           )}
         </div>
@@ -114,7 +123,7 @@ export function CustomerDetailView({
           {(
             [
               ["details", "Details"],
-              ["tickets", `Tickets (${customer.totalTickets})`],
+              ["tickets", `Jobs (${customer.totalTickets})`],
             ] as const
           ).map(([key, label]) => (
             <button
@@ -138,13 +147,19 @@ export function CustomerDetailView({
           <>
             <Card className="p-4">
               <CustomerForm
-                key={`${customer.name}-${customer.phone}-${customer.areaId}-${customer.address}-${customer.location?.lat}-${customer.location?.lng}`}
+                key={`${customer.landlineId}-${customer.name}-${customer.phone}-${customer.areaId}-${customer.address}-${customer.planId}-${customer.location?.lat}-${customer.location?.lng}-${plans.length}`}
                 areas={areas}
+                plans={
+                  // Keep the customer's plan listed even if it's been taken out of use.
+                  customer.planId && !plans.some((p) => p.id === customer.planId) && customer.planName
+                    ? [...plans, { id: customer.planId, name: customer.planName, isActive: false }]
+                    : plans
+                }
                 isNew={false}
                 initial={customer}
                 submitLabel="Save changes"
                 onSubmit={async (input) => {
-                  await updateCustomer(customer.customerId, input);
+                  await updateCustomer(customer.id, input);
                   setNotice("Changes saved.");
                   await load();
                   window.scrollTo(0, 0);
@@ -169,9 +184,9 @@ export function CustomerDetailView({
         ) : customer.tickets.length === 0 ? (
           <EmptyState
             icon={<ClipboardList className="size-8" />}
-            title="No tickets yet"
+            title="No jobs yet"
             body={
-              newTicketHref ? "Tickets for this customer will be listed here." : "Tickets created for this customer will be listed here."
+              undefined
             }
           />
         ) : (
@@ -187,13 +202,13 @@ export function CustomerDetailView({
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="text-[13px] font-medium text-muted">{t.ticketNo}</p>
-                      <p className="mt-0.5 font-semibold">{t.issueType?.name ?? typeLabel[t.type]}</p>
+                      <p className="mt-0.5 font-semibold">{t.issueType?.name ?? t.plan?.name ?? typeLabel[t.type]}</p>
                     </div>
                     <ChevronRight className="mt-2 size-5 shrink-0 text-muted/60" />
                   </div>
                   <p className="mt-1 line-clamp-2 text-sm text-muted">{t.description}</p>
                   <div className="mt-3 flex flex-wrap items-center gap-2">
-                    <StatusBadge status={t.status} view="office" />
+                    {t.type === "enquiry" ? <EnquiryStatusBadge ticket={t} /> : <StatusBadge status={t.status} view="office" />}
                     <span className="text-xs text-muted">
                       {t.closedAt ? `Closed ${formatDateTime(t.closedAt)}` : `Created ${formatDateTime(t.createdAt)}`}
                       {t.assignee && `, ${t.assignee.fullName}`}
@@ -209,7 +224,7 @@ export function CustomerDetailView({
       <BottomSheet open={deleteOpen} onClose={() => !deleting && setDeleteOpen(false)} title={`Delete ${customer.name}?`}>
         <p className="text-[15px] text-muted">
           {customer.totalTickets > 0
-            ? "Customers with tickets can't be deleted."
+            ? "Customers with jobs can't be deleted."
             : "The customer will be removed. This can't be undone."}
         </p>
         {deleteError && (

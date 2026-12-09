@@ -130,7 +130,7 @@ export default function StaffListPage() {
                       </p>
                       {s.role === "field_staff" && s.isActive && (
                         <p className="mt-1 text-sm text-muted">
-                          {s.openTickets === 1 ? "1 open ticket" : `${s.openTickets} open tickets`}
+                          {s.openTickets === 1 ? "1 open job" : `${s.openTickets} open jobs`}
                         </p>
                       )}
                     </div>

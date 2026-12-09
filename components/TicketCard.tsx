@@ -1,10 +1,9 @@
 import Link from "next/link";
 import { ChevronRight, MapPin, Navigation, Phone } from "lucide-react";
 import type { TicketSummary } from "@/lib/types";
-import { needsItems } from "@/lib/types";
 import { directionsLink } from "@/lib/geo";
-import { contactNumber, formatLandline, timeAgo, typeLabel } from "@/lib/format";
-import { ItemsPendingBadge, StatusBadge } from "@/components/StatusBadge";
+import { contactNumber, landlineText, timeAgo } from "@/lib/format";
+import { StatusBadge, TypeTag } from "@/components/StatusBadge";
 import { TicketTypeIcon } from "@/components/TicketTypeIcon";
 import { VisitDateLine } from "@/components/VisitDateLine";
 
@@ -15,7 +14,6 @@ import { VisitDateLine } from "@/components/VisitDateLine";
  */
 export function TicketCard({ ticket, href }: { ticket: TicketSummary; href?: string }) {
   const onsite = ticket.status === "in_progress";
-  const pending = needsItems(ticket);
   const open = ticket.status === "assigned" || onsite;
 
   return (
@@ -33,14 +31,15 @@ export function TicketCard({ ticket, href }: { ticket: TicketSummary; href?: str
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <p className="text-[13px] font-medium text-muted">
-                {ticket.ticketNo}, {ticket.issueType?.name ?? typeLabel[ticket.type]}
+                {ticket.ticketNo}
+                {(ticket.issueType ?? ticket.plan) && `, ${(ticket.issueType ?? ticket.plan)!.name}`}
               </p>
               <p className="mt-0.5 truncate text-[17px] font-semibold">{ticket.customer.name}</p>
             </div>
             <ChevronRight className="mt-3 size-5 shrink-0 text-muted/60" />
           </div>
           <p className="mt-0.5 font-mono text-sm tabular-nums text-ink/80">
-            {formatLandline(ticket.customer.customerId)}
+            {landlineText(ticket.customer)}
           </p>
           <p className="mt-2 flex items-start gap-1.5 text-sm text-muted">
             <MapPin className="mt-0.5 size-4 shrink-0" />
@@ -51,7 +50,8 @@ export function TicketCard({ ticket, href }: { ticket: TicketSummary; href?: str
           </p>
           {open && <VisitDateLine ticket={ticket} className="mt-2" />}
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            {pending ? <ItemsPendingBadge /> : <StatusBadge status={ticket.status} />}
+            <TypeTag type={ticket.type} />
+            <StatusBadge status={ticket.status} />
             {ticket.closedAt && <span className="text-xs text-muted">Closed {timeAgo(ticket.closedAt)}</span>}
           </div>
         </div>

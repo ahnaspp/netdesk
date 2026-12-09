@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { BookUser, ClipboardList, PackageCheck, Settings2, SquarePen, UserRound, Users, type LucideIcon } from "lucide-react";
+import { BookUser, BriefcaseBusiness, ClipboardList, Settings2, SquarePen, UserRound, Users, type LucideIcon } from "lucide-react";
 import { APP_NAME } from "@/lib/config";
-import { getItemsPendingTickets } from "@/lib/data/field";
 import { listTickets } from "@/lib/data/office";
+import { dateKeyFromToday } from "@/lib/format";
 
 export type Section = "field" | "office" | "admin";
 
@@ -16,24 +16,23 @@ interface NavItem {
   icon: LucideIcon;
   /** Extra paths that should highlight this tab. */
   match?: RegExp;
-  badgeKey?: "pendingItems" | "unassigned";
+  badgeKey?: "attention";
 }
 
 // Office and admin sections get their own lists here as they are built.
 const NAV: Record<Section, NavItem[]> = {
   field: [
-    { href: "/field", label: "My tickets", icon: ClipboardList, match: /^\/field(\/tickets\/[^/]+)?$/ },
-    { href: "/field/pending", label: "Items pending", icon: PackageCheck, match: /\/items$/, badgeKey: "pendingItems" },
+    { href: "/field", label: "My jobs", icon: ClipboardList, match: /^\/field(\/tickets\/[^/]+)?$/ },
     { href: "/field/profile", label: "Profile", icon: UserRound },
   ],
   office: [
-    { href: "/office", label: "Tickets", icon: ClipboardList, match: /^\/office(\/tickets\/(?!new$)[^/]+)?$/, badgeKey: "unassigned" },
-    { href: "/office/tickets/new", label: "New ticket", icon: SquarePen },
+    { href: "/office", label: "Jobs", icon: BriefcaseBusiness, match: /^\/office(\/tickets\/(?!new$)[^/]+)?$/, badgeKey: "attention" },
+    { href: "/office/tickets/new", label: "New", icon: SquarePen },
     { href: "/office/customers", label: "Customers", icon: BookUser, match: /^\/office\/customers(\/.*)?$/ },
     { href: "/office/profile", label: "Profile", icon: UserRound },
   ],
   admin: [
-    { href: "/admin", label: "Tickets", icon: ClipboardList, match: /^\/admin(\/tickets\/.*)?$/, badgeKey: "unassigned" },
+    { href: "/admin", label: "Jobs", icon: BriefcaseBusiness, match: /^\/admin(\/tickets\/.*)?$/, badgeKey: "attention" },
     { href: "/admin/staff", label: "Staff", icon: Users, match: /^\/admin\/staff(\/.*)?$/ },
     { href: "/admin/customers", label: "Customers", icon: BookUser, match: /^\/admin\/customers(\/.*)?$/ },
     { href: "/admin/settings", label: "Settings", icon: Settings2 },
@@ -42,12 +41,17 @@ const NAV: Record<Section, NavItem[]> = {
 };
 
 // Written out in full so Tailwind includes these classes.
-const COLS: Record<number, string> = { 3: "grid-cols-3", 4: "grid-cols-4", 5: "grid-cols-5" };
+const COLS: Record<number, string> = { 2: "grid-cols-2", 3: "grid-cols-3", 4: "grid-cols-4", 5: "grid-cols-5" };
 
 /** Counts shown as badges on the tabs, refreshed on every navigation. */
 async function loadBadges(section: Section): Promise<Record<string, number>> {
-  if (section === "field") return { pendingItems: (await getItemsPendingTickets()).length };
-  return { unassigned: (await listTickets()).filter((t) => t.status === "open").length };
+  if (section === "field") return {};
+  // Office and admin: unassigned field jobs plus enquiries due for follow-up.
+  const today = dateKeyFromToday(0);
+  const all = await listTickets();
+  const unassigned = all.filter((t) => t.type !== "enquiry" && t.status === "open").length;
+  const due = all.filter((t) => t.type === "enquiry" && t.status === "open" && t.followUpDate && t.followUpDate <= today).length;
+  return { attention: unassigned + due };
 }
 
 /** Detail screens hide the bottom tabs on phones so their action bar has room. */

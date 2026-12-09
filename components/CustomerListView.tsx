@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { ChevronRight, MapPin, MapPinned, MapPinOff, Phone, Search, UserPlus, Users } from "lucide-react";
 import { getAreas, listCustomers, type CustomerRow } from "@/lib/data/office";
-import { formatLandline } from "@/lib/format";
+import { landlineText } from "@/lib/format";
 import type { Area } from "@/lib/types";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState, SkeletonList } from "@/components/ui";
@@ -66,7 +66,7 @@ function CustomerList({ basePath }: { basePath: string }) {
       return (
         c.name.toLowerCase().includes(q) ||
         c.address.toLowerCase().includes(q) ||
-        (qd.length >= 3 && (c.customerId.includes(qd) || c.phone.includes(qd)))
+        (qd.length >= 3 && ((c.landlineId ?? "").includes(qd) || c.phone.includes(qd)))
       );
     });
   }, [customers, query, areaId, location]);
@@ -99,7 +99,7 @@ function CustomerList({ basePath }: { basePath: string }) {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Landline ID, name, phone or address"
+              placeholder="Landline ID, name, mobile or address"
               className="h-11 w-full rounded-xl border border-line bg-surface pl-11 pr-3 outline-none focus:border-primary"
             />
           </label>
@@ -146,15 +146,15 @@ function CustomerList({ basePath }: { basePath: string }) {
               <div className="grid gap-3 lg:hidden">
                 {visible.map((c) => (
                   <Link
-                    key={c.customerId}
-                    href={`${basePath}/${c.customerId}`}
+                    key={c.id}
+                    href={`${basePath}/${c.id}`}
                     className="flex gap-3 rounded-2xl border border-line bg-surface p-4 active:bg-surface-2"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <p className="truncate text-[17px] font-semibold">{c.name}</p>
-                          <p className="font-mono text-sm tabular-nums text-ink/80">{formatLandline(c.customerId)}</p>
+                          <p className="font-mono text-sm tabular-nums text-ink/80">{landlineText(c)}</p>
                         </div>
                         <ChevronRight className="mt-1 size-5 shrink-0 text-muted/60" />
                       </div>
@@ -171,10 +171,9 @@ function CustomerList({ basePath }: { basePath: string }) {
                           </span>
                         )}
                         <LocationBadge saved={Boolean(c.location)} />
+                        {c.planName && <span className="text-muted">{c.planName}</span>}
                         {c.openTickets > 0 && (
-                          <span className="font-semibold text-primary">
-                            {c.openTickets === 1 ? "1 open ticket" : `${c.openTickets} open tickets`}
-                          </span>
+                          <span className="font-semibold text-primary">{c.openTickets} open</span>
                         )}
                       </div>
                     </div>
@@ -191,22 +190,23 @@ function CustomerList({ basePath }: { basePath: string }) {
                       <th className="px-4 py-3 font-medium">Mobile</th>
                       <th className="px-4 py-3 font-medium">Address</th>
                       <th className="px-4 py-3 font-medium">Area</th>
+                      <th className="px-4 py-3 font-medium">Plan</th>
                       <th className="px-4 py-3 font-medium">Map location</th>
-                      <th className="px-4 py-3 text-right font-medium">Open tickets</th>
+                      <th className="px-4 py-3 text-right font-medium">Open jobs</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line">
                     {visible.map((c) => (
                       <tr
-                        key={c.customerId}
-                        onClick={() => router.push(`${basePath}/${c.customerId}`)}
+                        key={c.id}
+                        onClick={() => router.push(`${basePath}/${c.id}`)}
                         className="cursor-pointer hover:bg-surface-2"
                       >
                         <td className="px-4 py-3">
-                          <Link href={`${basePath}/${c.customerId}`} onClick={(e) => e.stopPropagation()} className="block">
+                          <Link href={`${basePath}/${c.id}`} onClick={(e) => e.stopPropagation()} className="block">
                             <span className="block font-semibold">{c.name}</span>
                             <span className="block font-mono text-sm tabular-nums text-muted">
-                              {formatLandline(c.customerId)}
+                              {landlineText(c)}
                             </span>
                           </Link>
                         </td>
@@ -215,6 +215,7 @@ function CustomerList({ basePath }: { basePath: string }) {
                           <span className="line-clamp-2">{c.address}</span>
                         </td>
                         <td className="px-4 py-3 text-muted">{c.areaName}</td>
+                        <td className="px-4 py-3">{c.planName ?? <span className="text-muted">–</span>}</td>
                         <td className="px-4 py-3">
                           <LocationBadge saved={Boolean(c.location)} />
                         </td>

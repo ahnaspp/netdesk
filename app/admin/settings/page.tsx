@@ -6,22 +6,25 @@ import {
   deleteArea,
   listAreas,
   listIssueTypes,
+  listPlans,
   listItems,
   saveArea,
   saveIssueType,
+  savePlan,
   saveItem,
   type AreaRow,
 } from "@/lib/data/admin";
-import type { IssueType, Item, ItemUnit } from "@/lib/types";
+import type { IssueType, Item, ItemUnit, Plan } from "@/lib/types";
 import { PageHeader } from "@/components/PageHeader";
 import { BottomSheet } from "@/components/BottomSheet";
 import { inputCls } from "@/components/StaffForm";
 import { Button, Card, ErrorNote } from "@/components/ui";
 
-type Tab = "areas" | "items" | "issues";
+type Tab = "areas" | "plans" | "items" | "issues";
 
 const TABS: { key: Tab; label: string }[] = [
   { key: "areas", label: "Areas" },
+  { key: "plans", label: "Plans" },
   { key: "items", label: "Items" },
   { key: "issues", label: "Complaint types" },
 ];
@@ -30,23 +33,26 @@ const TABS: { key: Tab; label: string }[] = [
 type Editing =
   | { kind: "areas"; id: string | null; name: string }
   | { kind: "items"; id: string | null; name: string; unit: ItemUnit; isActive: boolean }
-  | { kind: "issues"; id: string | null; name: string; isActive: boolean };
+  | { kind: "issues"; id: string | null; name: string; isActive: boolean }
+  | { kind: "plans"; id: string | null; name: string; isActive: boolean };
 
 export default function SettingsPage() {
   const [tab, setTab] = useState<Tab>("areas");
   const [areas, setAreas] = useState<AreaRow[] | null>(null);
   const [items, setItems] = useState<Item[] | null>(null);
   const [issues, setIssues] = useState<IssueType[] | null>(null);
+  const [plans, setPlans] = useState<Plan[] | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const [a, i, t] = await Promise.all([listAreas(), listItems(), listIssueTypes()]);
+    const [a, i, t, p] = await Promise.all([listAreas(), listItems(), listIssueTypes(), listPlans()]);
     setAreas(a);
     setItems(i);
     setIssues(t);
+    setPlans(p);
   }, []);
   useEffect(() => {
     load();
@@ -63,7 +69,9 @@ export default function SettingsPage() {
         ? { kind: "areas", id: null, name: "" }
         : tab === "items"
           ? { kind: "items", id: null, name: "", unit: "nos", isActive: true }
-          : { kind: "issues", id: null, name: "", isActive: true },
+          : tab === "plans"
+            ? { kind: "plans", id: null, name: "", isActive: true }
+            : { kind: "issues", id: null, name: "", isActive: true },
     );
 
   const run = async (action: () => Promise<void>, done: string) => {
@@ -92,17 +100,21 @@ export default function SettingsPage() {
         `${name} ${verb}.`,
       );
     }
+    if (editing.kind === "plans") {
+      return run(() => savePlan(editing.id, { name, isActive: editing.isActive }), `${name} ${verb}.`);
+    }
     return run(() => saveIssueType(editing.id, { name, isActive: editing.isActive }), `${name} ${verb}.`);
   };
 
-  const addLabel = tab === "areas" ? "Add area" : tab === "items" ? "Add item" : "Add complaint type";
-  const kindLabel = editing?.kind === "areas" ? "area" : editing?.kind === "items" ? "item" : "complaint type";
+  const LABELS: Record<Tab, string> = { areas: "area", plans: "plan", items: "item", issues: "complaint type" };
+  const addLabel = `Add ${LABELS[tab]}`;
+  const kindLabel = editing ? LABELS[editing.kind] : "";
 
   return (
     <>
       <PageHeader title="Settings" />
       <div className="mx-auto max-w-3xl px-4 pb-10 pt-4 lg:px-6">
-        <div className="grid grid-cols-3 rounded-xl bg-surface-2 p-1" role="tablist">
+        <div className="grid grid-cols-4 rounded-xl bg-surface-2 p-1" role="tablist">
           {TABS.map((t) => (
             <button
               key={t.key}
@@ -148,6 +160,15 @@ export default function SettingsPage() {
                 onClick={() => open({ kind: "items", id: i.id, name: i.name, unit: i.unit, isActive: i.isActive })}
               />
             ))}
+          {tab === "plans" &&
+            (plans ?? []).map((p) => (
+              <ListRow
+                key={p.id}
+                title={p.name}
+                hidden={!p.isActive}
+                onClick={() => open({ kind: "plans", id: p.id, name: p.name, isActive: p.isActive })}
+              />
+            ))}
           {tab === "issues" &&
             (issues ?? []).map((i) => (
               <ListRow
@@ -187,7 +208,14 @@ export default function SettingsPage() {
                 onChange={(e) => setEditing({ ...editing, name: e.target.value })}
                 autoFocus
                 className={inputCls}
-                placeholder={editing.kind === "areas" ? "e.g. Kizhuparamba" : editing.kind === "items" ? "e.g. Patch cord" : "e.g. Router not working"}
+                placeholder={
+                  {
+                    areas: "e.g. Kizhuparamba",
+                    plans: "e.g. Home 150 Mbps",
+                    items: "e.g. Patch cord",
+                    issues: "e.g. Router not working",
+                  }[editing.kind]
+                }
               />
             </label>
 
@@ -229,7 +257,7 @@ export default function SettingsPage() {
                 <span>
                   <span className="block font-medium">In use</span>
                   <span className="block text-sm text-muted">
-                    Untick to hide it from new {editing.kind === "items" ? "item entries" : "tickets"}. Past tickets keep it.
+                    Untick to hide it from new entries.
                   </span>
                 </span>
               </label>

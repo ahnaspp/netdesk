@@ -6,27 +6,28 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { AlertTriangle, Loader2, MapPin, Phone, Search, UserPlus } from "lucide-react";
 import {
   createCustomer,
-  getCustomer,
   createTicket,
   getAreas,
+  getCustomer,
   getFieldStaff,
   getIssueTypes,
   getOpenTicketsForCustomer,
+  getPlans,
   searchCustomers,
+  type CustomerRow,
   type FieldStaffOption,
   type OfficeTicket,
 } from "@/lib/data/office";
-import { formatLandline, typeLabel } from "@/lib/format";
-import type { Area, Customer, IssueType, TicketType } from "@/lib/types";
+import { dateKeyFromToday, landlineText, typeLabel } from "@/lib/format";
+import type { Area, IssueType, Plan, TicketType } from "@/lib/types";
 import { PageHeader } from "@/components/PageHeader";
 import { StaffPicker } from "@/components/StaffPicker";
 import { CustomerForm } from "@/components/CustomerForm";
 import { VisitDatePicker } from "@/components/VisitDatePicker";
-import { dateKeyFromToday } from "@/lib/format";
 import { TicketTypeIcon } from "@/components/TicketTypeIcon";
 import { Button, Card, ErrorNote } from "@/components/ui";
 
-type FoundCustomer = Customer & { areaName: string };
+const TYPES: TicketType[] = ["complaint", "installation", "enquiry"];
 
 export default function NewTicketPage() {
   return (
@@ -38,21 +39,30 @@ export default function NewTicketPage() {
 
 function NewTicket() {
   const router = useRouter();
-  // Opened from a customer's page: start with that customer already chosen.
-  const presetCustomer = useSearchParams().get("customer");
+  const params = useSearchParams();
+  // Opened from a customer's page or Jobs tab, or converting an enquiry.
+  const presetCustomer = params.get("customer");
+  const fromEnquiryId = params.get("from");
+  const presetType = params.get("type") as TicketType | null;
+
+  const [type, setType] = useState<TicketType>(
+    fromEnquiryId ? "installation" : presetType && TYPES.includes(presetType) ? presetType : "complaint",
+  );
   const [areas, setAreas] = useState<Area[]>([]);
   const [issueTypes, setIssueTypes] = useState<IssueType[]>([]);
+  const [plans, setPlans] = useState<Plan[]>([]);
 
-  const [customer, setCustomer] = useState<FoundCustomer | null>(null);
+  const [customer, setCustomer] = useState<CustomerRow | null>(null);
   const [openTickets, setOpenTickets] = useState<OfficeTicket[]>([]);
   const [staff, setStaff] = useState<FieldStaffOption[]>([]);
 
-  const [type, setType] = useState<TicketType>("complaint");
   const [issueTypeId, setIssueTypeId] = useState<string | null>(null);
+  const [planId, setPlanId] = useState("");
   const [description, setDescription] = useState("");
-  const [enquiryMode, setEnquiryMode] = useState<"resolve" | "field">("resolve");
   const [assignedTo, setAssignedTo] = useState<string | null>(null);
   const [visitDate, setVisitDate] = useState(() => dateKeyFromToday(0));
+  const [followUp, setFollowUp] = useState(true);
+  const [followUpDate, setFollowUpDate] = useState(() => dateKeyFromToday(1));
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -60,7 +70,21 @@ function NewTicket() {
   useEffect(() => {
     getAreas().then(setAreas);
     getIssueTypes().then(setIssueTypes);
+    getPlans().then(setPlans);
   }, []);
+
+  const selectCustomer = async (c: CustomerRow) => {
+    setCustomer(c);
+    setError(null);
+    setStaff([]);
+    setAssignedTo(null);
+    setPlanId(c.planId ?? "");
+    const [open, fieldStaff] = await Promise.all([getOpenTicketsForCustomer(c.id), getFieldStaff(c.areaId)]);
+    setOpenTickets(open);
+    setStaff(fieldStaff);
+    // Suggest the least busy staff member in the customer's area.
+    setAssignedTo(fieldStaff.find((s) => s.areaId === c.areaId)?.id ?? null);
+  };
 
   useEffect(() => {
     if (!presetCustomer) return;
@@ -69,35 +93,24 @@ function NewTicket() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [presetCustomer]);
 
-  const selectCustomer = async (c: FoundCustomer) => {
-    setCustomer(c);
-    setError(null);
-    setStaff([]);
-    setAssignedTo(null);
-    const [open, fieldStaff] = await Promise.all([getOpenTicketsForCustomer(c.customerId), getFieldStaff(c.areaId)]);
-    setOpenTickets(open);
-    setStaff(fieldStaff);
-    // Suggest the least busy staff member in the customer's area.
-    setAssignedTo(fieldStaff.find((s) => s.areaId === c.areaId)?.id ?? null);
-  };
-
-  const needsField = type !== "enquiry" || enquiryMode === "field";
+  const isEnquiry = type === "enquiry";
+  const sameTypeOpen = openTickets.filter((t) => t.type === type);
 
   const submit = async () => {
     if (!customer) return;
     setError(null);
-    if (type === "complaint" && !issueTypeId) return setError("Choose the type of complaint.");
-    if (!description.trim()) return setError("Add a short description of the request.");
     setSaving(true);
     try {
       const t = await createTicket({
-        customerId: customer.customerId,
+        customerId: customer.id,
         type,
         issueTypeId,
+        planId: planId || null,
         description,
-        assignedTo: needsField ? assignedTo : null,
-        resolveNow: type === "enquiry" && enquiryMode === "resolve",
-        visitDate: needsField ? visitDate : null,
+        assignedTo: isEnquiry ? null : assignedTo,
+        visitDate: isEnquiry ? null : visitDate,
+        followUpDate: isEnquiry && followUp ? followUpDate : null,
+        fromEnquiryId,
       });
       router.replace(`/office/tickets/${t.id}?created=1`);
     } catch (e) {
@@ -106,37 +119,67 @@ function NewTicket() {
     }
   };
 
-  const submitLabel =
-    type === "enquiry" && enquiryMode === "resolve"
-      ? "Save and close enquiry"
-      : needsField && assignedTo
-        ? `Create and assign to ${staff.find((s) => s.id === assignedTo)?.fullName.split(" ")[0] ?? ""}`
-        : "Create ticket";
+  const submitLabel = isEnquiry
+    ? followUp
+      ? "Save enquiry"
+      : "Save and close"
+    : assignedTo
+      ? `Create and assign to ${staff.find((s) => s.id === assignedTo)?.fullName.split(" ")[0] ?? ""}`
+      : `Create ${typeLabel[type].toLowerCase()}`;
+
+  let n = 1;
 
   return (
     <>
-      <PageHeader title="New ticket" />
+      <PageHeader title={`New ${typeLabel[type].toLowerCase()}`} subtitle={fromEnquiryId ? "From enquiry" : undefined} />
 
       <div className="mx-auto max-w-3xl px-4 pb-10 pt-4 lg:px-6">
-        <Step n={1} title="Customer">
+        {!fromEnquiryId && (
+          <Step n={n++} title="Type">
+            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Type">
+              {TYPES.map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  role="radio"
+                  aria-checked={type === k}
+                  onClick={() => {
+                    setType(k);
+                    setError(null);
+                  }}
+                  className={`flex flex-col items-center gap-2 rounded-2xl border-2 px-2 py-3 text-center text-sm font-semibold ${
+                    type === k ? "border-primary bg-primary-soft/50" : "border-line bg-surface"
+                  }`}
+                >
+                  <TicketTypeIcon type={k} />
+                  {typeLabel[k]}
+                </button>
+              ))}
+            </div>
+          </Step>
+        )}
+
+        <Step n={n++} title="Customer">
           {customer ? (
             <>
               <Card className="p-4">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="text-lg font-semibold">{customer.name}</p>
-                    <p className="font-mono text-[17px] tabular-nums">{formatLandline(customer.customerId)}</p>
+                    <p className="font-mono text-[17px] tabular-nums">{landlineText(customer)}</p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCustomer(null);
-                      setOpenTickets([]);
-                    }}
-                    className="min-h-10 shrink-0 rounded-lg px-3 font-semibold text-primary active:bg-primary-soft"
-                  >
-                    Change
-                  </button>
+                  {!fromEnquiryId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCustomer(null);
+                        setOpenTickets([]);
+                      }}
+                      className="min-h-10 shrink-0 rounded-lg px-3 font-semibold text-primary active:bg-primary-soft"
+                    >
+                      Change
+                    </button>
+                  )}
                 </div>
                 <p className="mt-2 flex items-start gap-2 text-[15px] text-muted">
                   <MapPin className="mt-0.5 size-4 shrink-0" />
@@ -150,58 +193,37 @@ function NewTicket() {
                 )}
               </Card>
 
-              {openTickets.length > 0 && (
+              {sameTypeOpen.length > 0 && (
                 <div className="mt-3 rounded-2xl border border-amber/40 bg-amber-soft p-4 text-amber-ink">
                   <p className="flex items-center gap-2 font-semibold">
                     <AlertTriangle className="size-5 shrink-0" />
-                    {openTickets.length === 1
-                      ? "This customer already has an open ticket"
-                      : `This customer already has ${openTickets.length} open tickets`}
+                    Already has an open {typeLabel[type].toLowerCase()}
                   </p>
                   <ul className="mt-2 space-y-1 text-[15px]">
-                    {openTickets.map((t) => (
+                    {sameTypeOpen.map((t) => (
                       <li key={t.id}>
                         <Link href={`/office/tickets/${t.id}`} className="font-semibold underline underline-offset-2">
                           {t.ticketNo}
                         </Link>
                         {", "}
-                        {t.issueType?.name ?? typeLabel[t.type]}
-                        {t.assignee ? `, with ${t.assignee.fullName}` : ", not assigned"}
+                        {t.issueType?.name ?? t.plan?.name ?? t.description}
                       </li>
                     ))}
                   </ul>
-                  <p className="mt-2 text-sm">Same problem? Open that ticket instead.</p>
+                  <p className="mt-2 text-sm">Same request? Open that one instead.</p>
                 </div>
               )}
             </>
           ) : (
-            <CustomerFinder areas={areas} onSelect={selectCustomer} />
+            <CustomerFinder areas={areas} plans={plans} onSelect={selectCustomer} />
           )}
         </Step>
 
         {customer && (
           <>
-            <Step n={2} title="Request">
-              <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Ticket type">
-                {(Object.keys(typeLabel) as TicketType[]).map((k) => (
-                  <button
-                    key={k}
-                    type="button"
-                    role="radio"
-                    aria-checked={type === k}
-                    onClick={() => setType(k)}
-                    className={`flex flex-col items-center gap-2 rounded-2xl border-2 px-2 py-3 text-center text-sm font-semibold ${
-                      type === k ? "border-primary bg-primary-soft/50" : "border-line bg-surface"
-                    }`}
-                  >
-                    <TicketTypeIcon type={k} />
-                    {k === "installation" ? "Installation" : typeLabel[k]}
-                  </button>
-                ))}
-              </div>
-
+            <Step n={n++} title="Details">
               {type === "complaint" && (
-                <fieldset className="mt-4">
+                <fieldset className="mb-4">
                   <legend className="text-[15px] font-medium">Complaint type</legend>
                   <div className="mt-2 flex flex-wrap gap-2">
                     {issueTypes.map((i) => (
@@ -211,9 +233,7 @@ function NewTicket() {
                         aria-pressed={issueTypeId === i.id}
                         onClick={() => setIssueTypeId(i.id)}
                         className={`min-h-10 rounded-full border px-4 text-[15px] font-medium ${
-                          issueTypeId === i.id
-                            ? "border-primary bg-primary text-primary-ink"
-                            : "border-line bg-surface"
+                          issueTypeId === i.id ? "border-primary bg-primary text-primary-ink" : "border-line bg-surface"
                         }`}
                       >
                         {i.name}
@@ -223,57 +243,77 @@ function NewTicket() {
                 </fieldset>
               )}
 
-              <label className="mt-4 block">
-                <span className="text-[15px] font-medium">Description</span>
+              {type === "installation" && (
+                <label className="mb-4 block">
+                  <span className="text-[15px] font-medium">Plan</span>
+                  <select
+                    value={planId}
+                    onChange={(e) => setPlanId(e.target.value)}
+                    className="mt-1.5 h-12 w-full rounded-xl border border-line bg-surface px-4 outline-none focus:border-primary"
+                  >
+                    <option value="">Choose plan</option>
+                    {plans.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+
+              <label className="block">
+                <span className="text-[15px] font-medium">
+                  {isEnquiry ? "What they asked" : "Description"}
+                  {type === "installation" && <span className="font-normal text-muted"> (optional)</span>}
+                </span>
                 <textarea
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   rows={3}
                   placeholder={
                     type === "installation"
-                      ? "Plan, where to fix the router, anything to note…"
+                      ? "Where to fix the router, anything to note…"
                       : type === "complaint"
                         ? "What the customer reported"
-                        : "What the customer asked and what you told them"
+                        : ""
                   }
                   className="mt-1.5 w-full rounded-xl border border-line bg-surface px-4 py-3 outline-none focus:border-primary"
                 />
               </label>
             </Step>
 
-            {type === "enquiry" && (
-              <Step n={3} title="Next step">
-                <div className="grid grid-cols-2 gap-2">
+            {isEnquiry ? (
+              <Step n={n++} title="Follow up">
+                <div className="mb-3 grid grid-cols-2 gap-2">
                   {(
                     [
-                      ["resolve", "Answered on the call"],
-                      ["field", "Send field staff"],
+                      [true, "Follow up on"],
+                      [false, "Close now"],
                     ] as const
-                  ).map(([k, label]) => (
+                  ).map(([v, label]) => (
                     <button
-                      key={k}
+                      key={label}
                       type="button"
-                      aria-pressed={enquiryMode === k}
-                      onClick={() => setEnquiryMode(k)}
+                      aria-pressed={followUp === v}
+                      onClick={() => setFollowUp(v)}
                       className={`min-h-12 rounded-xl border-2 px-3 text-[15px] font-semibold ${
-                        enquiryMode === k ? "border-primary bg-primary-soft/50" : "border-line bg-surface"
+                        followUp === v ? "border-primary bg-primary-soft/50" : "border-line bg-surface"
                       }`}
                     >
                       {label}
                     </button>
                   ))}
                 </div>
+                {followUp && <VisitDatePicker value={followUpDate} onChange={setFollowUpDate} />}
               </Step>
-            )}
-
-            {needsField && (
+            ) : (
               <>
-                <Step n={type === "enquiry" ? 4 : 3} title="Visit date">
+                <Step n={n++} title="Visit date">
                   <VisitDatePicker value={visitDate} onChange={setVisitDate} />
                 </Step>
-                <Step n={type === "enquiry" ? 5 : 4} title="Assign to">
+                <Step n={n++} title="Assign to">
                   <StaffPicker
-                    key={`${customer.customerId}-${staff.length}`}
+                    key={`${customer.id}-${staff.length}`}
                     staff={staff}
                     areaId={customer.areaId}
                     areaName={customer.areaName}
@@ -312,9 +352,17 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
   );
 }
 
-function CustomerFinder({ areas, onSelect }: { areas: Area[]; onSelect: (c: FoundCustomer) => void }) {
+function CustomerFinder({
+  areas,
+  plans,
+  onSelect,
+}: {
+  areas: Area[];
+  plans: Plan[];
+  onSelect: (c: CustomerRow) => void;
+}) {
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<FoundCustomer[] | null>(null);
+  const [results, setResults] = useState<CustomerRow[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [adding, setAdding] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -339,15 +387,31 @@ function CustomerFinder({ areas, onSelect }: { areas: Area[]; onSelect: (c: Foun
   }, [query]);
 
   if (adding) {
-    const digitsOnly = query.replace(/\D/g, "");
+    // Carry over what was searched: a landline (starts with 0), a mobile, or a name.
+    const d = query.replace(/\D/g, "");
+    const initial = {
+      landlineId: d.startsWith("0") && d.length >= 6 ? d : "",
+      phone: /^[6-9]\d{9}$/.test(d) ? d : "",
+      name: d.length === 0 ? query.trim() : "",
+    };
     return (
-      <NewCustomerForm
-        areas={areas}
-        initialId={digitsOnly.length >= 6 ? digitsOnly : ""}
-        initialName={digitsOnly.length === 0 ? query.trim() : ""}
-        onCancel={() => setAdding(false)}
-        onSaved={onSelect}
-      />
+      <Card className="p-4">
+        <p className="mb-3 font-semibold">New customer</p>
+        <CustomerForm
+          areas={areas}
+          plans={plans}
+          isNew
+          initial={initial}
+          submitLabel="Save customer"
+          cancelLabel="Back to search"
+          onCancel={() => setAdding(false)}
+          onSubmit={async (input) => {
+            const c = await createCustomer(input);
+            const full = await getCustomer(c.id);
+            if (full) onSelect(full);
+          }}
+        />
+      </Card>
     );
   }
 
@@ -361,26 +425,24 @@ function CustomerFinder({ areas, onSelect }: { areas: Area[]; onSelect: (c: Foun
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Landline ID, phone or name"
+          placeholder="Landline ID, mobile or name"
           className="h-13 w-full rounded-xl border border-line bg-surface pl-12 pr-11 text-[17px] outline-none focus:border-primary"
         />
-        {searching && (
-          <Loader2 className="absolute right-4 top-1/2 size-5 -translate-y-1/2 animate-spin text-muted" />
-        )}
+        {searching && <Loader2 className="absolute right-4 top-1/2 size-5 -translate-y-1/2 animate-spin text-muted" />}
       </label>
 
       {results && results.length > 0 && (
         <Card className="mt-3 divide-y divide-line overflow-hidden">
           {results.map((c) => (
             <button
-              key={c.customerId}
+              key={c.id}
               type="button"
               onClick={() => onSelect(c)}
               className="block w-full px-4 py-3 text-left active:bg-surface-2 lg:hover:bg-surface-2"
             >
               <span className="flex items-baseline justify-between gap-3">
                 <span className="truncate font-semibold">{c.name}</span>
-                <span className="shrink-0 font-mono text-[15px] tabular-nums">{formatLandline(c.customerId)}</span>
+                <span className="shrink-0 font-mono text-[15px] tabular-nums">{c.landlineId ? landlineText(c) : c.phone}</span>
               </span>
               <span className="mt-0.5 block truncate text-sm text-muted">
                 {c.address}, {c.areaName}
@@ -404,37 +466,5 @@ function CustomerFinder({ areas, onSelect }: { areas: Area[]; onSelect: (c: Foun
         </button>
       )}
     </div>
-  );
-}
-
-function NewCustomerForm({
-  areas,
-  initialId,
-  initialName,
-  onCancel,
-  onSaved,
-}: {
-  areas: Area[];
-  initialId: string;
-  initialName: string;
-  onCancel: () => void;
-  onSaved: (c: FoundCustomer) => void;
-}) {
-  return (
-    <Card className="p-4">
-      <p className="mb-3 font-semibold">New customer</p>
-      <CustomerForm
-        areas={areas}
-        isNew
-        initial={{ customerId: initialId, name: initialName }}
-        submitLabel="Save customer"
-        cancelLabel="Back to search"
-        onCancel={onCancel}
-        onSubmit={async (input) => {
-          const c = await createCustomer(input);
-          onSaved({ ...c, areaName: areas.find((a) => a.id === c.areaId)?.name ?? "" });
-        }}
-      />
-    </Card>
   );
 }

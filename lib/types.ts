@@ -3,6 +3,7 @@
 // will use snake_case and the data layer maps between them.
 
 export type Role = "admin" | "office_staff" | "field_staff";
+/** Complaints and installations are field jobs; enquiries are handled by the office. */
 export type TicketType = "installation" | "complaint" | "enquiry";
 export type TicketStatus = "open" | "assigned" | "in_progress" | "completed" | "cancelled";
 export type ItemUnit = "nos" | "m";
@@ -29,15 +30,21 @@ export interface LatLng {
 }
 
 export interface Customer {
-  /** The landline ID. Stored as text so leading zeros are kept. */
-  customerId: string;
+  /** Internal ID, used in links. Never shown. */
+  id: string;
+  /** Landline ID, stored as text so leading zeros are kept. New customers may not have one yet. */
+  landlineId: string | null;
   name: string;
   /** Mobile number, optional: empty string when not known. */
   phone: string;
   address: string;
   areaId: string;
-  /** Exact spot of the house on the map. Optional: many customers won't have it at first. */
+  /** Exact spot of the house on the map. Optional. */
   location: LatLng | null;
+  planId: string | null;
+  /** Latest optical power reading in dBm (negative), recorded by field staff. */
+  opticalPower: number | null;
+  opticalPowerAt: string | null;
 }
 
 export interface Item {
@@ -53,22 +60,52 @@ export interface IssueType {
   isActive: boolean;
 }
 
+export interface Plan {
+  id: string;
+  name: string;
+  isActive: boolean;
+}
+
 export interface Ticket {
   id: string;
+  /** CMP-…, INS-… or ENQ-…, numbered separately for each type. */
   ticketNo: string;
   type: TicketType;
   status: TicketStatus;
   customerId: string;
   issueTypeId: string | null;
+  /** Installations: the plan being installed. */
+  planId: string | null;
   description: string;
   createdBy: string;
   assignedTo: string | null;
-  /** Planned visit date as YYYY-MM-DD, or null (enquiries closed on the call). */
+  /** Field jobs: planned visit date as YYYY-MM-DD. */
   visitDate: string | null;
   createdAt: string;
   closedAt: string | null;
-  /** Null until the field staff submits the items used for this ticket. */
-  itemsSubmittedAt: string | null;
+  /** Optical power in dBm measured on this job. */
+  opticalPower: number | null;
+  /** Set when office staff or an admin corrected the items after closing. */
+  itemsEditedBy: string | null;
+  itemsEditedAt: string | null;
+  /** Enquiries: next follow-up date as YYYY-MM-DD while the enquiry is open. */
+  followUpDate: string | null;
+  /** Enquiries: the installation this enquiry was converted to. */
+  convertedTo: string | null;
+  /** Installations: the enquiry this came from. */
+  convertedFrom: string | null;
+}
+
+/** One entry in an enquiry's history. */
+export interface EnquiryNote {
+  id: string;
+  ticketId: string;
+  kind: "created" | "follow_up" | "closed" | "converted";
+  note: string;
+  /** For follow-ups: the next follow-up date that was set. */
+  nextDate: string | null;
+  by: string;
+  at: string;
 }
 
 export interface GeoPoint {
@@ -89,6 +126,7 @@ export interface WorkLog {
   note: string | null;
 }
 
+/** Total quantity of an item used on a ticket, across all its visits. */
 export interface TicketItem {
   id: string;
   ticketId: string;
@@ -100,6 +138,7 @@ export interface TicketSummary extends Ticket {
   customer: Customer;
   area: Area | null;
   issueType: IssueType | null;
+  plan: Plan | null;
   activeLog: WorkLog | null;
 }
 
@@ -109,6 +148,4 @@ export interface TicketDetail extends TicketSummary {
   items: (TicketItem & { item: Item })[];
 }
 
-/** A completed ticket whose items have not been entered yet. */
-export const needsItems = (t: Pick<Ticket, "status" | "itemsSubmittedAt" | "type">) =>
-  t.status === "completed" && t.type !== "enquiry" && t.itemsSubmittedAt === null;
+export const isFieldJob = (t: { type: TicketType }) => t.type !== "enquiry";

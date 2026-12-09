@@ -4,10 +4,9 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { ChevronRight, ClipboardList, MapPin } from "lucide-react";
 import { getStaffTickets } from "@/lib/data/admin";
-import { formatLandline, formatTime, timeAgo, typeLabel } from "@/lib/format";
+import { dateKeyFromToday, formatTime, landlineText, timeAgo, toDateKey } from "@/lib/format";
 import type { TicketSummary } from "@/lib/types";
-import { needsItems } from "@/lib/types";
-import { StatusBadge } from "@/components/StatusBadge";
+import { StatusBadge, TypeTag } from "@/components/StatusBadge";
 import { TicketTypeIcon } from "@/components/TicketTypeIcon";
 import { VisitDateLine } from "@/components/VisitDateLine";
 import { EmptyState, SectionTitle, SkeletonList } from "@/components/ui";
@@ -44,7 +43,8 @@ export function StaffTickets({ staffId, firstName }: { staffId: string; firstNam
     };
   }, [tickets]);
 
-  const pendingItems = groups.completed.filter(needsItems).length;
+  const today = dateKeyFromToday(0);
+  const doneToday = groups.completed.filter((t) => t.closedAt && toDateKey(new Date(t.closedAt)) === today).length;
   const activeCount = groups.onsite.length + groups.todo.length;
 
   return (
@@ -52,7 +52,7 @@ export function StaffTickets({ staffId, firstName }: { staffId: string; firstNam
       <div className="grid grid-cols-3 gap-2">
         <Stat label="Onsite now" value={tickets ? groups.onsite.length : undefined} />
         <Stat label="To do" value={tickets ? groups.todo.length : undefined} />
-        <Stat label="Items pending" value={tickets ? pendingItems : undefined} warn={pendingItems > 0} />
+        <Stat label="Done today" value={tickets ? doneToday : undefined} />
       </div>
 
       <div className="mt-4 grid grid-cols-2 rounded-xl bg-surface-2 p-1 lg:max-w-sm" role="tablist">
@@ -85,7 +85,7 @@ export function StaffTickets({ staffId, firstName }: { staffId: string; firstNam
         activeCount === 0 ? (
           <EmptyState
             icon={<ClipboardList className="size-8" />}
-            title="No open tickets"
+            title="No open jobs"
             body={`${firstName} has nothing assigned right now.`}
           />
         ) : (
@@ -108,7 +108,7 @@ export function StaffTickets({ staffId, firstName }: { staffId: string; firstNam
         <EmptyState
           icon={<ClipboardList className="size-8" />}
           title="Nothing completed yet"
-          body={`Tickets ${firstName} completes will be listed here.`}
+          body={`Jobs ${firstName} completes will be listed here.`}
         />
       ) : (
         <div className="mt-4">
@@ -154,13 +154,14 @@ function TicketRow({ t }: { t: TicketSummary }) {
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <p className="text-[13px] font-medium text-muted">
-              {t.ticketNo}, {t.issueType?.name ?? typeLabel[t.type]}
+              {t.ticketNo}
+              {(t.issueType ?? t.plan) && `, ${(t.issueType ?? t.plan)!.name}`}
             </p>
             <p className="mt-0.5 truncate text-[17px] font-semibold">{t.customer.name}</p>
           </div>
           <ChevronRight className="mt-3 size-5 shrink-0 text-muted/60" />
         </div>
-        <p className="mt-0.5 font-mono text-sm tabular-nums text-ink/80">{formatLandline(t.customer.customerId)}</p>
+        <p className="mt-0.5 font-mono text-sm tabular-nums text-ink/80">{landlineText(t.customer)}</p>
         <p className="mt-2 flex items-start gap-1.5 text-sm text-muted">
           <MapPin className="mt-0.5 size-4 shrink-0" />
           <span className="line-clamp-1">
@@ -173,10 +174,9 @@ function TicketRow({ t }: { t: TicketSummary }) {
           <p className="mt-2 text-sm font-semibold text-primary">Onsite since {formatTime(t.activeLog.startTime)}</p>
         )}
         <div className="mt-3 flex flex-wrap items-center gap-2">
+          <TypeTag type={t.type} />
           <StatusBadge status={t.status} view="office" />
-          {needsItems(t) && (
-            <span className="rounded-full bg-amber-soft px-2.5 py-1 text-xs font-semibold text-amber-ink">Items not added</span>
-          )}
+
           {!open && t.closedAt && <span className="text-xs text-muted">Closed {timeAgo(t.closedAt)}</span>}
         </div>
       </div>

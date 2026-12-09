@@ -10,7 +10,7 @@ import { EmptyState, SectionTitle, SkeletonList } from "@/components/ui";
 
 type Tab = "todo" | "done";
 
-export default function MyTicketsPage() {
+export default function MyJobsPage() {
   const [tickets, setTickets] = useState<TicketSummary[] | null>(null);
   const [summary, setSummary] = useState<TodaySummary | null>(null);
   const [tab, setTab] = useState<Tab>("todo");
@@ -54,14 +54,14 @@ export default function MyTicketsPage() {
   return (
     <>
       <PageHeader
-        title={summary ? `Hello, ${summary.firstName}` : "My tickets"}
+        title={summary ? `Hello, ${summary.firstName}` : "My jobs"}
         subtitle={today}
         right={
           <button
             type="button"
             onClick={load}
             className="grid size-11 place-items-center rounded-full text-muted active:bg-surface"
-            aria-label="Refresh tickets"
+            aria-label="Refresh jobs"
           >
             <RotateCw className={`size-5 ${refreshing ? "animate-spin" : ""}`} />
           </button>
@@ -101,8 +101,8 @@ export default function MyTicketsPage() {
           working.length + todo.length === 0 ? (
             <EmptyState
               icon={<ClipboardCheck className="size-8" />}
-              title="No tickets right now"
-              body="New tickets will show up here."
+              title="No jobs right now"
+              body="New jobs will show up here."
             />
           ) : (
             <>
@@ -132,7 +132,7 @@ export default function MyTicketsPage() {
           <EmptyState
             icon={<ClipboardCheck className="size-8" />}
             title="Nothing completed yet"
-            body="Tickets you complete will be listed here."
+            body="Jobs you complete will be listed here."
           />
         ) : (
           <div className="mt-4 grid gap-3 lg:grid-cols-2">

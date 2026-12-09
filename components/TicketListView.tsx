@@ -6,17 +6,25 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronRight, ClipboardList, MapPin, Plus, RotateCw, Search, UserRound } from "lucide-react";
 import { getAreas, listTickets, type OfficeTicket } from "@/lib/data/office";
 import { listStaff, type StaffRow } from "@/lib/data/admin";
-import { formatLandline, timeAgo, typeLabel } from "@/lib/format";
+import { dateKeyFromToday, landlineText, timeAgo } from "@/lib/format";
 import type { Area, TicketStatus, TicketType } from "@/lib/types";
 import { PageHeader } from "@/components/PageHeader";
-import { StatusBadge } from "@/components/StatusBadge";
+import { EnquiryStatusBadge, StatusBadge } from "@/components/StatusBadge";
 import { TicketTypeIcon } from "@/components/TicketTypeIcon";
 import { EmptyState, SkeletonList } from "@/components/ui";
-import { VisitDateLine } from "@/components/VisitDateLine";
+import { FollowUpLine, VisitDateLine } from "@/components/VisitDateLine";
 
-type StatusFilter = "active" | TicketStatus | "all";
+const TABS: { type: TicketType; label: string }[] = [
+  { type: "complaint", label: "Complaints" },
+  { type: "installation", label: "Installations" },
+  { type: "enquiry", label: "Enquiries" },
+];
 
-const STATUS_FILTERS: { key: StatusFilter; label: string }[] = [
+type JobFilter = "active" | TicketStatus | "all";
+type EnquiryFilter = "due" | "upcoming" | "closed" | "converted" | "all";
+type Filter = JobFilter | EnquiryFilter;
+
+const JOB_FILTERS: { key: JobFilter; label: string }[] = [
   { key: "active", label: "Active" },
   { key: "open", label: "Unassigned" },
   { key: "assigned", label: "Assigned" },
@@ -26,23 +34,50 @@ const STATUS_FILTERS: { key: StatusFilter; label: string }[] = [
   { key: "all", label: "All" },
 ];
 
-const STATUS_KEYS = STATUS_FILTERS.map((f) => f.key);
-const TYPE_KEYS = Object.keys(typeLabel) as TicketType[];
+const ENQUIRY_FILTERS: { key: EnquiryFilter; label: string }[] = [
+  { key: "due", label: "Due" },
+  { key: "upcoming", label: "Upcoming" },
+  { key: "closed", label: "Closed" },
+  { key: "converted", label: "Converted" },
+  { key: "all", label: "All" },
+];
+
 const ACTIVE: TicketStatus[] = ["open", "assigned", "in_progress"];
+
+/** Which filter chip a ticket falls under. */
+function matchesFilter(t: OfficeTicket, f: Filter, today: string): boolean {
+  if (f === "all") return true;
+  if (t.type === "enquiry") {
+    switch (f) {
+      case "due":
+        return t.status === "open" && (!t.followUpDate || t.followUpDate <= today);
+      case "upcoming":
+        return t.status === "open" && !!t.followUpDate && t.followUpDate > today;
+      case "converted":
+        return !!t.convertedTo;
+      case "closed":
+        return t.status !== "open" && !t.convertedTo;
+      default:
+        return false;
+    }
+  }
+  if (f === "active") return ACTIVE.includes(t.status);
+  return t.status === f;
+}
 
 interface Props {
   /** Where ticket links go, for example the office or admin tickets path. */
   basePath: string;
-  /** Show the New ticket button (office staff). */
+  /** Show the New button (office staff). */
   canCreate?: boolean;
   /** Show the filter by field staff (admin). */
   staffFilter?: boolean;
 }
 
 /**
- * All tickets with search, status chips and type, area (and optionally staff)
- * filters. Used by office staff and admins. Filters are kept in the address,
- * so they're still set after opening a ticket and coming back.
+ * Jobs: complaints, installations and enquiries, each in its own tab with
+ * search, status chips and area (and optionally staff) filters. Used by
+ * office staff and admins. Filters are kept in the address.
  */
 export function TicketListView(props: Props) {
   return (
@@ -55,16 +90,19 @@ export function TicketListView(props: Props) {
 function TicketList({ basePath, canCreate, staffFilter }: Props) {
   const router = useRouter();
   const params = useSearchParams();
+  const today = dateKeyFromToday(0);
   const [tickets, setTickets] = useState<OfficeTicket[] | null>(null);
   const [areas, setAreas] = useState<Area[]>([]);
   const [fieldStaff, setFieldStaff] = useState<StaffRow[]>([]);
-  const [status, setStatus] = useState<StatusFilter>(() => {
-    const s = params.get("status") as StatusFilter | null;
-    return s && STATUS_KEYS.includes(s) ? s : "active";
-  });
-  const [type, setType] = useState<TicketType | "">(() => {
+  const [type, setType] = useState<TicketType>(() => {
     const t = params.get("type") as TicketType | null;
-    return t && TYPE_KEYS.includes(t) ? t : "";
+    return t && TABS.some((x) => x.type === t) ? t : "complaint";
+  });
+  const filters = type === "enquiry" ? ENQUIRY_FILTERS : JOB_FILTERS;
+  const defaultFilter: Filter = type === "enquiry" ? "due" : "active";
+  const [filter, setFilter] = useState<Filter>(() => {
+    const s = params.get("status") as Filter | null;
+    return s && filters.some((f) => f.key === s) ? s : defaultFilter;
   });
   const [areaId, setAreaId] = useState(() => params.get("area") ?? "");
   const [staffId, setStaffId] = useState(() => (staffFilter ? (params.get("staff") ?? "") : ""));
@@ -84,7 +122,7 @@ function TicketList({ basePath, canCreate, staffFilter }: Props) {
     load();
     getAreas().then(setAreas);
     if (staffFilter) {
-      // Deactivated staff stay in the list so their past tickets can be found.
+      // Deactivated staff stay in the list so their past jobs can be found.
       listStaff().then((all) => setFieldStaff(all.filter((s) => s.role === "field_staff")));
     }
   }, [load, staffFilter]);
@@ -92,63 +130,78 @@ function TicketList({ basePath, canCreate, staffFilter }: Props) {
   // Keep the filters in the address without adding browser history entries.
   useEffect(() => {
     const next = new URLSearchParams();
-    if (status !== "active") next.set("status", status);
-    if (type) next.set("type", type);
+    if (type !== "complaint") next.set("type", type);
+    if (filter !== defaultFilter) next.set("status", filter);
     if (areaId) next.set("area", areaId);
-    if (staffId) next.set("staff", staffId);
+    if (staffId && type !== "enquiry") next.set("staff", staffId);
     const qs = next.toString();
     if (qs !== params.toString()) router.replace(qs ? `?${qs}` : "?", { scroll: false });
-  }, [status, type, areaId, staffId, params, router]);
+  }, [type, filter, defaultFilter, areaId, staffId, params, router]);
 
-  // Tickets matching everything except the status chip, so each chip's count
-  // reflects the chosen type, area, staff and search.
+  const switchType = (t: TicketType) => {
+    setType(t);
+    setFilter(t === "enquiry" ? "due" : "active");
+  };
+
+  // Tickets of this type matching everything except the status chip, so each
+  // chip's count reflects the chosen area, staff and search.
   const matching = useMemo(() => {
     const q = query.trim().toLowerCase();
     const qd = q.replace(/\D/g, "");
     return (tickets ?? []).filter((t) => {
-      if (type && t.type !== type) return false;
+      if (t.type !== type) return false;
       if (areaId && t.customer.areaId !== areaId) return false;
-      if (staffId && t.assignedTo !== staffId) return false;
+      if (staffId && type !== "enquiry" && t.assignedTo !== staffId) return false;
       if (!q) return true;
       return (
         t.customer.name.toLowerCase().includes(q) ||
         t.ticketNo.toLowerCase().includes(q) ||
-        (qd.length >= 3 && (t.customer.customerId.includes(qd) || t.customer.phone.includes(qd)))
+        (qd.length >= 3 && ((t.customer.landlineId ?? "").includes(qd) || t.customer.phone.includes(qd)))
       );
     });
   }, [tickets, type, areaId, staffId, query]);
 
   const counts = useMemo(() => {
     const c: Record<string, number> = {};
-    for (const t of matching) c[t.status] = (c[t.status] ?? 0) + 1;
-    c.active = ACTIVE.reduce((n, s) => n + (c[s] ?? 0), 0);
-    c.all = matching.length;
+    for (const f of filters) c[f.key] = matching.filter((t) => matchesFilter(t, f.key, today)).length;
     return c;
-  }, [matching]);
+  }, [matching, filters, today]);
 
-  const filtered = useMemo(
-    () =>
-      matching.filter((t) =>
-        status === "active" ? ACTIVE.includes(t.status) : status === "all" || t.status === status,
-      ),
-    [matching, status],
-  );
+  // Tab badges: work waiting for the office in each type.
+  const tabCounts = useMemo(() => {
+    const all = tickets ?? [];
+    return {
+      complaint: all.filter((t) => t.type === "complaint" && ACTIVE.includes(t.status)).length,
+      installation: all.filter((t) => t.type === "installation" && ACTIVE.includes(t.status)).length,
+      enquiry: all.filter((t) => t.type === "enquiry" && matchesFilter(t, "due", today)).length,
+    };
+  }, [tickets, today]);
 
-  const anyFilter = Boolean(type || areaId || staffId || query.trim());
+  const filtered = useMemo(() => {
+    const list = matching.filter((t) => matchesFilter(t, filter, today));
+    // Open enquiries: earliest follow-up first.
+    if (type === "enquiry" && (filter === "due" || filter === "upcoming")) {
+      return [...list].sort((a, b) => (a.followUpDate ?? "").localeCompare(b.followUpDate ?? ""));
+    }
+    return list;
+  }, [matching, filter, type, today]);
+
+  const anyFilter = Boolean(areaId || staffId || query.trim());
   const clearFilters = () => {
-    setType("");
     setAreaId("");
     setStaffId("");
     setQuery("");
   };
 
   const selectCls =
-    "h-11 min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 text-[15px] outline-none focus:border-primary lg:w-40 lg:flex-none";
+    "h-11 min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 text-[15px] outline-none focus:border-primary lg:w-44 lg:flex-none";
+  const isEnquiry = type === "enquiry";
+  const showStaff = staffFilter && !isEnquiry;
 
   return (
     <>
       <PageHeader
-        title="Tickets"
+        title="Jobs"
         wide
         subtitle={new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "short" })}
         right={
@@ -157,16 +210,16 @@ function TicketList({ basePath, canCreate, staffFilter }: Props) {
               type="button"
               onClick={load}
               className="grid size-11 place-items-center rounded-full text-muted active:bg-surface"
-              aria-label="Refresh tickets"
+              aria-label="Refresh"
             >
               <RotateCw className={`size-5 ${refreshing ? "animate-spin" : ""}`} />
             </button>
             {canCreate && (
               <Link
-                href={`${basePath}/new`}
+                href={`${basePath}/new?type=${type}`}
                 className="inline-flex h-11 items-center gap-2 rounded-xl bg-primary px-4 font-semibold text-primary-ink"
               >
-                <Plus className="size-5" /> New ticket
+                <Plus className="size-5" /> New
               </Link>
             )}
           </div>
@@ -174,28 +227,44 @@ function TicketList({ basePath, canCreate, staffFilter }: Props) {
       />
 
       <div className="mx-auto max-w-6xl px-4 pt-4 lg:px-6">
-        <div className="flex flex-col gap-2 lg:flex-row">
+        <div className="grid grid-cols-3 rounded-xl bg-surface-2 p-1 lg:max-w-xl" role="tablist" aria-label="Job type">
+          {TABS.map((t) => (
+            <button
+              key={t.type}
+              role="tab"
+              aria-selected={type === t.type}
+              onClick={() => switchType(t.type)}
+              className={`flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-1 text-sm font-semibold lg:text-[15px] ${
+                type === t.type ? "bg-surface text-ink shadow-sm" : "text-muted"
+              }`}
+            >
+              {t.label}
+              {tickets && tabCounts[t.type] > 0 && (
+                <span
+                  className={`min-w-5 rounded-full px-1.5 text-xs leading-5 tabular-nums ${
+                    t.type === "enquiry" ? "bg-amber text-white dark:text-[#2a1d00]" : "bg-line text-ink"
+                  }`}
+                >
+                  {tabCounts[t.type]}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+
+        <div className="mt-3 flex flex-col gap-2 lg:flex-row">
           <label className="relative flex-1">
-            <span className="sr-only">Search tickets</span>
+            <span className="sr-only">Search</span>
             <Search className="pointer-events-none absolute left-3.5 top-1/2 size-5 -translate-y-1/2 text-muted" />
             <input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Landline ID, name, phone or ticket no."
+              placeholder="Landline ID, name, phone or number"
               className="h-11 w-full rounded-xl border border-line bg-surface pl-11 pr-3 outline-none focus:border-primary"
             />
           </label>
-          {/* Phone: type and area side by side, staff on its own row so names fit. */}
-          <div className="grid grid-cols-2 gap-2 lg:flex">
-            <select aria-label="Type" value={type} onChange={(e) => setType(e.target.value as TicketType | "")} className={selectCls}>
-              <option value="">All types</option>
-              {TYPE_KEYS.map((k) => (
-                <option key={k} value={k}>
-                  {typeLabel[k]}
-                </option>
-              ))}
-            </select>
+          <div className="flex gap-2">
             <select aria-label="Area" value={areaId} onChange={(e) => setAreaId(e.target.value)} className={selectCls}>
               <option value="">All areas</option>
               {areas.map((a) => (
@@ -204,8 +273,8 @@ function TicketList({ basePath, canCreate, staffFilter }: Props) {
                 </option>
               ))}
             </select>
-            {staffFilter && (
-              <select aria-label="Staff" value={staffId} onChange={(e) => setStaffId(e.target.value)} className={`${selectCls} col-span-2`}>
+            {showStaff && (
+              <select aria-label="Staff" value={staffId} onChange={(e) => setStaffId(e.target.value)} className={selectCls}>
                 <option value="">All staff</option>
                 {fieldStaff.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -218,22 +287,23 @@ function TicketList({ basePath, canCreate, staffFilter }: Props) {
           </div>
         </div>
 
-        <div className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:mx-0 lg:flex-wrap lg:px-0" role="tablist">
-          {STATUS_FILTERS.map((f) => {
-            const active = status === f.key;
+        <div className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:mx-0 lg:flex-wrap lg:px-0" role="tablist" aria-label="Status">
+          {filters.map((f) => {
+            const active = filter === f.key;
+            const warn = (f.key === "open" || f.key === "due") && counts[f.key] > 0;
             return (
               <button
                 key={f.key}
                 role="tab"
                 aria-selected={active}
-                onClick={() => setStatus(f.key)}
+                onClick={() => setFilter(f.key)}
                 className={`flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold transition-colors ${
                   active ? "border-primary bg-primary text-primary-ink" : "border-line bg-surface text-muted"
                 }`}
               >
                 {f.label}
                 {tickets && (
-                  <span className={`tabular-nums ${active ? "opacity-80" : ""} ${f.key === "open" && counts.open ? "text-amber" : ""}`}>
+                  <span className={`tabular-nums ${active ? "opacity-80" : ""} ${warn && !active ? "text-amber" : ""}`}>
                     {counts[f.key] ?? 0}
                   </span>
                 )}
@@ -242,15 +312,15 @@ function TicketList({ basePath, canCreate, staffFilter }: Props) {
           })}
         </div>
 
-        <div className="mt-4">
+        <div className="mt-4 pb-6">
           {!tickets ? (
             <SkeletonList />
           ) : filtered.length === 0 ? (
             <div>
               <EmptyState
                 icon={<ClipboardList className="size-8" />}
-                title="No tickets match"
-                body="Try a different status or filter."
+                title={`No ${TABS.find((t) => t.type === type)!.label.toLowerCase()} here`}
+                body={anyFilter ? "Try a different status or filter." : undefined}
               />
               {anyFilter && (
                 <div className="-mt-10 flex justify-center pb-10">
@@ -274,56 +344,52 @@ function TicketList({ basePath, canCreate, staffFilter }: Props) {
                 <table className="w-full text-left text-[15px]">
                   <thead className="border-b border-line text-sm text-muted">
                     <tr>
-                      <th className="px-4 py-3 font-medium">Ticket</th>
+                      <th className="px-4 py-3 font-medium">{isEnquiry ? "Enquiry" : "Job"}</th>
                       <th className="px-4 py-3 font-medium">Customer</th>
-                      <th className="px-4 py-3 font-medium">Visit date</th>
+                      <th className="px-4 py-3 font-medium">{isEnquiry ? "Follow up" : "Visit date"}</th>
                       <th className="px-4 py-3 font-medium">Area</th>
-                      <th className="px-4 py-3 font-medium">Assigned to</th>
+                      {!isEnquiry && <th className="px-4 py-3 font-medium">Assigned to</th>}
                       <th className="px-4 py-3 font-medium">Status</th>
                       <th className="px-4 py-3 text-right font-medium">Created</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line">
                     {filtered.map((t) => (
-                      <tr
-                        key={t.id}
-                        onClick={() => router.push(`${basePath}/${t.id}`)}
-                        className="cursor-pointer hover:bg-surface-2"
-                      >
+                      <tr key={t.id} onClick={() => router.push(`${basePath}/${t.id}`)} className="cursor-pointer hover:bg-surface-2">
                         <td className="px-4 py-3">
                           <Link href={`${basePath}/${t.id}`} className="flex items-center gap-3" onClick={(e) => e.stopPropagation()}>
                             <TicketTypeIcon type={t.type} />
                             <span>
                               <span className="block font-semibold">{t.ticketNo}</span>
-                              <span className="block text-sm text-muted">
-                                {t.issueType?.name ?? typeLabel[t.type]}
-                              </span>
+                              <span className="block max-w-56 truncate text-sm text-muted">{subtitle(t)}</span>
                             </span>
                           </Link>
                         </td>
                         <td className="px-4 py-3">
                           <span className="block font-medium">{t.customer.name}</span>
-                          <span className="block font-mono text-sm tabular-nums text-muted">
-                            {formatLandline(t.customer.customerId)}
-                          </span>
+                          <span className="block font-mono text-sm tabular-nums text-muted">{landlineText(t.customer)}</span>
                         </td>
                         <td className="px-4 py-3">
-                          {t.status === "open" || t.status === "assigned" ? (
+                          {isEnquiry ? (
+                            t.status === "open" ? (
+                              <FollowUpLine ticket={t} className="font-normal" />
+                            ) : (
+                              <span className="text-muted">–</span>
+                            )
+                          ) : t.status === "open" || t.status === "assigned" ? (
                             <VisitDateLine ticket={t} className="font-normal" />
                           ) : (
                             <span className="text-muted">–</span>
                           )}
                         </td>
                         <td className="px-4 py-3 text-muted">{t.area?.name}</td>
+                        {!isEnquiry && (
+                          <td className="px-4 py-3">{t.assignee?.fullName ?? <span className="text-muted">Not assigned</span>}</td>
+                        )}
                         <td className="px-4 py-3">
-                          {t.assignee?.fullName ?? <span className="text-muted">Not assigned</span>}
+                          {isEnquiry ? <EnquiryStatusBadge ticket={t} /> : <StatusBadge status={t.status} view="office" />}
                         </td>
-                        <td className="px-4 py-3">
-                          <StatusBadge status={t.status} view="office" />
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-right text-sm text-muted">
-                          {timeAgo(t.createdAt)}
-                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 text-right text-sm text-muted">{timeAgo(t.createdAt)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -337,37 +403,46 @@ function TicketList({ basePath, canCreate, staffFilter }: Props) {
   );
 }
 
+/** Second line under the job number: complaint type, plan or what was asked. */
+const subtitle = (t: OfficeTicket) => t.issueType?.name ?? t.plan?.name ?? t.description;
+
 function TicketListCard({ ticket: t, href }: { ticket: OfficeTicket; href: string }) {
+  const isEnquiry = t.type === "enquiry";
+  const attention = isEnquiry ? t.status === "open" && !!t.followUpDate && t.followUpDate <= dateKeyFromToday(0) : t.status === "open";
   return (
     <Link
       href={href}
-      className={`flex gap-3 rounded-2xl border bg-surface p-4 active:bg-surface-2 ${
-        t.status === "open" ? "border-amber/60" : "border-line"
-      }`}
+      className={`flex gap-3 rounded-2xl border bg-surface p-4 active:bg-surface-2 ${attention ? "border-amber/60" : "border-line"}`}
     >
       <TicketTypeIcon type={t.type} />
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <p className="text-[13px] font-medium text-muted">
-              {t.ticketNo}, {t.issueType?.name ?? typeLabel[t.type]}
+            <p className="truncate text-[13px] font-medium text-muted">
+              {t.ticketNo}, {subtitle(t)}
             </p>
             <p className="mt-0.5 truncate text-[17px] font-semibold">{t.customer.name}</p>
           </div>
           <ChevronRight className="mt-3 size-5 shrink-0 text-muted/60" />
         </div>
-        <p className="mt-0.5 font-mono text-sm tabular-nums text-ink/80">{formatLandline(t.customer.customerId)}</p>
+        <p className="mt-0.5 font-mono text-sm tabular-nums text-ink/80">{landlineText(t.customer)}</p>
         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
           <span className="flex items-center gap-1">
             <MapPin className="size-4" /> {t.area?.name}
           </span>
-          <span className="flex items-center gap-1">
-            <UserRound className="size-4" /> {t.assignee?.fullName ?? "Not assigned"}
-          </span>
+          {!isEnquiry && (
+            <span className="flex items-center gap-1">
+              <UserRound className="size-4" /> {t.assignee?.fullName ?? "Not assigned"}
+            </span>
+          )}
         </div>
-        {(t.status === "open" || t.status === "assigned") && <VisitDateLine ticket={t} className="mt-2" />}
+        {isEnquiry ? (
+          <FollowUpLine ticket={t} className="mt-2" />
+        ) : (
+          (t.status === "open" || t.status === "assigned") && <VisitDateLine ticket={t} className="mt-2" />
+        )}
         <div className="mt-3 flex items-center gap-2">
-          <StatusBadge status={t.status} view="office" />
+          {isEnquiry ? <EnquiryStatusBadge ticket={t} /> : <StatusBadge status={t.status} view="office" />}
           <span className="text-xs text-muted">{timeAgo(t.createdAt)}</span>
         </div>
       </div>

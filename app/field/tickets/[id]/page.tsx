@@ -1,40 +1,51 @@
 "use client";
 
-import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { CheckCircle2, Gauge, MapPin, MapPinned, Navigation, Phone, RotateCcw, Square } from "lucide-react";
 import {
-  CheckCircle2,
-  MapPin,
-  Navigation,
-  PackageCheck,
-  Phone,
-  RotateCcw,
-  Square,
-} from "lucide-react";
-import { finishWork, getTicket, startWork } from "@/lib/data/field";
+  finishWork,
+  getActiveItems,
+  getTicket,
+  startWork,
+  updateCustomerLocation,
+  updateOpticalPower,
+} from "@/lib/data/field";
 import { directionsLink, getCurrentLocation, LocationError } from "@/lib/geo";
-import { contactNumber, formatDateTime, formatElapsed, formatLandline, typeLabel, unitLabel } from "@/lib/format";
-import type { TicketDetail } from "@/lib/types";
-import { needsItems } from "@/lib/types";
+import {
+  contactNumber,
+  formatDateTime,
+  formatElapsed,
+  formatOpticalPower,
+  landlineText,
+  typeLabel,
+  unitLabel,
+} from "@/lib/format";
+import type { Item, TicketDetail } from "@/lib/types";
 import { PageHeader } from "@/components/PageHeader";
 import { Row, VisitCard } from "@/components/TicketParts";
 import { VisitDateLine } from "@/components/VisitDateLine";
-import { StatusBadge } from "@/components/StatusBadge";
+import { StatusBadge, TypeTag } from "@/components/StatusBadge";
 import { TicketTypeIcon } from "@/components/TicketTypeIcon";
 import { BottomSheet } from "@/components/BottomSheet";
+import { FullSheet } from "@/components/FullSheet";
+import { ItemsEditor, readQuantities, type ItemQuantities } from "@/components/ItemsEditor";
+import { MapPicker } from "@/components/LocationField";
 import { Button, Card, ErrorNote, SectionTitle } from "@/components/ui";
 
-export default function TicketDetailPage() {
+export default function JobDetailPage() {
   const { id } = useParams<{ id: string }>();
   const [ticket, setTicket] = useState<TicketDetail | null | undefined>(undefined);
-  const [busy, setBusy] = useState<"start" | "finish" | null>(null);
+  const [items, setItems] = useState<Item[]>([]);
+  const [busy, setBusy] = useState<"start" | "finish" | "location" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [finishOpen, setFinishOpen] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [open, setOpen] = useState<"finish" | "power" | "map" | null>(null);
 
   const load = useCallback(async () => setTicket(await getTicket(id)), [id]);
   useEffect(() => {
     load();
+    getActiveItems().then(setItems);
   }, [load]);
 
   const handleStart = async () => {
@@ -51,17 +62,18 @@ export default function TicketDetailPage() {
     }
   };
 
-  const handleFinish = async (outcome: "completed" | "revisit", note: string) => {
+  // No location saved yet: one tap saves the phone's GPS position.
+  const saveLocationHere = async () => {
     setError(null);
-    setBusy("finish");
+    setNotice(null);
+    setBusy("location");
     try {
-      const loc = await getCurrentLocation();
-      await finishWork(id, loc, outcome, note);
-      setFinishOpen(false);
+      const p = await getCurrentLocation();
+      await updateCustomerLocation(id, p);
+      setNotice("Location saved.");
       await load();
     } catch (e) {
-      setFinishOpen(false);
-      setError(e instanceof LocationError ? e.message : (e as Error).message);
+      setError((e as Error).message);
     } finally {
       setBusy(null);
     }
@@ -70,7 +82,7 @@ export default function TicketDetailPage() {
   if (ticket === undefined) {
     return (
       <>
-        <PageHeader title="Ticket" backHref="/field" />
+        <PageHeader title="Job" backHref="/field" />
         <div className="mx-auto max-w-3xl space-y-3 px-4 pt-4 lg:px-6">
           <div className="h-48 animate-pulse rounded-2xl border border-line bg-surface" />
           <div className="h-32 animate-pulse rounded-2xl border border-line bg-surface" />
@@ -82,33 +94,33 @@ export default function TicketDetailPage() {
   if (ticket === null) {
     return (
       <>
-        <PageHeader title="Ticket not found" backHref="/field" />
-        <p className="mx-auto max-w-3xl px-6 pt-8 text-muted">
-          This ticket isn&rsquo;t assigned to you, or it no longer exists.
-        </p>
+        <PageHeader title="Job not found" backHref="/field" />
+        <p className="mx-auto max-w-3xl px-6 pt-8 text-muted">This job isn&rsquo;t assigned to you, or it no longer exists.</p>
       </>
     );
   }
 
   const { customer } = ticket;
-  const pendingItems = needsItems(ticket);
-  const showDock =
-    ticket.status === "assigned" || ticket.status === "in_progress" || pendingItems;
+  const isOpen = ticket.status === "assigned" || ticket.status === "in_progress";
 
   return (
     <>
       <PageHeader title={ticket.ticketNo} subtitle={typeLabel[ticket.type]} backHref="/field" />
 
-      <div className={`mx-auto max-w-3xl px-4 pt-4 lg:px-6 ${showDock ? "pb-dock" : "pb-10"}`}>
+      <div className={`mx-auto max-w-3xl px-4 pt-4 lg:px-6 ${isOpen ? "pb-dock" : "pb-10"}`}>
+        {notice && (
+          <p role="status" className="mb-4 flex items-center gap-2 rounded-xl bg-green-soft px-4 py-3 text-[15px] font-medium text-green">
+            <CheckCircle2 className="size-5 shrink-0" /> {notice}
+          </p>
+        )}
+
         {/* Customer */}
         <Card className="p-4">
           <div className="flex items-start gap-3">
             <TicketTypeIcon type={ticket.type} size="lg" />
             <div className="min-w-0 flex-1">
               <p className="text-xl font-semibold leading-tight">{customer.name}</p>
-              <p className="mt-1 font-mono text-[17px] tabular-nums tracking-wide">
-                {formatLandline(customer.customerId)}
-              </p>
+              <p className="mt-1 font-mono text-[17px] tabular-nums tracking-wide">{landlineText(customer)}</p>
             </div>
             <StatusBadge status={ticket.status} />
           </div>
@@ -122,12 +134,21 @@ export default function TicketDetailPage() {
           </p>
 
           <div className="mt-4 grid grid-cols-2 gap-2">
-            <a
-              href={`tel:${contactNumber(customer)}`}
-              className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-primary-soft font-semibold text-primary active:brightness-95"
-            >
-              <Phone className="size-5" /> Call
-            </a>
+            {contactNumber(customer) ? (
+              <a
+                href={`tel:${contactNumber(customer)}`}
+                className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-primary-soft font-semibold text-primary active:brightness-95"
+              >
+                <Phone className="size-5" /> Call
+              </a>
+            ) : (
+              <span
+                aria-disabled="true"
+                className="flex min-h-12 cursor-not-allowed items-center justify-center gap-2 rounded-xl border border-dashed border-line font-semibold text-muted/70"
+              >
+                <Phone className="size-5" /> No number
+              </span>
+            )}
             {customer.location ? (
               <a
                 href={directionsLink(customer.location.lat, customer.location.lng)}
@@ -146,55 +167,101 @@ export default function TicketDetailPage() {
               </span>
             )}
           </div>
+
+          {/* Field updates: customer location and optical power, while the job is open */}
+          {isOpen && (
+            <div className="-mx-4 -mb-4 mt-4 divide-y divide-line border-t border-line">
+              <div className="flex items-center gap-3 px-4 py-2.5">
+                <MapPinned className={`size-5 shrink-0 ${customer.location ? "text-green" : "text-muted"}`} />
+                <span className="flex-1 text-[15px]">{customer.location ? "Location saved" : "No location"}</span>
+                {customer.location ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError(null);
+                      setNotice(null);
+                      setOpen("map");
+                    }}
+                    className="min-h-10 rounded-lg px-3 font-semibold text-primary active:bg-primary-soft"
+                  >
+                    Update location
+                  </button>
+                ) : (
+                  <Button variant="ghost" className="min-h-10 px-3" loading={busy === "location"} onClick={saveLocationHere}>
+                    Save location
+                  </Button>
+                )}
+              </div>
+              <div className="flex items-center gap-3 px-4 py-2.5">
+                <Gauge className="size-5 shrink-0 text-muted" />
+                <span className="flex-1 text-[15px]">
+                  Optical power{" "}
+                  {ticket.opticalPower !== null ? (
+                    <span className="font-semibold tabular-nums">{formatOpticalPower(ticket.opticalPower)}</span>
+                  ) : (
+                    <span className="text-muted">not added</span>
+                  )}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError(null);
+                    setNotice(null);
+                    setOpen("power");
+                  }}
+                  className="min-h-10 rounded-lg px-3 font-semibold text-primary active:bg-primary-soft"
+                >
+                  {ticket.opticalPower !== null ? "Update" : "Add"}
+                </button>
+              </div>
+            </div>
+          )}
         </Card>
 
         {/* Job */}
         <SectionTitle>Job details</SectionTitle>
         <Card className="divide-y divide-line">
-          {(ticket.status === "assigned" || ticket.status === "in_progress") && (
+          {isOpen && (
             <div className="flex items-baseline justify-between gap-4 px-4 py-3">
               <span className="text-[15px] text-muted">Visit date</span>
               <VisitDateLine ticket={ticket} className="justify-end text-right text-[15px]" />
             </div>
           )}
-          {ticket.issueType && <Row label="Issue" value={ticket.issueType.name} />}
-          <div className="px-4 py-3">
-            <p className="text-sm text-muted">Description</p>
-            <p className="mt-1 text-[15px] leading-relaxed">{ticket.description}</p>
+          <div className="flex items-center justify-between gap-4 px-4 py-3">
+            <span className="text-[15px] text-muted">Type</span>
+            <TypeTag type={ticket.type} />
           </div>
+          {ticket.issueType && <Row label="Complaint type" value={ticket.issueType.name} />}
+          {ticket.plan && <Row label="Plan" value={ticket.plan.name} />}
+          {ticket.description && (
+            <div className="px-4 py-3">
+              <p className="text-sm text-muted">Description</p>
+              <p className="mt-1 text-[15px] leading-relaxed">{ticket.description}</p>
+            </div>
+          )}
+          {!isOpen && ticket.opticalPower !== null && (
+            <Row label="Optical power" value={formatOpticalPower(ticket.opticalPower)} strong />
+          )}
           <Row label="Created" value={formatDateTime(ticket.createdAt)} />
           {ticket.closedAt && <Row label="Completed" value={formatDateTime(ticket.closedAt)} />}
         </Card>
 
-        {/* Items */}
-        {ticket.status === "completed" && ticket.type !== "enquiry" && (
+        {/* Items used on all visits so far */}
+        {(ticket.items.length > 0 || ticket.status === "completed") && (
           <>
             <SectionTitle>Items used</SectionTitle>
-            {pendingItems ? (
-              <div className="rounded-2xl border border-amber/40 bg-amber-soft p-4 text-amber-ink">
-                <p className="font-semibold">Items not added yet</p>
-                <p className="mt-1 text-[15px]">
-                  Add them before the end of the day.
-                </p>
-              </div>
-            ) : ticket.items.length === 0 ? (
+            {ticket.items.length === 0 ? (
               <Card className="p-4 text-[15px] text-muted">No items used</Card>
             ) : (
               <Card className="divide-y divide-line">
                 {ticket.items.map((ti) => (
-                  <Row
-                    key={ti.id}
-                    label={ti.item.name}
-                    value={`${ti.quantity} ${unitLabel[ti.item.unit]}`}
-                    strong
-                  />
+                  <Row key={ti.id} label={ti.item.name} value={`${ti.quantity} ${unitLabel[ti.item.unit]}`} strong />
                 ))}
               </Card>
             )}
           </>
         )}
 
-        {/* Visits */}
         {ticket.workLogs.length > 0 && (
           <>
             <SectionTitle>Site visits</SectionTitle>
@@ -207,10 +274,10 @@ export default function TicketDetailPage() {
         )}
       </div>
 
-      {showDock && (
+      {isOpen && (
         <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 pb-safe backdrop-blur lg:left-64">
           <div className="mx-auto max-w-3xl px-4 py-3 lg:px-6">
-            {error && (
+            {error && !open && (
               <div className="mb-3">
                 <ErrorNote>{error}</ErrorNote>
               </div>
@@ -232,30 +299,61 @@ export default function TicketDetailPage() {
                 <Button
                   variant="success"
                   className="flex-1 text-[17px]"
-                  onClick={() => setFinishOpen(true)}
+                  onClick={() => {
+                    setError(null);
+                    setOpen("finish");
+                  }}
                 >
                   <Square className="size-4 fill-current" /> Finish work
                 </Button>
               </div>
             )}
-            {pendingItems && (
-              <Link
-                href={`/field/tickets/${ticket.id}/items`}
-                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary text-[17px] font-semibold text-primary-ink active:brightness-95"
-              >
-                <PackageCheck className="size-5" /> Add items used
-              </Link>
-            )}
           </div>
         </div>
       )}
 
-      <FinishSheet
-        open={finishOpen}
-        onClose={() => busy !== "finish" && setFinishOpen(false)}
+      <FinishWork
+        open={open === "finish"}
+        items={items}
+        onClose={() => busy !== "finish" && setOpen(null)}
         busy={busy === "finish"}
-        onConfirm={handleFinish}
+        onConfirm={async (outcome, note, rows) => {
+          setBusy("finish");
+          try {
+            const loc = await getCurrentLocation();
+            await finishWork(id, loc, outcome, note, rows);
+            setOpen(null);
+            await load();
+          } finally {
+            setBusy(null);
+          }
+        }}
       />
+
+      <OpticalPowerSheet
+        open={open === "power"}
+        current={ticket.opticalPower}
+        onClose={() => setOpen(null)}
+        onSave={async (v) => {
+          const saved = await updateOpticalPower(id, v);
+          setOpen(null);
+          setNotice(`Optical power saved: ${formatOpticalPower(saved)}.`);
+          await load();
+        }}
+      />
+
+      {open === "map" && (
+        <MapPicker
+          initial={customer.location}
+          onCancel={() => setOpen(null)}
+          onSave={async (p) => {
+            await updateCustomerLocation(id, p);
+            setOpen(null);
+            setNotice("Location updated.");
+            await load();
+          }}
+        />
+      )}
     </>
   );
 }
@@ -277,50 +375,84 @@ function LiveTimer({ since }: { since: string }) {
   );
 }
 
-function FinishSheet({
+function FinishWork({
   open,
+  items,
   onClose,
   busy,
   onConfirm,
 }: {
   open: boolean;
+  items: Item[];
   onClose: () => void;
   busy: boolean;
-  onConfirm: (outcome: "completed" | "revisit", note: string) => void;
+  onConfirm: (outcome: "completed" | "revisit", note: string, rows: { itemId: string; quantity: number }[]) => Promise<void>;
 }) {
   const [outcome, setOutcome] = useState<"completed" | "revisit">("completed");
+  const [qty, setQty] = useState<ItemQuantities>({});
+  const [noneUsed, setNoneUsed] = useState(false);
   const [note, setNote] = useState("");
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (open) {
       setOutcome("completed");
+      setQty({});
+      setNoneUsed(false);
       setNote("");
+      setError(null);
     }
   }, [open]);
 
+  const { rows, anyUsed, error: qtyError } = readQuantities(items, qty);
+
+  const submit = async () => {
+    setError(null);
+    if (qtyError) return setError(qtyError);
+    if (outcome === "completed" && !anyUsed && !noneUsed) return setError("Add the items used, or tick “No items used”.");
+    if (outcome === "revisit" && !note.trim()) return setError("Add what's left to do.");
+    try {
+      await onConfirm(outcome, note, rows);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+
   const options = [
-    {
-      value: "completed" as const,
-      title: "Job completed",
-      body: "Add items used later today.",
-      icon: <CheckCircle2 className="size-6 text-green" />,
-    },
-    {
-      value: "revisit" as const,
-      title: "Needs another visit",
-      icon: <RotateCcw className="size-6 text-amber" />,
-    },
+    { value: "completed" as const, title: "Job completed", icon: <CheckCircle2 className="size-6 text-green" /> },
+    { value: "revisit" as const, title: "Needs another visit", icon: <RotateCcw className="size-6 text-amber" /> },
   ];
 
   return (
-    <BottomSheet open={open} onClose={onClose} title="Finish work">
-      <fieldset className="space-y-2">
+    <FullSheet
+      open={open}
+      onClose={onClose}
+      title="Finish work"
+      footer={
+        <>
+          {error && (
+            <div className="mb-3">
+              <ErrorNote>{error}</ErrorNote>
+            </div>
+          )}
+          <Button
+            variant={outcome === "completed" ? "success" : "primary"}
+            className="w-full text-[17px]"
+            loading={busy}
+            onClick={submit}
+          >
+            {busy ? "Getting your location…" : "Finish work"}
+          </Button>
+        </>
+      }
+    >
+      <fieldset className="grid grid-cols-2 gap-2">
         <legend className="sr-only">How did the visit go?</legend>
         {options.map((o) => (
           <label
             key={o.value}
-            className={`flex cursor-pointer items-start gap-3 rounded-2xl border-2 p-4 transition-colors ${
-              outcome === o.value ? "border-primary bg-primary-soft/50" : "border-line"
+            className={`flex cursor-pointer flex-col items-center gap-1.5 rounded-2xl border-2 px-2 py-3 text-center font-semibold transition-colors ${
+              outcome === o.value ? "border-primary bg-primary-soft/50" : "border-line bg-surface"
             }`}
           >
             <input
@@ -332,36 +464,117 @@ function FinishSheet({
               className="sr-only"
             />
             {o.icon}
-            <span>
-              <span className="block font-semibold">{o.title}</span>
-              {"body" in o && <span className="block text-[15px] text-muted">{o.body}</span>}
-            </span>
+            {o.title}
           </label>
         ))}
       </fieldset>
 
-      <label className="mt-4 block">
-        <span className="text-[15px] font-medium">
-          Note {outcome === "revisit" ? "(what's left to do)" : "(optional)"}
+      <h3 className="mb-2 mt-5 px-1 text-[15px] font-semibold text-muted">
+        Items used {outcome === "revisit" && <span className="font-normal">(optional)</span>}
+      </h3>
+      <ItemsEditor
+        items={items}
+        value={qty}
+        onChange={(v) => {
+          setQty(v);
+          if (Object.values(v).some((x) => Number(x) > 0)) setNoneUsed(false);
+        }}
+      />
+      {outcome === "completed" && (
+        <label className="mt-2 flex items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3">
+          <input
+            type="checkbox"
+            checked={noneUsed}
+            disabled={anyUsed}
+            onChange={(e) => setNoneUsed(e.target.checked)}
+            className="size-5 accent-[var(--primary)]"
+          />
+          <span className={`text-[15px] ${anyUsed ? "text-muted" : ""}`}>No items used</span>
+        </label>
+      )}
+
+      <label className="mt-5 block">
+        <span className="px-1 text-[15px] font-semibold text-muted">
+          Note{" "}
+          <span className="font-normal">{outcome === "revisit" ? "(what's left to do)" : "(optional)"}</span>
         </span>
         <textarea
           value={note}
           onChange={(e) => setNote(e.target.value)}
           rows={3}
-          className="mt-1.5 w-full rounded-xl border border-line bg-surface-2 px-3 py-2.5 outline-none focus:border-primary"
-          placeholder={outcome === "revisit" ? "e.g. Waiting for a new ONT" : "Anything the office should know"}
+          className="mt-1.5 w-full rounded-xl border border-line bg-surface px-3 py-2.5 outline-none focus:border-primary"
+          placeholder={outcome === "revisit" ? "e.g. Waiting for a new ONT" : ""}
         />
       </label>
+    </FullSheet>
+  );
+}
 
-      <Button
-        variant={outcome === "completed" ? "success" : "primary"}
-        className="mt-4 w-full text-[17px]"
-        loading={busy}
-        disabled={outcome === "revisit" && note.trim() === ""}
-        onClick={() => onConfirm(outcome, note)}
-      >
-        {busy ? "Getting your location…" : "Finish work"}
-      </Button>
+function OpticalPowerSheet({
+  open,
+  current,
+  onClose,
+  onSave,
+}: {
+  open: boolean;
+  current: number | null;
+  onClose: () => void;
+  onSave: (v: number) => Promise<void>;
+}) {
+  const [value, setValue] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setValue(current !== null ? String(Math.abs(current)) : "");
+      setError(null);
+    }
+  }, [open, current]);
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setSaving(true);
+    try {
+      await onSave(Number(value));
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <BottomSheet open={open} onClose={() => !saving && onClose()} title="Optical power">
+      <form onSubmit={save} noValidate>
+        <label htmlFor="optical-power" className="sr-only">
+          Optical power in dBm
+        </label>
+        <div className="flex h-14 items-center gap-2 rounded-xl border-2 border-line bg-surface px-4 focus-within:border-primary">
+          <span className="text-2xl font-semibold text-muted" aria-hidden>
+            −
+          </span>
+          <input
+            id="optical-power"
+            inputMode="decimal"
+            autoFocus
+            value={value}
+            onChange={(e) => setValue(e.target.value.replace(/[^0-9.]/g, ""))}
+            placeholder="18.5"
+            className="min-w-0 flex-1 bg-transparent text-2xl font-semibold tabular-nums outline-none placeholder:text-muted/40"
+          />
+          <span className="text-lg text-muted">dBm</span>
+        </div>
+        {error && (
+          <div className="mt-3">
+            <ErrorNote>{error}</ErrorNote>
+          </div>
+        )}
+        <Button type="submit" className="mt-4 w-full" loading={saving} disabled={!value}>
+          Save
+        </Button>
+      </form>
     </BottomSheet>
   );
 }

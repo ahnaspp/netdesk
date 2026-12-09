@@ -92,7 +92,7 @@ export default function EditStaffPage() {
             </p>
             <p className="text-[15px] text-muted">
               {staff.isActive ? "Active" : "Deactivated, can't sign in"}
-              {staff.role === "field_staff" && staff.isActive && `, ${staff.openTickets} open tickets`}
+              {staff.role === "field_staff" && staff.isActive && `, ${staff.openTickets} open jobs`}
             </p>
           </div>
         </div>
@@ -101,7 +101,7 @@ export default function EditStaffPage() {
           <div className="mb-4 grid grid-cols-2 border-b border-line" role="tablist">
             {(
               [
-                ["tickets", "Tickets"],
+                ["tickets", "Jobs"],
                 ["details", "Details"],
               ] as const
             ).map(([key, label]) => (
@@ -188,7 +188,7 @@ export default function EditStaffPage() {
             ? `${first} is on a job. Try again after the visit.`
             : staff.isActive
             ? staff.openTickets > 0
-              ? `${first} can't sign in after this. ${staff.openTickets} open ticket${staff.openTickets === 1 ? "" : "s"} will move to Unassigned.`
+              ? `${first} can't sign in after this. ${staff.openTickets} open job${staff.openTickets === 1 ? "" : "s"} will move to Unassigned.`
               : `${first} can't sign in after this.`
             : `${first} will be able to sign in again with their existing password.`}
         </p>
@@ -209,7 +209,7 @@ export default function EditStaffPage() {
               const { unassigned } = await setStaffActive(id, !staff.isActive);
               if (staff.isActive) {
                 return unassigned > 0
-                  ? `${first} deactivated. ${unassigned} ticket${unassigned === 1 ? "" : "s"} moved to Unassigned.`
+                  ? `${first} deactivated. ${unassigned} job${unassigned === 1 ? "" : "s"} moved to Unassigned.`
                   : `${first} deactivated.`;
               }
               return `${first} reactivated.`;

@@ -1,16 +1,37 @@
-// Data access for the office staff screens. Same rule as field.ts: pages only
-// call these functions, so switching to Supabase changes this file only.
+// Data access for the office staff screens (admins use these too). Same rule
+// as field.ts: pages only call these functions, so switching to Supabase
+// changes this file only.
+//
+// "Who did it" (createdBy, follow-up authors, item corrections) is the demo
+// office user here; with Supabase it comes from the signed-in user.
 
 import * as db from "@/lib/data/mock-data";
-import { delay, detail, newId, profile, summarise, type StaffProfile } from "@/lib/data/shared";
-import type { Area, Customer, IssueType, Ticket, TicketDetail, TicketSummary, TicketType } from "@/lib/types";
+import { addTicketItems, delay, detail, newId, profile, summarise, type StaffProfile } from "@/lib/data/shared";
+import type {
+  Area,
+  Customer,
+  EnquiryNote,
+  IssueType,
+  Item,
+  Plan,
+  Ticket,
+  TicketDetail,
+  TicketSummary,
+  TicketType,
+} from "@/lib/types";
 
 const ME = db.DEMO_USERS.office;
 
 export type OfficeTicket = TicketSummary & { assignee: StaffProfile | null };
+export type EnquiryNoteRow = EnquiryNote & { byName: string };
 export type OfficeTicketDetail = TicketDetail & {
   assignee: StaffProfile | null;
   createdByName: string;
+  itemsEditedByName: string | null;
+  /** Enquiries: their history, oldest first. */
+  notes: EnquiryNoteRow[];
+  /** Linked enquiry or installation, for "Converted to" / "From enquiry". */
+  linked: { id: string; ticketNo: string } | null;
 };
 export type FieldStaffOption = StaffProfile & { openTickets: number; workingNow: boolean };
 
@@ -20,6 +41,7 @@ const withAssignee = (t: TicketSummary): OfficeTicket => ({
 });
 
 const digits = (s: string) => s.replace(/\D/g, "");
+const OPEN_STATUSES = ["open", "assigned", "in_progress"];
 
 // Customers -----------------------------------------------------------------
 
@@ -27,24 +49,24 @@ const areaName = (areaId: string) => db.areas.find((a) => a.id === areaId)?.name
 
 export type CustomerRow = Customer & {
   areaName: string;
+  planName: string | null;
   openTickets: number;
   totalTickets: number;
 };
 
-const OPEN_STATUSES = ["open", "assigned", "in_progress"];
-
 function customerRow(c: Customer): CustomerRow {
-  const mine = db.tickets.filter((t) => t.customerId === c.customerId);
+  const mine = db.tickets.filter((t) => t.customerId === c.id);
   return {
     ...c,
     areaName: areaName(c.areaId),
+    planName: db.plans.find((p) => p.id === c.planId)?.name ?? null,
     openTickets: mine.filter((t) => OPEN_STATUSES.includes(t.status)).length,
     totalTickets: mine.length,
   };
 }
 
-/** Finds customers by landline ID, phone or name. */
-export async function searchCustomers(query: string): Promise<(Customer & { areaName: string })[]> {
+/** Finds customers by landline ID, mobile or name. */
+export async function searchCustomers(query: string): Promise<CustomerRow[]> {
   await delay(200);
   const q = query.trim().toLowerCase();
   const qd = digits(q);
@@ -52,11 +74,11 @@ export async function searchCustomers(query: string): Promise<(Customer & { area
   return db.customers
     .filter(
       (c) =>
-        (qd.length >= 3 && (c.customerId.includes(qd) || digits(c.phone).includes(qd))) ||
+        (qd.length >= 3 && ((c.landlineId ?? "").includes(qd) || digits(c.phone).includes(qd))) ||
         c.name.toLowerCase().includes(q),
     )
     .slice(0, 8)
-    .map((c) => ({ ...c, areaName: areaName(c.areaId) }));
+    .map(customerRow);
 }
 
 /**
@@ -69,72 +91,74 @@ export async function listCustomers(): Promise<CustomerRow[]> {
   return db.customers.map(customerRow).sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export async function getCustomer(
-  customerId: string,
-): Promise<(CustomerRow & { tickets: OfficeTicket[] }) | null> {
+export async function getCustomer(id: string): Promise<(CustomerRow & { tickets: OfficeTicket[] }) | null> {
   await delay(200);
-  const c = db.customers.find((x) => x.customerId === customerId);
+  const c = db.customers.find((x) => x.id === id);
   if (!c) return null;
   return {
     ...customerRow(c),
     tickets: db.tickets
-      .filter((t) => t.customerId === customerId)
+      .filter((t) => t.customerId === id)
       .map((t) => withAssignee(summarise(t.id)))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
   };
 }
 
-function cleanCustomer(input: Customer): Customer {
-  const customer: Customer = {
-    customerId: digits(input.customerId),
+/** What the customer form sends. Optical power is recorded by field staff only. */
+export type CustomerInput = Pick<Customer, "landlineId" | "name" | "phone" | "address" | "areaId" | "location" | "planId">;
+
+function cleanCustomer(input: CustomerInput, editingId?: string): CustomerInput {
+  const c: CustomerInput = {
+    landlineId: digits(input.landlineId ?? "") || null,
     name: input.name.trim().replace(/\s+/g, " "),
     phone: digits(input.phone ?? "").slice(-10),
     address: input.address.trim(),
     areaId: input.areaId,
     location: input.location,
+    planId: input.planId || null,
   };
-  if (!customer.customerId) throw new Error("Enter the landline ID.");
-  if (!customer.name) throw new Error("Enter the customer's name.");
-  // Mobile number is optional, but if given it must be a full number.
-  if (customer.phone && customer.phone.length !== 10) throw new Error("Enter a 10-digit mobile number, or leave it empty.");
-  if (!customer.areaId) throw new Error("Choose the area.");
-  if (!customer.address) throw new Error("Enter the address.");
-  return customer;
+  if (!c.name) throw new Error("Enter the customer's name.");
+  if (!c.landlineId && !c.phone) throw new Error("Enter a landline ID or a mobile number.");
+  if (c.phone && c.phone.length !== 10) throw new Error("Enter a 10-digit mobile number.");
+  if (!c.areaId) throw new Error("Choose the area.");
+  if (!c.address) throw new Error("Enter the address.");
+  if (c.landlineId && db.customers.some((x) => x.landlineId === c.landlineId && x.id !== editingId)) {
+    throw new Error("Another customer already has this landline ID.");
+  }
+  return c;
 }
 
-export async function createCustomer(input: Customer): Promise<Customer> {
+export async function createCustomer(input: CustomerInput): Promise<Customer> {
   await delay(300);
-  const customer = cleanCustomer(input);
-  if (db.customers.some((c) => c.customerId === customer.customerId)) {
-    throw new Error("A customer with this landline ID already exists. Search for them instead.");
-  }
+  const customer: Customer = { id: newId("c"), ...cleanCustomer(input), opticalPower: null, opticalPowerAt: null };
   db.customers.push(customer);
   return customer;
 }
 
-/** Updates a customer's details. The landline ID can't be changed. */
-export async function updateCustomer(customerId: string, input: Omit<Customer, "customerId">): Promise<void> {
+/** Updates a customer. A landline ID can be added once; after that it can't change. */
+export async function updateCustomer(id: string, input: CustomerInput): Promise<void> {
   await delay(300);
-  const c = db.customers.find((x) => x.customerId === customerId);
+  const c = db.customers.find((x) => x.id === id);
   if (!c) throw new Error("Customer not found.");
-  Object.assign(c, cleanCustomer({ ...input, customerId }));
+  const clean = cleanCustomer({ ...input, landlineId: c.landlineId ?? input.landlineId }, id);
+  Object.assign(c, clean);
 }
 
 /** Only customers with no tickets can be deleted, so ticket history stays complete. */
-export async function deleteCustomer(customerId: string): Promise<void> {
+export async function deleteCustomer(id: string): Promise<void> {
   await delay(300);
-  if (db.tickets.some((t) => t.customerId === customerId)) {
-    throw new Error("This customer has tickets, so they can't be deleted. Their details can still be edited.");
+  if (db.tickets.some((t) => t.customerId === id)) {
+    throw new Error("Customers with jobs can't be deleted.");
   }
-  const i = db.customers.findIndex((c) => c.customerId === customerId);
+  const i = db.customers.findIndex((c) => c.id === id);
   if (i >= 0) db.customers.splice(i, 1);
 }
 
-/** Tickets still open for a customer, to warn about duplicate complaints. */
+/** Tickets still open for a customer, to warn about duplicates. */
 export async function getOpenTicketsForCustomer(customerId: string): Promise<OfficeTicket[]> {
   await delay(150);
   return db.tickets
-    .filter((t) => t.customerId === customerId && ["open", "assigned", "in_progress"].includes(t.status))
+    .filter((t) => t.customerId === customerId && OPEN_STATUSES.includes(t.status))
     .map((t) => withAssignee(summarise(t.id)));
 }
 
@@ -148,6 +172,16 @@ export async function getAreas(): Promise<Area[]> {
 export async function getIssueTypes(): Promise<IssueType[]> {
   await delay(50);
   return db.issueTypes.filter((i) => i.isActive);
+}
+
+export async function getPlans(): Promise<Plan[]> {
+  await delay(50);
+  return db.plans.filter((p) => p.isActive);
+}
+
+export async function getItems(): Promise<Item[]> {
+  await delay(50);
+  return db.items.filter((i) => i.isActive);
 }
 
 /** Active field staff with their current workload, area staff first. */
@@ -177,14 +211,25 @@ export async function listTickets(): Promise<OfficeTicket[]> {
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
+const nameOf = (staffId: string | null) =>
+  staffId ? (db.staff.find((s) => s.id === staffId)?.fullName ?? "Unknown") : null;
+
 export async function getOfficeTicket(id: string): Promise<OfficeTicketDetail | null> {
   await delay();
   const t = db.tickets.find((x) => x.id === id);
   if (!t) return null;
+  const linkedId = t.convertedTo ?? t.convertedFrom;
+  const linked = linkedId ? db.tickets.find((x) => x.id === linkedId) : undefined;
   return {
     ...detail(id),
     assignee: t.assignedTo ? profile(t.assignedTo) : null,
-    createdByName: profile(t.createdBy)?.fullName ?? "Unknown",
+    createdByName: nameOf(t.createdBy) ?? "Unknown",
+    itemsEditedByName: nameOf(t.itemsEditedBy),
+    notes: db.enquiryNotes
+      .filter((n) => n.ticketId === id)
+      .sort((a, b) => a.at.localeCompare(b.at))
+      .map((n) => ({ ...n, byName: nameOf(n.by) ?? "Unknown" })),
+    linked: linked ? { id: linked.id, ticketNo: linked.ticketNo } : null,
   };
 }
 
@@ -192,53 +237,96 @@ export interface NewTicketInput {
   customerId: string;
   type: TicketType;
   issueTypeId: string | null;
+  /** Required for installations; also saved as the customer's plan. */
+  planId: string | null;
   description: string;
-  /** Field staff to assign, or null to assign later. */
+  /** Field jobs: staff to assign, or null to assign later. */
   assignedTo: string | null;
-  /** Enquiries answered on the call are closed straight away. */
-  resolveNow: boolean;
-  /** Planned visit date as YYYY-MM-DD. Ignored for enquiries closed on the call. */
+  /** Field jobs: planned visit date as YYYY-MM-DD. */
   visitDate: string | null;
+  /** Enquiries: next follow-up date, or null to close it straight away. */
+  followUpDate: string | null;
+  /** Installations: the enquiry being converted. */
+  fromEnquiryId: string | null;
 }
 
-function nextTicketNo() {
-  const max = Math.max(0, ...db.tickets.map((t) => Number(t.ticketNo.replace(/\D/g, "")) || 0));
-  return `TK-${max + 1}`;
+const PREFIX: Record<TicketType, string> = { complaint: "CMP", installation: "INS", enquiry: "ENQ" };
+
+/** Each type is numbered on its own: CMP-1001, INS-1001, ENQ-1001… */
+function nextTicketNo(type: TicketType) {
+  const nums = db.tickets.filter((t) => t.type === type).map((t) => Number(t.ticketNo.replace(/\D/g, "")) || 0);
+  return `${PREFIX[type]}-${Math.max(1000, ...nums) + 1}`;
+}
+
+function addNote(ticketId: string, kind: EnquiryNote["kind"], note: string, nextDate: string | null = null) {
+  db.enquiryNotes.push({ id: newId("en"), ticketId, kind, note, nextDate, by: ME, at: new Date().toISOString() });
 }
 
 export async function createTicket(input: NewTicketInput): Promise<Ticket> {
   await delay(400);
-  if (!input.description.trim()) throw new Error("Add a short description of the request.");
-  if (input.type === "complaint" && !input.issueTypeId) throw new Error("Choose the type of complaint.");
+  const description = input.description.trim();
+  if (!description && input.type !== "installation") {
+    throw new Error(input.type === "enquiry" ? "Add what the customer asked." : "Add a short description.");
+  }
+  if (input.type === "complaint" && !input.issueTypeId) throw new Error("Choose the complaint type.");
+  if (input.type === "installation" && !input.planId) throw new Error("Choose the plan.");
+
+  const from = input.fromEnquiryId ? db.tickets.find((t) => t.id === input.fromEnquiryId) : undefined;
+  if (input.fromEnquiryId && (!from || from.type !== "enquiry" || from.status !== "open")) {
+    throw new Error("This enquiry is already closed.");
+  }
+
   const now = new Date().toISOString();
-  const resolved = input.type === "enquiry" && input.resolveNow;
-  const ticketNo = nextTicketNo();
+  const isEnquiry = input.type === "enquiry";
+  const closedNow = isEnquiry && !input.followUpDate;
   const ticket: Ticket = {
     id: newId("t"),
-    ticketNo,
+    ticketNo: nextTicketNo(input.type),
     type: input.type,
-    status: resolved ? "completed" : input.assignedTo ? "assigned" : "open",
+    status: isEnquiry ? (closedNow ? "completed" : "open") : input.assignedTo ? "assigned" : "open",
     customerId: input.customerId,
     issueTypeId: input.type === "complaint" ? input.issueTypeId : null,
-    description: input.description.trim(),
+    planId: input.type === "installation" ? input.planId : null,
+    description,
     createdBy: ME,
-    assignedTo: resolved ? null : input.assignedTo,
-    visitDate: resolved ? null : input.visitDate,
+    assignedTo: isEnquiry ? null : input.assignedTo,
+    visitDate: isEnquiry ? null : input.visitDate,
     createdAt: now,
-    closedAt: resolved ? now : null,
-    itemsSubmittedAt: null,
+    closedAt: closedNow ? now : null,
+    opticalPower: null,
+    itemsEditedBy: null,
+    itemsEditedAt: null,
+    followUpDate: isEnquiry ? input.followUpDate : null,
+    convertedTo: null,
+    convertedFrom: from ? from.id : null,
   };
   db.tickets.push(ticket);
+
+  if (isEnquiry) {
+    addNote(ticket.id, "created", description);
+    if (closedNow) addNote(ticket.id, "closed", "Answered on the call.");
+  }
+  if (input.type === "installation") {
+    const c = db.customers.find((x) => x.id === input.customerId);
+    if (c) c.planId = input.planId;
+  }
+  if (from) {
+    from.status = "completed";
+    from.closedAt = now;
+    from.followUpDate = null;
+    from.convertedTo = ticket.id;
+    addNote(from.id, "converted", `Converted to ${ticket.ticketNo}.`);
+  }
   return ticket;
 }
 
-/** Assigns or reassigns a ticket that nobody has started work on yet. */
+/** Assigns or reassigns a field job that nobody has started work on yet. */
 export async function assignTicket(id: string, staffId: string): Promise<void> {
   await delay();
   const t = db.tickets.find((x) => x.id === id);
   if (!t) throw new Error("Ticket not found");
   if (t.status !== "open" && t.status !== "assigned") {
-    throw new Error("This ticket can't be reassigned because work has already started or it is closed.");
+    throw new Error("Work has started or the job is closed.");
   }
   t.assignedTo = staffId;
   t.status = "assigned";
@@ -250,17 +338,49 @@ export async function updateVisitDate(id: string, visitDate: string): Promise<vo
   const t = db.tickets.find((x) => x.id === id);
   if (!t) throw new Error("Ticket not found");
   if (t.status !== "open" && t.status !== "assigned") {
-    throw new Error("The visit date can't be changed once work has started or the ticket is closed.");
+    throw new Error("Work has started or the job is closed.");
   }
   t.visitDate = visitDate;
 }
 
-export async function resolveEnquiry(id: string): Promise<void> {
-  await delay();
+const openEnquiry = (id: string) => {
   const t = db.tickets.find((x) => x.id === id);
-  if (!t || t.type !== "enquiry") throw new Error("Only enquiries can be resolved from the office.");
+  if (!t || t.type !== "enquiry") throw new Error("Enquiry not found.");
+  if (t.status !== "open") throw new Error("This enquiry is closed.");
+  return t;
+};
+
+/** Records a follow-up call and sets the next follow-up date. */
+export async function addFollowUp(id: string, note: string, nextDate: string): Promise<void> {
+  await delay();
+  const t = openEnquiry(id);
+  if (!note.trim()) throw new Error("Add a note.");
+  if (!nextDate) throw new Error("Choose the next follow-up date.");
+  t.followUpDate = nextDate;
+  addNote(id, "follow_up", note.trim(), nextDate);
+}
+
+export async function closeEnquiry(id: string, note: string): Promise<void> {
+  await delay();
+  const t = openEnquiry(id);
   t.status = "completed";
   t.closedAt = new Date().toISOString();
+  t.followUpDate = null;
+  addNote(id, "closed", note.trim() || "Closed.");
+}
+
+/**
+ * Office staff or an admin correct the items on a ticket after it's closed.
+ * Replaces the ticket's totals and records who changed them.
+ */
+export async function correctTicketItems(id: string, rows: { itemId: string; quantity: number }[]): Promise<void> {
+  await delay(300);
+  const t = db.tickets.find((x) => x.id === id);
+  if (!t || t.type === "enquiry") throw new Error("Ticket not found");
+  for (let i = db.ticketItems.length - 1; i >= 0; i--) if (db.ticketItems[i].ticketId === id) db.ticketItems.splice(i, 1);
+  addTicketItems(id, rows);
+  t.itemsEditedBy = ME;
+  t.itemsEditedAt = new Date().toISOString();
 }
 
 export async function cancelTicket(id: string): Promise<void> {
@@ -268,7 +388,8 @@ export async function cancelTicket(id: string): Promise<void> {
   const t = db.tickets.find((x) => x.id === id);
   if (!t) throw new Error("Ticket not found");
   if (t.status === "in_progress") throw new Error("Work is in progress. Ask the field staff to finish the visit first.");
-  if (t.status === "completed") throw new Error("Completed tickets can't be cancelled.");
+  if (t.status === "completed") throw new Error("Completed jobs can't be cancelled.");
   t.status = "cancelled";
   t.closedAt = new Date().toISOString();
+  t.followUpDate = null;
 }
