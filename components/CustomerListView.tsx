@@ -143,12 +143,12 @@ function CustomerList({ basePath }: { basePath: string }) {
               </p>
 
               {/* Phone: cards */}
-              <div className="grid gap-3 lg:hidden">
+              <div className="grid grid-cols-1 gap-3 lg:hidden">
                 {visible.map((c) => (
                   <Link
                     key={c.id}
                     href={`${basePath}/${c.id}`}
-                    className="flex gap-3 rounded-2xl border border-line bg-surface p-4 active:bg-surface-2"
+                    className="flex min-w-0 gap-3 rounded-2xl border border-line bg-surface p-4 active:bg-surface-2"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">

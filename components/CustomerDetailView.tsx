@@ -190,12 +190,12 @@ export function CustomerDetailView({
             }
           />
         ) : (
-          <div className="grid gap-3">
+          <div className="grid grid-cols-1 gap-3">
             {customer.tickets.map((t) => (
               <Link
                 key={t.id}
                 href={`${ticketBasePath}/${t.id}`}
-                className="flex gap-3 rounded-2xl border border-line bg-surface p-4 active:bg-surface-2 lg:hover:bg-surface-2"
+                className="flex min-w-0 gap-3 rounded-2xl border border-line bg-surface p-4 active:bg-surface-2 lg:hover:bg-surface-2"
               >
                 <TicketTypeIcon type={t.type} />
                 <div className="min-w-0 flex-1">

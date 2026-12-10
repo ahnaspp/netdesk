@@ -109,7 +109,7 @@ export default function MyJobsPage() {
               {working.length > 0 && (
                 <>
                   <SectionTitle>Onsite now</SectionTitle>
-                  <div className="grid gap-3 lg:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
                     {working.map((t) => (
                       <TicketCard key={t.id} ticket={t} />
                     ))}
@@ -119,7 +119,7 @@ export default function MyJobsPage() {
               {todo.length > 0 && (
                 <>
                   <SectionTitle>Assigned to you</SectionTitle>
-                  <div className="grid gap-3 lg:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
                     {todo.map((t) => (
                       <TicketCard key={t.id} ticket={t} />
                     ))}
@@ -135,7 +135,7 @@ export default function MyJobsPage() {
             body="Jobs you complete will be listed here."
           />
         ) : (
-          <div className="mt-4 grid gap-3 lg:grid-cols-2">
+          <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2">
             {done.map((t) => (
               <TicketCard key={t.id} ticket={t} />
             ))}

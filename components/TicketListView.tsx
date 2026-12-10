@@ -333,7 +333,7 @@ function TicketList({ basePath, canCreate, staffFilter }: Props) {
           ) : (
             <>
               {/* Phone: cards */}
-              <div className="grid gap-3 lg:hidden">
+              <div className="grid grid-cols-1 gap-3 lg:hidden">
                 {filtered.map((t) => (
                   <TicketListCard key={t.id} ticket={t} href={`${basePath}/${t.id}`} />
                 ))}
@@ -412,7 +412,7 @@ function TicketListCard({ ticket: t, href }: { ticket: OfficeTicket; href: strin
   return (
     <Link
       href={href}
-      className={`flex gap-3 rounded-2xl border bg-surface p-4 active:bg-surface-2 ${attention ? "border-amber/60" : "border-line"}`}
+      className={`flex min-w-0 gap-3 rounded-2xl border bg-surface p-4 active:bg-surface-2 ${attention ? "border-amber/60" : "border-line"}`}
     >
       <TicketTypeIcon type={t.type} />
       <div className="min-w-0 flex-1">

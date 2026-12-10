@@ -109,7 +109,7 @@ export default function StaffListPage() {
             />
           ) : (
             <>
-              <div className="grid gap-3 lg:hidden">
+              <div className="grid grid-cols-1 gap-3 lg:hidden">
                 {filtered.map((s) => (
                   <Link
                     key={s.id}

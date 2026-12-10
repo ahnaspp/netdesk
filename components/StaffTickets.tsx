@@ -132,7 +132,7 @@ function Stat({ label, value, warn }: { label: string; value: number | undefined
 
 function List({ tickets }: { tickets: TicketSummary[] }) {
   return (
-    <div className="grid gap-3 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
       {tickets.map((t) => (
         <TicketRow key={t.id} t={t} />
       ))}
@@ -145,7 +145,7 @@ function TicketRow({ t }: { t: TicketSummary }) {
   return (
     <Link
       href={`/admin/tickets/${t.id}`}
-      className={`flex gap-3 rounded-2xl border bg-surface p-4 active:bg-surface-2 lg:hover:bg-surface-2 ${
+      className={`flex min-w-0 gap-3 rounded-2xl border bg-surface p-4 active:bg-surface-2 lg:hover:bg-surface-2 ${
         t.status === "in_progress" ? "border-primary ring-1 ring-primary" : "border-line"
       }`}
     >
