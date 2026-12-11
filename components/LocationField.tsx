@@ -19,7 +19,20 @@ const LeafletMap = dynamic(() => import("@/components/LeafletMap").then((m) => m
  * a map, paste a Google Maps link or coordinates (for example a location the
  * customer shared on WhatsApp), or use their own position when on site.
  */
-export function LocationField({ value, onChange }: { value: LatLng | null; onChange: (v: LatLng | null) => void }) {
+export function LocationField({
+  value,
+  onChange,
+  label = "Location on map",
+  place = "house",
+  optional = true,
+}: {
+  value: LatLng | null;
+  onChange: (v: LatLng | null) => void;
+  label?: string;
+  /** What the pin marks, used in hints: "house", "exchange". */
+  place?: string;
+  optional?: boolean;
+}) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [draft, setDraft] = useState<LatLng | null>(value);
   const [pasteOpen, setPasteOpen] = useState(false);
@@ -43,8 +56,8 @@ export function LocationField({ value, onChange }: { value: LatLng | null; onCha
       const here = { lat: Math.round(p.lat * 1e6) / 1e6, lng: Math.round(p.lng * 1e6) / 1e6 };
       const message =
         p.accuracy > 100
-          ? `Approximate (about ${p.accuracy} m). Drag the pin onto the house.`
-          : "Check the pin is on the house, then save.";
+          ? `Approximate (about ${p.accuracy} m). Drag the pin onto the ${place}.`
+          : `Check the pin is on the ${place}, then save.`;
       if (thenOpen) openPicker(here, message);
       else {
         setDraft(here);
@@ -68,13 +81,13 @@ export function LocationField({ value, onChange }: { value: LatLng | null; onCha
     if (!p) return setError("No location found. Paste a Google Maps link or coordinates like 11.2357, 76.0512.");
     setPasteText("");
     setPasteOpen(false);
-    openPicker(p, "Check the pin is on the house, then save.");
+    openPicker(p, `Check the pin is on the ${place}, then save.`);
   };
 
   return (
     <div>
       <p className="text-[15px] font-medium">
-        Location on map <span className="font-normal text-muted">(optional)</span>
+        {label} {optional && <span className="font-normal text-muted">(optional)</span>}
       </p>
 
       {value ? (
@@ -120,7 +133,7 @@ export function LocationField({ value, onChange }: { value: LatLng | null; onCha
               <MapPin className="size-5 text-primary" /> Pick on map
             </Button>
             <Button type="button" variant="secondary" loading={locating} onClick={() => locateMe(true)}>
-              {!locating && <Crosshair className="size-5 text-primary" />} I&rsquo;m at the house
+              {!locating && <Crosshair className="size-5 text-primary" />} I&rsquo;m at the {place}
             </Button>
           </div>
           {pasteOpen ? (
@@ -168,6 +181,7 @@ export function LocationField({ value, onChange }: { value: LatLng | null; onCha
 
       {pickerOpen && (
         <MapPickerOverlay
+          place={place}
           draft={draft}
           note={note}
           error={error}
@@ -193,6 +207,7 @@ export function LocationField({ value, onChange }: { value: LatLng | null; onCha
 }
 
 function MapPickerOverlay({
+  place = "house",
   draft,
   note,
   error,
@@ -202,6 +217,7 @@ function MapPickerOverlay({
   onCancel,
   onSave,
 }: {
+  place?: string;
   draft: LatLng | null;
   note: string | null;
   error: string | null;
@@ -244,7 +260,7 @@ function MapPickerOverlay({
         <div className="min-w-0 flex-1 py-2">
           <p className="text-[17px] font-semibold">Pick location</p>
           <p className="truncate text-sm text-muted">
-            {note ?? (draft ? "Drag the pin or tap to move it." : "Tap the map on the customer's house.")}
+            {note ?? (draft ? "Drag the pin or tap to move it." : `Tap the map on the ${place === "house" ? "customer's house" : place}.`)}
           </p>
         </div>
       </div>

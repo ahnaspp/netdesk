@@ -11,6 +11,7 @@ import { StaffForm, PasswordField, generatePassword } from "@/components/StaffFo
 import { BottomSheet } from "@/components/BottomSheet";
 import { Avatar } from "@/components/Avatar";
 import { StaffTickets } from "@/components/StaffTickets";
+import { AttendanceChip, StaffAttendance } from "@/components/StaffAttendance";
 import { Button, Card, ErrorNote } from "@/components/ui";
 
 export default function EditStaffPage() {
@@ -22,7 +23,7 @@ export default function EditStaffPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Field staff open on their tickets; everyone else only has details.
-  const [tab, setTab] = useState<"tickets" | "details">("tickets");
+  const [tab, setTab] = useState<"tickets" | "attendance" | "details">("tickets");
   // Later this comes from the Supabase session.
   const isMe = id === DEMO_USERS.admin;
 
@@ -94,14 +95,20 @@ export default function EditStaffPage() {
               {staff.isActive ? "Active" : "Deactivated, can't sign in"}
               {staff.role === "field_staff" && staff.isActive && `, ${staff.openTickets} open jobs`}
             </p>
+            {staff.isActive && (
+              <div className="mt-1">
+                <AttendanceChip attendance={staff.attendance} />
+              </div>
+            )}
           </div>
         </div>
 
         {staff.role === "field_staff" && (
-          <div className="mb-4 grid grid-cols-2 border-b border-line" role="tablist">
+          <div className="mb-4 grid grid-cols-3 border-b border-line" role="tablist">
             {(
               [
                 ["tickets", "Jobs"],
+                ["attendance", "Attendance"],
                 ["details", "Details"],
               ] as const
             ).map(([key, label]) => (
@@ -125,6 +132,15 @@ export default function EditStaffPage() {
 
         {staff.role === "field_staff" && tab === "tickets" ? (
           <StaffTickets staffId={staff.id} firstName={first} />
+        ) : staff.role === "field_staff" && tab === "attendance" ? (
+          <StaffAttendance
+            staffId={staff.id}
+            firstName={first}
+            onChange={() => {
+              setNotice(`${first} marked offline.`);
+              load();
+            }}
+          />
         ) : (
           <>
             <StaffForm

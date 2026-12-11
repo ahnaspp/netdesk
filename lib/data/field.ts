@@ -6,8 +6,19 @@
 // No page or component needs to change.
 
 import * as db from "@/lib/data/mock-data";
-import { addTicketItems, delay, detail, newId, normaliseOpticalPower, summarise } from "@/lib/data/shared";
-import type { GeoPoint, Item, LatLng, TicketDetail, TicketSummary, WorkLog } from "@/lib/types";
+import {
+  addTicketItems,
+  attendanceState,
+  checkRange,
+  delay,
+  detail,
+  newId,
+  normaliseOpticalPower,
+  summarise,
+  todayKey,
+  type AttendanceState,
+} from "@/lib/data/shared";
+import type { Area, Attendance, GeoPoint, Item, LatLng, TicketDetail, TicketSummary, WorkLog } from "@/lib/types";
 
 const ME = db.DEMO_USERS.field;
 
@@ -33,6 +44,7 @@ export async function getActiveItems(): Promise<Item[]> {
 /** Marks the staff member onsite: records the time and their location. */
 export async function startWork(ticketId: string, location: GeoPoint): Promise<void> {
   await delay();
+  if (attendanceState(ME).state !== "online") throw new Error("Go online first.");
   const t = db.tickets.find((x) => x.id === ticketId);
   if (!t) throw new Error("Ticket not found");
   if (db.workLogs.some((l) => l.ticketId === ticketId && l.endTime === null)) {
@@ -139,4 +151,61 @@ export async function getTodaySummary(): Promise<TodaySummary> {
     visitsToday: finishedToday.length,
     avgOnsiteMinutes: finishedToday.length ? Math.round(totalMinutes / finishedToday.length) : null,
   };
+}
+
+// Attendance ----------------------------------------------------------------
+
+export interface MyAttendance {
+  state: AttendanceState;
+  record: Attendance | null;
+  /** The staff member's area (exchange) and its range. */
+  area: Area | null;
+}
+
+export async function getMyAttendance(): Promise<MyAttendance> {
+  await delay(150);
+  const me = db.staff.find((s) => s.id === ME)!;
+  return { ...attendanceState(ME), area: db.areas.find((a) => a.id === me.areaId) ?? null };
+}
+
+const myArea = () => {
+  const me = db.staff.find((s) => s.id === ME)!;
+  const area = db.areas.find((a) => a.id === me.areaId);
+  if (!area) throw new Error("You don't have an area yet. Ask your admin.");
+  return area;
+};
+
+/** Starts the working day. Once a day, within range of the staff member's exchange. */
+export async function goOnline(location: GeoPoint): Promise<void> {
+  await delay(400);
+  const { state } = attendanceState(ME);
+  if (state === "online") throw new Error("You're already online.");
+  if (state === "ended") throw new Error("Your day has ended. Go online again tomorrow.");
+  checkRange(myArea(), location, "online");
+  db.attendance.push({
+    id: newId("att"),
+    staffId: ME,
+    date: todayKey(),
+    onlineAt: new Date().toISOString(),
+    onlineLocation: location,
+    offlineAt: null,
+    offlineLocation: null,
+    offlineBy: null,
+  });
+}
+
+/** Ends the working day, within range of the exchange and with no visit in progress. */
+export async function goOffline(location: GeoPoint): Promise<void> {
+  await delay(400);
+  const { state, record } = attendanceState(ME);
+  if (state !== "online" || !record) throw new Error("You're not online.");
+  const onsite = db.workLogs.find((l) => l.staffId === ME && l.endTime === null);
+  if (onsite) {
+    const t = db.tickets.find((x) => x.id === onsite.ticketId);
+    throw new Error(`Finish work on ${t?.ticketNo ?? "your current job"} first.`);
+  }
+  checkRange(myArea(), location, "offline");
+  record.offlineAt = new Date().toISOString();
+  record.offlineLocation = location;
+  record.offlineBy = ME;
 }

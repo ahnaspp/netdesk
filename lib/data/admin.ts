@@ -7,12 +7,31 @@
 // Never call those from the browser, and never expose the service role key.
 
 import * as db from "@/lib/data/mock-data";
-import { delay, newId, profile, summarise, type StaffProfile } from "@/lib/data/shared";
-import type { Area, IssueType, Item, ItemUnit, Plan, Role, TicketSummary } from "@/lib/types";
+import { attendanceState, delay, newId, profile, summarise, todayKey, type StaffProfile } from "@/lib/data/shared";
+import type { Area, Attendance, IssueType, Item, ItemUnit, LatLng, Plan, Role, TicketSummary } from "@/lib/types";
 
 const ME = db.DEMO_USERS.admin;
 
-export type StaffRow = StaffProfile & { openTickets: number; workingNow: boolean };
+/**
+ * Field staff attendance at a glance: online now, offline (day ended),
+ * not online yet today, or still online from an earlier day (forgot to go offline).
+ */
+export type AttendanceStatus = "online" | "ended" | "not_started" | "forgot";
+
+export type StaffRow = StaffProfile & {
+  openTickets: number;
+  workingNow: boolean;
+  /** Field staff only. */
+  attendance: { status: AttendanceStatus; onlineAt: string | null } | null;
+};
+
+function attendanceOf(staffId: string): StaffRow["attendance"] {
+  const forgot = db.attendance.some((a) => a.staffId === staffId && !a.offlineAt && a.date < todayKey());
+  const { state, record } = attendanceState(staffId);
+  if (state === "online") return { status: "online", onlineAt: record!.onlineAt };
+  if (forgot) return { status: "forgot", onlineAt: null };
+  return { status: state, onlineAt: record?.onlineAt ?? null };
+}
 
 export interface StaffInput {
   fullName: string;
@@ -30,11 +49,15 @@ export const normalisePhone = (p: string) => p.replace(/\D/g, "").slice(-10);
 const clean = (s: string) => s.trim().replace(/\s+/g, " ");
 const sameName = (a: string, b: string) => clean(a).toLowerCase() === clean(b).toLowerCase();
 
-const row = (id: string): StaffRow => ({
-  ...profile(id),
-  openTickets: openTicketsFor(id).length,
-  workingNow: db.workLogs.some((l) => l.staffId === id && l.endTime === null),
-});
+const row = (id: string): StaffRow => {
+  const p = profile(id);
+  return {
+    ...p,
+    openTickets: openTicketsFor(id).length,
+    workingNow: db.workLogs.some((l) => l.staffId === id && l.endTime === null),
+    attendance: p.role === "field_staff" ? attendanceOf(id) : null,
+  };
+};
 
 const openTicketsFor = (staffId: string) =>
   db.tickets.filter((t) => t.assignedTo === staffId && (t.status === "assigned" || t.status === "in_progress"));
@@ -171,12 +194,19 @@ export async function listAreas(): Promise<AreaRow[]> {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export async function saveArea(id: string | null, name: string): Promise<void> {
+export async function saveArea(
+  id: string | null,
+  input: { name: string; exchange: LatLng | null; rangeKm: number },
+): Promise<void> {
   await delay(250);
-  if (!clean(name)) throw new Error("Enter the area name.");
-  if (db.areas.some((a) => sameName(a.name, name) && a.id !== id)) throw new Error("This area already exists.");
-  if (id) db.areas.find((a) => a.id === id)!.name = clean(name);
-  else db.areas.push({ id: newId("area"), name: clean(name) });
+  if (!clean(input.name)) throw new Error("Enter the area name.");
+  if (db.areas.some((a) => sameName(a.name, input.name) && a.id !== id)) throw new Error("This area already exists.");
+  if (!Number.isFinite(input.rangeKm) || input.rangeKm <= 0 || input.rangeKm > 50) {
+    throw new Error("Enter a range between 1 and 50 km.");
+  }
+  const values = { name: clean(input.name), exchange: input.exchange, rangeKm: input.rangeKm };
+  if (id) Object.assign(db.areas.find((a) => a.id === id)!, values);
+  else db.areas.push({ id: newId("area"), ...values });
 }
 
 /** Areas can only be deleted while no customer or staff member uses them. */
@@ -243,4 +273,74 @@ export async function savePlan(id: string | null, input: { name: string; isActiv
   if (db.plans.some((p) => sameName(p.name, input.name) && p.id !== id)) throw new Error("This plan already exists.");
   if (id) Object.assign(db.plans.find((p) => p.id === id)!, { name: clean(input.name), isActive: input.isActive });
   else db.plans.push({ id: newId("plan"), name: clean(input.name), isActive: true });
+}
+
+// Attendance ----------------------------------------------------------------
+
+/** One recorded point in a field staff member's day, in time order. */
+export type DayEvent = {
+  kind: "online" | "onsite" | "finished" | "offline";
+  at: string;
+  /** Null only when the admin marked them offline. */
+  location: LatLng | null;
+  ticketId?: string;
+  ticketNo?: string;
+  customerName?: string;
+  outcome?: "completed" | "revisit" | null;
+};
+
+export type AttendanceRow = Attendance & { offlineByName: string | null; byAdmin: boolean; events: DayEvent[] };
+
+/** Online, each job visit (onsite and finished) and offline, for one day. */
+function dayEvents(a: Attendance): DayEvent[] {
+  const from = a.onlineAt;
+  const to = a.offlineAt ?? new Date().toISOString();
+  const events: DayEvent[] = [{ kind: "online", at: a.onlineAt, location: a.onlineLocation }];
+  for (const l of db.workLogs) {
+    if (l.staffId !== a.staffId || l.startTime < from || l.startTime > to) continue;
+    const t = db.tickets.find((x) => x.id === l.ticketId);
+    const c = t ? db.customers.find((x) => x.id === t.customerId) : undefined;
+    const job = { ticketId: l.ticketId, ticketNo: t?.ticketNo, customerName: c?.name };
+    events.push({ kind: "onsite", at: l.startTime, location: l.start, ...job });
+    if (l.endTime) events.push({ kind: "finished", at: l.endTime, location: l.end, outcome: l.outcome, ...job });
+  }
+  if (a.offlineAt) events.push({ kind: "offline", at: a.offlineAt, location: a.offlineLocation });
+  return events.sort((x, y) => x.at.localeCompare(y.at));
+}
+
+/** A field staff member's attendance for recent days, newest first. */
+export async function listAttendance(staffId: string, days = 30): Promise<AttendanceRow[]> {
+  await delay(200);
+  const from = new Date();
+  from.setDate(from.getDate() - days);
+  const pad = (n: number) => n.toString().padStart(2, "0");
+  const fromKey = `${from.getFullYear()}-${pad(from.getMonth() + 1)}-${pad(from.getDate())}`;
+  return db.attendance
+    .filter((a) => a.staffId === staffId && a.date >= fromKey)
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .map((a) => ({
+      ...a,
+      offlineByName: a.offlineBy ? (db.staff.find((s) => s.id === a.offlineBy)?.fullName ?? null) : null,
+      byAdmin: Boolean(a.offlineBy && a.offlineBy !== a.staffId),
+      events: dayEvents(a),
+    }));
+}
+
+/**
+ * Ends a day for a field staff member who forgot to go offline. Records the
+ * time the admin did it and who did it; no location.
+ */
+export async function markOffline(attendanceId: string): Promise<void> {
+  await delay(300);
+  const a = db.attendance.find((x) => x.id === attendanceId);
+  if (!a) throw new Error("Attendance not found.");
+  if (a.offlineAt) throw new Error("Already offline.");
+  const onsite = db.workLogs.find((l) => l.staffId === a.staffId && l.endTime === null);
+  if (onsite && a.date === todayKey()) {
+    const t = db.tickets.find((x) => x.id === onsite.ticketId);
+    throw new Error(`They're onsite on ${t?.ticketNo ?? "a job"}. Try again after the visit.`);
+  }
+  a.offlineAt = new Date().toISOString();
+  a.offlineLocation = null;
+  a.offlineBy = ME;
 }

@@ -6,7 +6,7 @@
 // office user here; with Supabase it comes from the signed-in user.
 
 import * as db from "@/lib/data/mock-data";
-import { addTicketItems, delay, detail, newId, profile, summarise, type StaffProfile } from "@/lib/data/shared";
+import { addTicketItems, attendanceState, delay, detail, newId, profile, summarise, type StaffProfile } from "@/lib/data/shared";
 import type {
   Area,
   Customer,
@@ -33,7 +33,7 @@ export type OfficeTicketDetail = TicketDetail & {
   /** Linked enquiry or installation, for "Converted to" / "From enquiry". */
   linked: { id: string; ticketNo: string } | null;
 };
-export type FieldStaffOption = StaffProfile & { openTickets: number; workingNow: boolean };
+export type FieldStaffOption = StaffProfile & { openTickets: number; workingNow: boolean; online: boolean };
 
 const withAssignee = (t: TicketSummary): OfficeTicket => ({
   ...t,
@@ -195,6 +195,7 @@ export async function getFieldStaff(areaId?: string): Promise<FieldStaffOption[]
         (t) => t.assignedTo === s.id && (t.status === "assigned" || t.status === "in_progress"),
       ).length,
       workingNow: db.workLogs.some((l) => l.staffId === s.id && l.endTime === null),
+      online: attendanceState(s.id).state === "online",
     }))
     .sort(
       (a, b) =>

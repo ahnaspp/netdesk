@@ -10,6 +10,7 @@ import type { Role } from "@/lib/types";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState, SkeletonList } from "@/components/ui";
 import { Avatar } from "@/components/Avatar";
+import { AttendanceChip } from "@/components/StaffAttendance";
 
 type Filter = "all" | Role | "inactive";
 
@@ -129,7 +130,8 @@ export default function StaffListPage() {
                         )}
                       </p>
                       {s.role === "field_staff" && s.isActive && (
-                        <p className="mt-1 text-sm text-muted">
+                        <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
+                          <AttendanceChip attendance={s.attendance} />
                           {s.openTickets === 1 ? "1 open job" : `${s.openTickets} open jobs`}
                         </p>
                       )}
@@ -148,7 +150,7 @@ export default function StaffListPage() {
                       <th className="px-4 py-3 font-medium">Role</th>
                       <th className="px-4 py-3 font-medium">Area</th>
                       <th className="px-4 py-3 font-medium">Mobile</th>
-                      <th className="px-4 py-3 font-medium">Email</th>
+                      <th className="px-4 py-3 font-medium">Today</th>
                       <th className="px-4 py-3 text-right font-medium">Open tickets</th>
                     </tr>
                   </thead>
@@ -165,7 +167,13 @@ export default function StaffListPage() {
                         <td className="px-4 py-3">{roleLabel[s.role]}</td>
                         <td className="px-4 py-3 text-muted">{s.areaName ?? "–"}</td>
                         <td className="px-4 py-3 tabular-nums">{s.phone}</td>
-                        <td className="px-4 py-3 text-muted">{s.email ?? "–"}</td>
+                        <td className="px-4 py-3">
+                          {s.role === "field_staff" && s.isActive ? (
+                            <AttendanceChip attendance={s.attendance} />
+                          ) : (
+                            <span className="text-muted">–</span>
+                          )}
+                        </td>
                         <td className="px-4 py-3 text-right tabular-nums">
                           {s.role === "field_staff" ? s.openTickets : <span className="text-muted">–</span>}
                         </td>

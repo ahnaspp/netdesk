@@ -2,26 +2,29 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ClipboardCheck, RotateCw } from "lucide-react";
-import { getMyTickets, getTodaySummary, type TodaySummary } from "@/lib/data/field";
+import { getMyAttendance, getMyTickets, getTodaySummary, type MyAttendance, type TodaySummary } from "@/lib/data/field";
 import type { TicketSummary } from "@/lib/types";
 import { PageHeader } from "@/components/PageHeader";
 import { TicketCard } from "@/components/TicketCard";
 import { EmptyState, SectionTitle, SkeletonList } from "@/components/ui";
+import { DayEnded, OnlineBar, StartDay } from "@/components/Attendance";
 
 type Tab = "todo" | "done";
 
 export default function MyJobsPage() {
   const [tickets, setTickets] = useState<TicketSummary[] | null>(null);
   const [summary, setSummary] = useState<TodaySummary | null>(null);
+  const [attendance, setAttendance] = useState<MyAttendance | null>(null);
   const [tab, setTab] = useState<Tab>("todo");
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
     setRefreshing(true);
     try {
-      const [t, s] = await Promise.all([getMyTickets(), getTodaySummary()]);
+      const [t, s, a] = await Promise.all([getMyTickets(), getTodaySummary(), getMyAttendance()]);
       setTickets(t);
       setSummary(s);
+      setAttendance(a);
     } finally {
       setRefreshing(false);
     }
@@ -69,77 +72,95 @@ export default function MyJobsPage() {
       />
 
       <div className="mx-auto max-w-3xl px-4 pt-4 lg:px-6">
-        <TodayStats summary={summary} />
-
-        <div className="mt-4 grid grid-cols-2 rounded-xl bg-surface-2 p-1 lg:max-w-sm" role="tablist">
-          {(
-            [
-              ["todo", "To do", working.length + todo.length],
-              ["done", "Completed", done.length],
-            ] as const
-          ).map(([key, label, count]) => (
-            <button
-              key={key}
-              role="tab"
-              aria-selected={tab === key}
-              onClick={() => setTab(key)}
-              className={`min-h-10 rounded-lg text-[15px] font-semibold transition ${
-                tab === key ? "bg-surface text-ink shadow-sm" : "text-muted"
-              }`}
-            >
-              {label}
-              {tickets && <span className="ml-1.5 tabular-nums text-muted">{count}</span>}
-            </button>
-          ))}
-        </div>
-
-        {!tickets ? (
-          <div className="mt-4">
-            <SkeletonList />
-          </div>
-        ) : tab === "todo" ? (
-          working.length + todo.length === 0 ? (
-            <EmptyState
-              icon={<ClipboardCheck className="size-8" />}
-              title="No jobs right now"
-              body="New jobs will show up here."
-            />
-          ) : (
-            <>
-              {working.length > 0 && (
-                <>
-                  <SectionTitle>Onsite now</SectionTitle>
-                  <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-                    {working.map((t) => (
-                      <TicketCard key={t.id} ticket={t} />
-                    ))}
-                  </div>
-                </>
-              )}
-              {todo.length > 0 && (
-                <>
-                  <SectionTitle>Assigned to you</SectionTitle>
-                  <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-                    {todo.map((t) => (
-                      <TicketCard key={t.id} ticket={t} />
-                    ))}
-                  </div>
-                </>
-              )}
-            </>
-          )
-        ) : done.length === 0 ? (
-          <EmptyState
-            icon={<ClipboardCheck className="size-8" />}
-            title="Nothing completed yet"
-            body="Jobs you complete will be listed here."
-          />
+        {!attendance ? (
+          <div className="h-48 animate-pulse rounded-3xl border border-line bg-surface" />
+        ) : attendance.state === "not_started" ? (
+          <StartDay attendance={attendance} onDone={load} />
+        ) : attendance.state === "ended" ? (
+          <>
+            <DayEnded attendance={attendance} />
+            <div className="mt-4">
+              <TodayStats summary={summary} />
+            </div>
+          </>
         ) : (
-          <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2">
-            {done.map((t) => (
-              <TicketCard key={t.id} ticket={t} />
-            ))}
-          </div>
+          <>
+            <OnlineBar attendance={attendance} onDone={load} />
+            <div className="mt-4">
+              <TodayStats summary={summary} />
+            </div>
+
+            <div className="mt-4 grid grid-cols-2 rounded-xl bg-surface-2 p-1 lg:max-w-sm" role="tablist">
+              {(
+                [
+                  ["todo", "To do", working.length + todo.length],
+                  ["done", "Completed", done.length],
+                ] as const
+              ).map(([key, label, count]) => (
+                <button
+                  key={key}
+                  role="tab"
+                  aria-selected={tab === key}
+                  onClick={() => setTab(key)}
+                  className={`min-h-10 rounded-lg text-[15px] font-semibold transition ${
+                    tab === key ? "bg-surface text-ink shadow-sm" : "text-muted"
+                  }`}
+                >
+                  {label}
+                  {tickets && <span className="ml-1.5 tabular-nums text-muted">{count}</span>}
+                </button>
+              ))}
+            </div>
+
+            {!tickets ? (
+              <div className="mt-4">
+                <SkeletonList />
+              </div>
+            ) : tab === "todo" ? (
+              working.length + todo.length === 0 ? (
+                <EmptyState
+                  icon={<ClipboardCheck className="size-8" />}
+                  title="No jobs right now"
+                  body="New jobs will show up here."
+                />
+              ) : (
+                <>
+                  {working.length > 0 && (
+                    <>
+                      <SectionTitle>Onsite now</SectionTitle>
+                      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                        {working.map((t) => (
+                          <TicketCard key={t.id} ticket={t} />
+                        ))}
+                      </div>
+                    </>
+                  )}
+                  {todo.length > 0 && (
+                    <>
+                      <SectionTitle>Assigned to you</SectionTitle>
+                      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                        {todo.map((t) => (
+                          <TicketCard key={t.id} ticket={t} />
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </>
+              )
+            ) : done.length === 0 ? (
+              <EmptyState
+                icon={<ClipboardCheck className="size-8" />}
+                title="Nothing completed yet"
+                body="Jobs you complete will be listed here."
+              />
+            ) : (
+              <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2">
+                {done.map((t) => (
+                  <TicketCard key={t.id} ticket={t} />
+                ))}
+              </div>
+            )}
+          </>
         )}
       </div>
     </>

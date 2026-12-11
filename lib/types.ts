@@ -8,9 +8,28 @@ export type TicketType = "installation" | "complaint" | "enquiry";
 export type TicketStatus = "open" | "assigned" | "in_progress" | "completed" | "cancelled";
 export type ItemUnit = "nos" | "m";
 
+/** A service area, named after its BSNL exchange. */
 export interface Area {
   id: string;
   name: string;
+  /** Location of the exchange office. Field staff go online and offline within range of it. */
+  exchange: LatLng | null;
+  /** How far from the exchange field staff can go online or offline, in km. */
+  rangeKm: number;
+}
+
+/** One field staff member's working day: online once, offline once. */
+export interface Attendance {
+  id: string;
+  staffId: string;
+  /** The working day, YYYY-MM-DD. */
+  date: string;
+  onlineAt: string;
+  onlineLocation: GeoPoint;
+  offlineAt: string | null;
+  offlineLocation: GeoPoint | null;
+  /** Who ended the day: the staff member, or an admin when they forgot. */
+  offlineBy: string | null;
 }
 
 export interface Staff {

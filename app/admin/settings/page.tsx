@@ -14,7 +14,8 @@ import {
   saveItem,
   type AreaRow,
 } from "@/lib/data/admin";
-import type { IssueType, Item, ItemUnit, Plan } from "@/lib/types";
+import type { IssueType, Item, ItemUnit, LatLng, Plan } from "@/lib/types";
+import { LocationField } from "@/components/LocationField";
 import { PageHeader } from "@/components/PageHeader";
 import { BottomSheet } from "@/components/BottomSheet";
 import { inputCls } from "@/components/StaffForm";
@@ -31,7 +32,7 @@ const TABS: { key: Tab; label: string }[] = [
 
 /** What the edit sheet is working on. id null means adding a new one. */
 type Editing =
-  | { kind: "areas"; id: string | null; name: string }
+  | { kind: "areas"; id: string | null; name: string; exchange: LatLng | null; rangeKm: string }
   | { kind: "items"; id: string | null; name: string; unit: ItemUnit; isActive: boolean }
   | { kind: "issues"; id: string | null; name: string; isActive: boolean }
   | { kind: "plans"; id: string | null; name: string; isActive: boolean };
@@ -66,7 +67,7 @@ export default function SettingsPage() {
   const add = () =>
     open(
       tab === "areas"
-        ? { kind: "areas", id: null, name: "" }
+        ? { kind: "areas", id: null, name: "", exchange: null, rangeKm: "5" }
         : tab === "items"
           ? { kind: "items", id: null, name: "", unit: "nos", isActive: true }
           : tab === "plans"
@@ -93,7 +94,12 @@ export default function SettingsPage() {
     if (!editing) return;
     const name = editing.name.trim();
     const verb = editing.id ? "saved" : "added";
-    if (editing.kind === "areas") return run(() => saveArea(editing.id, name), `${name} ${verb}.`);
+    if (editing.kind === "areas") {
+      return run(
+        () => saveArea(editing.id, { name, exchange: editing.exchange, rangeKm: Number(editing.rangeKm) }),
+        `${name} ${verb}.`,
+      );
+    }
     if (editing.kind === "items") {
       return run(
         () => saveItem(editing.id, { name, unit: editing.unit, isActive: editing.isActive }),
@@ -146,8 +152,15 @@ export default function SettingsPage() {
               <ListRow
                 key={a.id}
                 title={a.name}
-                subtitle={`${a.customers} customer${a.customers === 1 ? "" : "s"}, ${a.fieldStaff} field staff`}
-                onClick={() => open({ kind: "areas", id: a.id, name: a.name })}
+                subtitle={
+                  a.exchange
+                    ? `${a.customers} customer${a.customers === 1 ? "" : "s"}, ${a.fieldStaff} field staff, ${a.rangeKm} km range`
+                    : "Exchange location not set"
+                }
+                warn={!a.exchange}
+                onClick={() =>
+                  open({ kind: "areas", id: a.id, name: a.name, exchange: a.exchange, rangeKm: String(a.rangeKm) })
+                }
               />
             ))}
           {tab === "items" &&
@@ -218,6 +231,30 @@ export default function SettingsPage() {
                 }
               />
             </label>
+
+            {editing.kind === "areas" && (
+              <>
+                <div className="mt-4">
+                  <LocationField
+                    label="Exchange location"
+                    place="exchange"
+                    optional={false}
+                    value={editing.exchange}
+                    onChange={(v) => setEditing({ ...editing, exchange: v })}
+                  />
+                </div>
+                <label className="mt-4 block">
+                  <span className="text-[15px] font-medium">Range (km)</span>
+                  <input
+                    value={editing.rangeKm}
+                    onChange={(e) => setEditing({ ...editing, rangeKm: e.target.value.replace(/[^0-9.]/g, "") })}
+                    inputMode="decimal"
+                    className={inputCls}
+                  />
+                  <span className="mt-1 block text-sm text-muted">Field staff go online and offline within this range.</span>
+                </label>
+              </>
+            )}
 
             {editing.kind === "items" && (
               <fieldset className="mt-4">
@@ -294,18 +331,20 @@ function ListRow({
   title,
   subtitle,
   hidden,
+  warn,
   onClick,
 }: {
   title: string;
   subtitle?: string;
   hidden?: boolean;
+  warn?: boolean;
   onClick: () => void;
 }) {
   return (
     <button type="button" onClick={onClick} className="flex w-full items-center gap-3 px-4 py-3.5 text-left active:bg-surface-2 lg:hover:bg-surface-2">
       <span className="min-w-0 flex-1">
         <span className={`block font-semibold ${hidden ? "text-muted" : ""}`}>{title}</span>
-        {subtitle && <span className="block text-sm text-muted">{subtitle}</span>}
+        {subtitle && <span className={`block text-sm ${warn ? "font-medium text-amber" : "text-muted"}`}>{subtitle}</span>}
       </span>
       {hidden && <span className="rounded-full bg-surface-2 px-2.5 py-1 text-xs font-semibold text-muted">Not in use</span>}
       <ChevronRight className="size-5 shrink-0 text-muted/60" />

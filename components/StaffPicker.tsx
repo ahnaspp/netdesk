@@ -101,7 +101,15 @@ function Option({
     >
       <Radio on={selected} />
       <span className="min-w-0 flex-1">
-        <span className="block font-semibold">{s.fullName}</span>
+        <span className="flex items-center gap-2">
+          <span className="truncate font-semibold">{s.fullName}</span>
+          <span
+            className={`flex shrink-0 items-center gap-1 text-xs font-semibold ${s.online ? "text-green" : "text-muted"}`}
+          >
+            <span className={`size-2 rounded-full ${s.online ? "bg-green" : "bg-line"}`} />
+            {s.online ? "Online" : "Offline"}
+          </span>
+        </span>
         <span className="block text-sm text-muted">
           {showArea && s.areaName ? `${s.areaName}, ` : ""}
           {load}

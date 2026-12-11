@@ -1,5 +1,6 @@
 import type {
   Area,
+  Attendance,
   Customer,
   EnquiryNote,
   IssueType,
@@ -15,6 +16,13 @@ import type {
 // so the screens always look current.
 
 const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
+/** A time on a given day: dayOffset 0 is today, -1 yesterday. */
+const atHour = (dayOffset: number, h: number, m = 0) => {
+  const d = new Date();
+  d.setDate(d.getDate() + dayOffset);
+  d.setHours(h, m, 0, 0);
+  return d.toISOString();
+};
 
 /** A date `offset` days from today (negative = in the past), as YYYY-MM-DD. */
 const dayFromToday = (offset: number) => {
@@ -24,10 +32,11 @@ const dayFromToday = (offset: number) => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
 
+// Exchange locations from Google Maps listings; confirm on site.
 export const areas: Area[] = [
-  { id: "area-1", name: "Areekode" },
-  { id: "area-2", name: "Edavannappara" },
-  { id: "area-3", name: "Kondotty" },
+  { id: "area-1", name: "Areekode", exchange: { lat: 11.2320443, lng: 76.0536826 }, rangeKm: 5 },
+  { id: "area-2", name: "Edavannappara", exchange: { lat: 11.2453278, lng: 75.9677315 }, rangeKm: 5 },
+  { id: "area-3", name: "Kondotty", exchange: { lat: 11.1521671, lng: 75.9586663 }, rangeKm: 5 },
 ];
 
 export const staff: Staff[] = [
@@ -124,7 +133,7 @@ export const customers: Customer[] = [
     location: { lat: 11.23741, lng: 76.05318 },
     planId: "plan-100",
     opticalPower: -19.2,
-    opticalPowerAt: hoursAgo(7.6),
+    opticalPowerAt: atHour(-1, 10, 45),
   }),
   customer({
     id: "c-2",
@@ -148,7 +157,7 @@ export const customers: Customer[] = [
     location: { lat: 11.23288, lng: 76.04869 },
     planId: "plan-100",
     opticalPower: -21.4,
-    opticalPowerAt: hoursAgo(27.2),
+    opticalPowerAt: atHour(-2, 15, 10),
   }),
   customer({
     id: "c-4",
@@ -159,7 +168,7 @@ export const customers: Customer[] = [
     location: { lat: 11.23963, lng: 76.04732 },
     planId: "plan-50",
     opticalPower: -17.8,
-    opticalPowerAt: hoursAgo(6.1),
+    opticalPowerAt: atHour(-1, 12, 50),
   }),
   customer({
     id: "c-5",
@@ -277,7 +286,7 @@ export const tickets: Ticket[] = [
     id: "t-1041",
     ticketNo: "CMP-1006",
     type: "complaint",
-    status: "in_progress",
+    status: "assigned",
     customerId: "c-2",
     issueTypeId: "issue-ont",
     description: "ONT power light blinking red since morning. Shop billing system is offline.",
@@ -317,9 +326,9 @@ export const tickets: Ticket[] = [
     issueTypeId: "issue-replacement",
     description: "ONT damaged by lightning. Replace unit.",
     assignedTo: "staff-field-1",
-    visitDate: dayFromToday(0),
-    createdAt: hoursAgo(10),
-    closedAt: hoursAgo(7.5),
+    visitDate: dayFromToday(-1),
+    createdAt: atHour(-1, 8, 20),
+    closedAt: atHour(-1, 11, 0),
     opticalPower: -19.2,
   }),
   ticket({
@@ -331,9 +340,9 @@ export const tickets: Ticket[] = [
     issueTypeId: "issue-no-signal",
     description: "No signal. Drop cable cut near the gate.",
     assignedTo: "staff-field-1",
-    visitDate: dayFromToday(-1),
-    createdAt: hoursAgo(30),
-    closedAt: hoursAgo(27),
+    visitDate: dayFromToday(-2),
+    createdAt: atHour(-3, 17, 0),
+    closedAt: atHour(-2, 15, 30),
     opticalPower: -21.4,
   }),
   // Installations
@@ -371,9 +380,9 @@ export const tickets: Ticket[] = [
     planId: "plan-50",
     description: "New connection.",
     assignedTo: "staff-field-1",
-    visitDate: dayFromToday(0),
-    createdAt: hoursAgo(9),
-    closedAt: hoursAgo(6),
+    visitDate: dayFromToday(-1),
+    createdAt: atHour(-2, 16, 0),
+    closedAt: atHour(-1, 13, 5),
     opticalPower: -17.8,
   }),
   // Enquiries
@@ -450,23 +459,12 @@ const point = (lat: number, lng: number): { lat: number; lng: number; accuracy: 
 
 export const workLogs: WorkLog[] = [
   {
-    id: "wl-1",
-    ticketId: "t-1041",
-    staffId: "staff-field-1",
-    startTime: hoursAgo(0.7),
-    start: point(11.23515, 76.05091),
-    endTime: null,
-    end: null,
-    outcome: null,
-    note: null,
-  },
-  {
     id: "wl-2",
     ticketId: "t-1037",
     staffId: "staff-field-1",
-    startTime: hoursAgo(7.4),
+    startTime: atHour(-1, 11, 40),
     start: point(11.23966, 76.04729),
-    endTime: hoursAgo(6),
+    endTime: atHour(-1, 13, 5),
     end: point(11.23961, 76.04735),
     outcome: "completed",
     note: null,
@@ -475,9 +473,9 @@ export const workLogs: WorkLog[] = [
     id: "wl-3",
     ticketId: "t-1035",
     staffId: "staff-field-1",
-    startTime: hoursAgo(8.3),
+    startTime: atHour(-1, 10, 10),
     start: point(11.23744, 76.05322),
-    endTime: hoursAgo(7.5),
+    endTime: atHour(-1, 11, 0),
     end: point(11.23739, 76.05315),
     outcome: "completed",
     note: "Replaced ONT, signal OK.",
@@ -486,9 +484,9 @@ export const workLogs: WorkLog[] = [
     id: "wl-4",
     ticketId: "t-1029",
     staffId: "staff-field-1",
-    startTime: hoursAgo(28.5),
+    startTime: atHour(-2, 14, 0),
     start: point(11.23291, 76.04866),
-    endTime: hoursAgo(27),
+    endTime: atHour(-2, 15, 30),
     end: point(11.23285, 76.04872),
     outcome: "completed",
     note: null,
@@ -513,4 +511,41 @@ export const ticketItems: TicketItem[] = [
   { id: "ti-4", ticketId: "t-1037", itemId: "item-ont", quantity: 1 },
   { id: "ti-5", ticketId: "t-1037", itemId: "item-white-box", quantity: 1 },
   { id: "ti-6", ticketId: "t-1037", itemId: "item-cable", quantity: 60 },
+];
+
+const near = (lat: number, lng: number) => ({ lat, lng, accuracy: 15 });
+
+// Arun hasn't started today (so the demo shows "Start your day"). Deepa is
+// online. Joseph forgot to go offline yesterday, for the admin to close.
+export const attendance: Attendance[] = [
+  ...[-3, -2, -1].map((d, i) => ({
+    id: `att-arun-${i}`,
+    staffId: "staff-field-1",
+    date: dayFromToday(d),
+    onlineAt: atHour(d, 8, 50 + i * 4),
+    onlineLocation: near(11.2324, 76.0531),
+    offlineAt: atHour(d, 18, 5 + i * 7),
+    offlineLocation: near(11.2318, 76.0539),
+    offlineBy: "staff-field-1",
+  })),
+  {
+    id: "att-deepa-0",
+    staffId: "staff-field-3",
+    date: dayFromToday(0),
+    onlineAt: atHour(0, 8, 47),
+    onlineLocation: near(11.2449, 75.9681),
+    offlineAt: null,
+    offlineLocation: null,
+    offlineBy: null,
+  },
+  {
+    id: "att-joseph-1",
+    staffId: "staff-field-4",
+    date: dayFromToday(-1),
+    onlineAt: atHour(-1, 9, 2),
+    onlineLocation: near(11.1525, 75.9583),
+    offlineAt: null,
+    offlineLocation: null,
+    offlineBy: null,
+  },
 ];

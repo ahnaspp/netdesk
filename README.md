@@ -23,7 +23,7 @@ Open http://localhost:3000 and sign in with any 10-digit mobile number and any p
 | Screen | Path |
 |---|---|
 | Login (mock) | `/login` |
-| **Field staff:** My jobs: today summary, onsite now, to do sorted by visit date, completed; each card tagged Complaint or Installation, with Go to location and Contact | `/field` |
+| **Field staff:** My jobs: Start your day (Go online) first, then today summary, onsite now, to do sorted by visit date, completed; each card tagged Complaint or Installation, with Go to location and Contact | `/field` |
 | Job page: visit date, call, directions, mark onsite; save or update the customer's map location; add optical power; Finish work with items used (for both "Job completed" and "Needs another visit") | `/field/tickets/[id]` |
 | Profile | `/field/profile` |
 | **Office:** Jobs, with Complaints, Installations and Enquiries tabs, search, status chips and area filter. Numbering: CMP-, INS-, ENQ- | `/office` |
@@ -34,9 +34,9 @@ Open http://localhost:3000 and sign in with any 10-digit mobile number and any p
 | Customer page: edit details, plan and map location; add a landline ID later; see their jobs; start a new one | `/office/customers/[id]` |
 | Profile | `/office/profile` |
 | **Admin:** Jobs, same as office plus a staff filter (no New, no convert) | `/admin` |
-| Staff list, add staff, staff page with Jobs and Details tabs | `/admin/staff` |
+| Staff list with today's attendance, add staff, staff page with Jobs, Attendance (mark offline) and Details tabs | `/admin/staff` |
 | Customers: same as office staff | `/admin/customers` |
-| Settings: areas, plans, items (count or meters) and complaint types | `/admin/settings` |
+| Settings: areas (exchange location and range), plans, items (count or meters) and complaint types | `/admin/settings` |
 | Profile | `/admin/profile` |
 
 Phones get a bottom tab bar; screens 1024px and wider get a left sidebar.
@@ -74,6 +74,16 @@ Mock data lives in memory, so it resets when the page is fully reloaded. Field a
 A customer's map location is optional. When one is saved, field staff get a working **Go to location** button that opens directions straight to the house; without one the button shows **No location**, because an address alone often leads to the wrong spot.
 
 Maps use [Leaflet](https://leafletjs.com) with OpenStreetMap tiles, which are free and need no API key. Their [tile usage policy](https://operations.osmfoundation.org/policies/tiles/) suits a small team; for heavy use, change `TILE_URL` in `components/LeafletMap.tsx` to a paid tile provider. The map opens at `DEFAULT_MAP_CENTER` in `lib/config.ts`; set it to the middle of your service area.
+
+## Attendance
+
+Field staff go online once a day from My jobs, and go offline at the end of the day. Both only work within the range of their area's exchange (set per area in Settings, 5 km by default); the phone's location is saved each time. There are no breaks and no second online on the same day. Jobs show only while online, but office staff can assign jobs to anyone, online or not.
+
+Going offline is blocked while they are onsite on a job. The admin sees each day on the staff page, Attendance tab: where they went online, where they marked onsite and finished each job, and where they went offline, with times. **View map** shows the day's points in order on one map. The app records these points only; it doesn't track the phone continuously in between.
+
+If someone forgets to go offline, the admin opens their staff page, Attendance tab, and taps **Mark offline**; the record shows it was marked by the admin.
+
+The range check runs in the browser in this prototype. With Supabase, do it again in a database function so it can't be skipped.
 
 ## Visit date
 

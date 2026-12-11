@@ -2,7 +2,7 @@
 // Supabase is connected, these joins become `select` queries with relations.
 
 import * as db from "@/lib/data/mock-data";
-import type { Staff, TicketDetail, TicketSummary } from "@/lib/types";
+import type { Area, Attendance, GeoPoint, LatLng, Staff, TicketDetail, TicketSummary } from "@/lib/types";
 
 export const delay = (ms = 250) => new Promise((r) => setTimeout(r, ms));
 export const newId = (prefix: string) => `${prefix}-${Math.random().toString(36).slice(2, 9)}`;
@@ -64,4 +64,52 @@ export function profile(staffId: string): StaffProfile {
 export async function getCurrentUser(section: keyof typeof db.DEMO_USERS): Promise<StaffProfile> {
   await delay(50);
   return profile(db.DEMO_USERS[section]);
+}
+
+// Attendance ----------------------------------------------------------------
+
+/** Today's date as YYYY-MM-DD on this device. */
+export function todayKey(): string {
+  const d = new Date();
+  const pad = (n: number) => n.toString().padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** Straight-line distance between two points in metres (haversine). */
+export function distanceMetres(a: LatLng, b: LatLng): number {
+  const R = 6_371_000;
+  const rad = (x: number) => (x * Math.PI) / 180;
+  const dLat = rad(b.lat - a.lat);
+  const dLng = rad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+/**
+ * Is a GPS reading within range of the area's exchange? The reading's
+ * accuracy (up to 200 m) counts in the staff member's favour, so a weak
+ * signal near the edge doesn't block them.
+ */
+export function checkRange(area: Area, at: GeoPoint, action: "online" | "offline") {
+  if (!area.exchange) {
+    throw new Error(`The ${area.name} exchange location isn't set. Ask your admin.`);
+  }
+  const metres = distanceMetres(area.exchange, at);
+  const allowance = Math.min(at.accuracy, 200);
+  if (metres - allowance > area.rangeKm * 1000) {
+    const km = (metres / 1000).toFixed(1);
+    throw new Error(`You're ${km} km from ${area.name} exchange. Go ${action} within ${area.rangeKm} km.`);
+  }
+}
+
+/** The staff member's attendance record for today, if any. */
+export const todaysAttendance = (staffId: string): Attendance | undefined =>
+  db.attendance.find((a) => a.staffId === staffId && a.date === todayKey());
+
+export type AttendanceState = "not_started" | "online" | "ended";
+
+export function attendanceState(staffId: string): { state: AttendanceState; record: Attendance | null } {
+  const rec = todaysAttendance(staffId);
+  if (!rec) return { state: "not_started", record: null };
+  return { state: rec.offlineAt ? "ended" : "online", record: rec };
 }

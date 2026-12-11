@@ -1,11 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, Gauge, MapPin, MapPinned, Navigation, Phone, RotateCcw, Square } from "lucide-react";
 import {
   finishWork,
   getActiveItems,
+  getMyAttendance,
   getTicket,
   startWork,
   updateCustomerLocation,
@@ -41,8 +43,13 @@ export default function JobDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [open, setOpen] = useState<"finish" | "power" | "map" | null>(null);
+  const [online, setOnline] = useState(true);
 
-  const load = useCallback(async () => setTicket(await getTicket(id)), [id]);
+  const load = useCallback(async () => {
+    const [t, a] = await Promise.all([getTicket(id), getMyAttendance()]);
+    setTicket(t);
+    setOnline(a.state === "online");
+  }, [id]);
   useEffect(() => {
     load();
     getActiveItems().then(setItems);
@@ -282,7 +289,15 @@ export default function JobDetailPage() {
                 <ErrorNote>{error}</ErrorNote>
               </div>
             )}
-            {ticket.status === "assigned" && (
+            {ticket.status === "assigned" && !online && (
+              <Link
+                href="/field"
+                className="flex min-h-12 w-full items-center justify-center rounded-xl border border-line font-semibold text-primary active:bg-surface-2"
+              >
+                Go online to start work
+              </Link>
+            )}
+            {ticket.status === "assigned" && online && (
               <Button className="w-full text-[17px]" onClick={handleStart} loading={busy === "start"}>
                 {busy === "start" ? (
                   "Getting your location…"

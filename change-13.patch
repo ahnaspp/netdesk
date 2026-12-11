@@ -1,0 +1,1672 @@
+diff --git a/README.md b/README.md
+index 7373156..23b3829 100644
+--- a/README.md
++++ b/README.md
+@@ -23,7 +23,7 @@ Open http://localhost:3000 and sign in with any 10-digit mobile number and any p
+ | Screen | Path |
+ |---|---|
+ | Login (mock) | `/login` |
+-| **Field staff:** My jobs: today summary, onsite now, to do sorted by visit date, completed; each card tagged Complaint or Installation, with Go to location and Contact | `/field` |
++| **Field staff:** My jobs: Start your day (Go online) first, then today summary, onsite now, to do sorted by visit date, completed; each card tagged Complaint or Installation, with Go to location and Contact | `/field` |
+ | Job page: visit date, call, directions, mark onsite; save or update the customer's map location; add optical power; Finish work with items used (for both "Job completed" and "Needs another visit") | `/field/tickets/[id]` |
+ | Profile | `/field/profile` |
+ | **Office:** Jobs, with Complaints, Installations and Enquiries tabs, search, status chips and area filter. Numbering: CMP-, INS-, ENQ- | `/office` |
+@@ -34,9 +34,9 @@ Open http://localhost:3000 and sign in with any 10-digit mobile number and any p
+ | Customer page: edit details, plan and map location; add a landline ID later; see their jobs; start a new one | `/office/customers/[id]` |
+ | Profile | `/office/profile` |
+ | **Admin:** Jobs, same as office plus a staff filter (no New, no convert) | `/admin` |
+-| Staff list, add staff, staff page with Jobs and Details tabs | `/admin/staff` |
++| Staff list with today's attendance, add staff, staff page with Jobs, Attendance (mark offline) and Details tabs | `/admin/staff` |
+ | Customers: same as office staff | `/admin/customers` |
+-| Settings: areas, plans, items (count or meters) and complaint types | `/admin/settings` |
++| Settings: areas (exchange location and range), plans, items (count or meters) and complaint types | `/admin/settings` |
+ | Profile | `/admin/profile` |
+ 
+ Phones get a bottom tab bar; screens 1024px and wider get a left sidebar.
+@@ -75,6 +75,16 @@ A customer's map location is optional. When one is saved, field staff get a work
+ 
+ Maps use [Leaflet](https://leafletjs.com) with OpenStreetMap tiles, which are free and need no API key. Their [tile usage policy](https://operations.osmfoundation.org/policies/tiles/) suits a small team; for heavy use, change `TILE_URL` in `components/LeafletMap.tsx` to a paid tile provider. The map opens at `DEFAULT_MAP_CENTER` in `lib/config.ts`; set it to the middle of your service area.
+ 
++## Attendance
++
++Field staff go online once a day from My jobs, and go offline at the end of the day. Both only work within the range of their area's exchange (set per area in Settings, 5 km by default); the phone's location is saved each time. There are no breaks and no second online on the same day. Jobs show only while online, but office staff can assign jobs to anyone, online or not.
++
++Going offline is blocked while they are onsite on a job. The admin sees each day on the staff page, Attendance tab: where they went online, where they marked onsite and finished each job, and where they went offline, with times. **View map** shows the day's points in order on one map. The app records these points only; it doesn't track the phone continuously in between.
++
++If someone forgets to go offline, the admin opens their staff page, Attendance tab, and taps **Mark offline**; the record shows it was marked by the admin.
++
++The range check runs in the browser in this prototype. With Supabase, do it again in a database function so it can't be skipped.
++
+ ## Visit date
+ 
+ Office staff pick the visit date when creating a ticket: a chip for today or one of the next few days, or any later date from the calendar. It defaults to today and can be changed from the ticket until someone is onsite. Tickets still waiting after their visit date show **Overdue**.
+diff --git a/app/admin/settings/page.tsx b/app/admin/settings/page.tsx
+index 60fc7b6..27d433a 100644
+--- a/app/admin/settings/page.tsx
++++ b/app/admin/settings/page.tsx
+@@ -14,7 +14,8 @@ import {
+   saveItem,
+   type AreaRow,
+ } from "@/lib/data/admin";
+-import type { IssueType, Item, ItemUnit, Plan } from "@/lib/types";
++import type { IssueType, Item, ItemUnit, LatLng, Plan } from "@/lib/types";
++import { LocationField } from "@/components/LocationField";
+ import { PageHeader } from "@/components/PageHeader";
+ import { BottomSheet } from "@/components/BottomSheet";
+ import { inputCls } from "@/components/StaffForm";
+@@ -31,7 +32,7 @@ const TABS: { key: Tab; label: string }[] = [
+ 
+ /** What the edit sheet is working on. id null means adding a new one. */
+ type Editing =
+-  | { kind: "areas"; id: string | null; name: string }
++  | { kind: "areas"; id: string | null; name: string; exchange: LatLng | null; rangeKm: string }
+   | { kind: "items"; id: string | null; name: string; unit: ItemUnit; isActive: boolean }
+   | { kind: "issues"; id: string | null; name: string; isActive: boolean }
+   | { kind: "plans"; id: string | null; name: string; isActive: boolean };
+@@ -66,7 +67,7 @@ export default function SettingsPage() {
+   const add = () =>
+     open(
+       tab === "areas"
+-        ? { kind: "areas", id: null, name: "" }
++        ? { kind: "areas", id: null, name: "", exchange: null, rangeKm: "5" }
+         : tab === "items"
+           ? { kind: "items", id: null, name: "", unit: "nos", isActive: true }
+           : tab === "plans"
+@@ -93,7 +94,12 @@ export default function SettingsPage() {
+     if (!editing) return;
+     const name = editing.name.trim();
+     const verb = editing.id ? "saved" : "added";
+-    if (editing.kind === "areas") return run(() => saveArea(editing.id, name), `${name} ${verb}.`);
++    if (editing.kind === "areas") {
++      return run(
++        () => saveArea(editing.id, { name, exchange: editing.exchange, rangeKm: Number(editing.rangeKm) }),
++        `${name} ${verb}.`,
++      );
++    }
+     if (editing.kind === "items") {
+       return run(
+         () => saveItem(editing.id, { name, unit: editing.unit, isActive: editing.isActive }),
+@@ -146,8 +152,15 @@ export default function SettingsPage() {
+               <ListRow
+                 key={a.id}
+                 title={a.name}
+-                subtitle={`${a.customers} customer${a.customers === 1 ? "" : "s"}, ${a.fieldStaff} field staff`}
+-                onClick={() => open({ kind: "areas", id: a.id, name: a.name })}
++                subtitle={
++                  a.exchange
++                    ? `${a.customers} customer${a.customers === 1 ? "" : "s"}, ${a.fieldStaff} field staff, ${a.rangeKm} km range`
++                    : "Exchange location not set"
++                }
++                warn={!a.exchange}
++                onClick={() =>
++                  open({ kind: "areas", id: a.id, name: a.name, exchange: a.exchange, rangeKm: String(a.rangeKm) })
++                }
+               />
+             ))}
+           {tab === "items" &&
+@@ -219,6 +232,30 @@ export default function SettingsPage() {
+               />
+             </label>
+ 
++            {editing.kind === "areas" && (
++              <>
++                <div className="mt-4">
++                  <LocationField
++                    label="Exchange location"
++                    place="exchange"
++                    optional={false}
++                    value={editing.exchange}
++                    onChange={(v) => setEditing({ ...editing, exchange: v })}
++                  />
++                </div>
++                <label className="mt-4 block">
++                  <span className="text-[15px] font-medium">Range (km)</span>
++                  <input
++                    value={editing.rangeKm}
++                    onChange={(e) => setEditing({ ...editing, rangeKm: e.target.value.replace(/[^0-9.]/g, "") })}
++                    inputMode="decimal"
++                    className={inputCls}
++                  />
++                  <span className="mt-1 block text-sm text-muted">Field staff go online and offline within this range.</span>
++                </label>
++              </>
++            )}
++
+             {editing.kind === "items" && (
+               <fieldset className="mt-4">
+                 <legend className="text-[15px] font-medium">How it&rsquo;s measured</legend>
+@@ -294,18 +331,20 @@ function ListRow({
+   title,
+   subtitle,
+   hidden,
++  warn,
+   onClick,
+ }: {
+   title: string;
+   subtitle?: string;
+   hidden?: boolean;
++  warn?: boolean;
+   onClick: () => void;
+ }) {
+   return (
+     <button type="button" onClick={onClick} className="flex w-full items-center gap-3 px-4 py-3.5 text-left active:bg-surface-2 lg:hover:bg-surface-2">
+       <span className="min-w-0 flex-1">
+         <span className={`block font-semibold ${hidden ? "text-muted" : ""}`}>{title}</span>
+-        {subtitle && <span className="block text-sm text-muted">{subtitle}</span>}
++        {subtitle && <span className={`block text-sm ${warn ? "font-medium text-amber" : "text-muted"}`}>{subtitle}</span>}
+       </span>
+       {hidden && <span className="rounded-full bg-surface-2 px-2.5 py-1 text-xs font-semibold text-muted">Not in use</span>}
+       <ChevronRight className="size-5 shrink-0 text-muted/60" />
+diff --git a/app/admin/staff/[id]/page.tsx b/app/admin/staff/[id]/page.tsx
+index 74e5a5f..a86112c 100644
+--- a/app/admin/staff/[id]/page.tsx
++++ b/app/admin/staff/[id]/page.tsx
+@@ -11,6 +11,7 @@ import { StaffForm, PasswordField, generatePassword } from "@/components/StaffFo
+ import { BottomSheet } from "@/components/BottomSheet";
+ import { Avatar } from "@/components/Avatar";
+ import { StaffTickets } from "@/components/StaffTickets";
++import { AttendanceChip, StaffAttendance } from "@/components/StaffAttendance";
+ import { Button, Card, ErrorNote } from "@/components/ui";
+ 
+ export default function EditStaffPage() {
+@@ -22,7 +23,7 @@ export default function EditStaffPage() {
+   const [busy, setBusy] = useState(false);
+   const [error, setError] = useState<string | null>(null);
+   // Field staff open on their tickets; everyone else only has details.
+-  const [tab, setTab] = useState<"tickets" | "details">("tickets");
++  const [tab, setTab] = useState<"tickets" | "attendance" | "details">("tickets");
+   // Later this comes from the Supabase session.
+   const isMe = id === DEMO_USERS.admin;
+ 
+@@ -94,14 +95,20 @@ export default function EditStaffPage() {
+               {staff.isActive ? "Active" : "Deactivated, can't sign in"}
+               {staff.role === "field_staff" && staff.isActive && `, ${staff.openTickets} open jobs`}
+             </p>
++            {staff.isActive && (
++              <div className="mt-1">
++                <AttendanceChip attendance={staff.attendance} />
++              </div>
++            )}
+           </div>
+         </div>
+ 
+         {staff.role === "field_staff" && (
+-          <div className="mb-4 grid grid-cols-2 border-b border-line" role="tablist">
++          <div className="mb-4 grid grid-cols-3 border-b border-line" role="tablist">
+             {(
+               [
+                 ["tickets", "Jobs"],
++                ["attendance", "Attendance"],
+                 ["details", "Details"],
+               ] as const
+             ).map(([key, label]) => (
+@@ -125,6 +132,15 @@ export default function EditStaffPage() {
+ 
+         {staff.role === "field_staff" && tab === "tickets" ? (
+           <StaffTickets staffId={staff.id} firstName={first} />
++        ) : staff.role === "field_staff" && tab === "attendance" ? (
++          <StaffAttendance
++            staffId={staff.id}
++            firstName={first}
++            onChange={() => {
++              setNotice(`${first} marked offline.`);
++              load();
++            }}
++          />
+         ) : (
+           <>
+             <StaffForm
+diff --git a/app/admin/staff/page.tsx b/app/admin/staff/page.tsx
+index d69595f..8ed6b37 100644
+--- a/app/admin/staff/page.tsx
++++ b/app/admin/staff/page.tsx
+@@ -10,6 +10,7 @@ import type { Role } from "@/lib/types";
+ import { PageHeader } from "@/components/PageHeader";
+ import { EmptyState, SkeletonList } from "@/components/ui";
+ import { Avatar } from "@/components/Avatar";
++import { AttendanceChip } from "@/components/StaffAttendance";
+ 
+ type Filter = "all" | Role | "inactive";
+ 
+@@ -129,7 +130,8 @@ export default function StaffListPage() {
+                         )}
+                       </p>
+                       {s.role === "field_staff" && s.isActive && (
+-                        <p className="mt-1 text-sm text-muted">
++                        <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
++                          <AttendanceChip attendance={s.attendance} />
+                           {s.openTickets === 1 ? "1 open job" : `${s.openTickets} open jobs`}
+                         </p>
+                       )}
+@@ -148,7 +150,7 @@ export default function StaffListPage() {
+                       <th className="px-4 py-3 font-medium">Role</th>
+                       <th className="px-4 py-3 font-medium">Area</th>
+                       <th className="px-4 py-3 font-medium">Mobile</th>
+-                      <th className="px-4 py-3 font-medium">Email</th>
++                      <th className="px-4 py-3 font-medium">Today</th>
+                       <th className="px-4 py-3 text-right font-medium">Open tickets</th>
+                     </tr>
+                   </thead>
+@@ -165,7 +167,13 @@ export default function StaffListPage() {
+                         <td className="px-4 py-3">{roleLabel[s.role]}</td>
+                         <td className="px-4 py-3 text-muted">{s.areaName ?? "–"}</td>
+                         <td className="px-4 py-3 tabular-nums">{s.phone}</td>
+-                        <td className="px-4 py-3 text-muted">{s.email ?? "–"}</td>
++                        <td className="px-4 py-3">
++                          {s.role === "field_staff" && s.isActive ? (
++                            <AttendanceChip attendance={s.attendance} />
++                          ) : (
++                            <span className="text-muted">–</span>
++                          )}
++                        </td>
+                         <td className="px-4 py-3 text-right tabular-nums">
+                           {s.role === "field_staff" ? s.openTickets : <span className="text-muted">–</span>}
+                         </td>
+diff --git a/app/field/page.tsx b/app/field/page.tsx
+index de69097..eecca57 100644
+--- a/app/field/page.tsx
++++ b/app/field/page.tsx
+@@ -2,26 +2,29 @@
+ 
+ import { useCallback, useEffect, useMemo, useState } from "react";
+ import { ClipboardCheck, RotateCw } from "lucide-react";
+-import { getMyTickets, getTodaySummary, type TodaySummary } from "@/lib/data/field";
++import { getMyAttendance, getMyTickets, getTodaySummary, type MyAttendance, type TodaySummary } from "@/lib/data/field";
+ import type { TicketSummary } from "@/lib/types";
+ import { PageHeader } from "@/components/PageHeader";
+ import { TicketCard } from "@/components/TicketCard";
+ import { EmptyState, SectionTitle, SkeletonList } from "@/components/ui";
++import { DayEnded, OnlineBar, StartDay } from "@/components/Attendance";
+ 
+ type Tab = "todo" | "done";
+ 
+ export default function MyJobsPage() {
+   const [tickets, setTickets] = useState<TicketSummary[] | null>(null);
+   const [summary, setSummary] = useState<TodaySummary | null>(null);
++  const [attendance, setAttendance] = useState<MyAttendance | null>(null);
+   const [tab, setTab] = useState<Tab>("todo");
+   const [refreshing, setRefreshing] = useState(false);
+ 
+   const load = useCallback(async () => {
+     setRefreshing(true);
+     try {
+-      const [t, s] = await Promise.all([getMyTickets(), getTodaySummary()]);
++      const [t, s, a] = await Promise.all([getMyTickets(), getTodaySummary(), getMyAttendance()]);
+       setTickets(t);
+       setSummary(s);
++      setAttendance(a);
+     } finally {
+       setRefreshing(false);
+     }
+@@ -69,77 +72,95 @@ export default function MyJobsPage() {
+       />
+ 
+       <div className="mx-auto max-w-3xl px-4 pt-4 lg:px-6">
+-        <TodayStats summary={summary} />
++        {!attendance ? (
++          <div className="h-48 animate-pulse rounded-3xl border border-line bg-surface" />
++        ) : attendance.state === "not_started" ? (
++          <StartDay attendance={attendance} onDone={load} />
++        ) : attendance.state === "ended" ? (
++          <>
++            <DayEnded attendance={attendance} />
++            <div className="mt-4">
++              <TodayStats summary={summary} />
++            </div>
++          </>
++        ) : (
++          <>
++            <OnlineBar attendance={attendance} onDone={load} />
++            <div className="mt-4">
++              <TodayStats summary={summary} />
++            </div>
+ 
+-        <div className="mt-4 grid grid-cols-2 rounded-xl bg-surface-2 p-1 lg:max-w-sm" role="tablist">
+-          {(
+-            [
+-              ["todo", "To do", working.length + todo.length],
+-              ["done", "Completed", done.length],
+-            ] as const
+-          ).map(([key, label, count]) => (
+-            <button
+-              key={key}
+-              role="tab"
+-              aria-selected={tab === key}
+-              onClick={() => setTab(key)}
+-              className={`min-h-10 rounded-lg text-[15px] font-semibold transition ${
+-                tab === key ? "bg-surface text-ink shadow-sm" : "text-muted"
+-              }`}
+-            >
+-              {label}
+-              {tickets && <span className="ml-1.5 tabular-nums text-muted">{count}</span>}
+-            </button>
+-          ))}
+-        </div>
++            <div className="mt-4 grid grid-cols-2 rounded-xl bg-surface-2 p-1 lg:max-w-sm" role="tablist">
++              {(
++                [
++                  ["todo", "To do", working.length + todo.length],
++                  ["done", "Completed", done.length],
++                ] as const
++              ).map(([key, label, count]) => (
++                <button
++                  key={key}
++                  role="tab"
++                  aria-selected={tab === key}
++                  onClick={() => setTab(key)}
++                  className={`min-h-10 rounded-lg text-[15px] font-semibold transition ${
++                    tab === key ? "bg-surface text-ink shadow-sm" : "text-muted"
++                  }`}
++                >
++                  {label}
++                  {tickets && <span className="ml-1.5 tabular-nums text-muted">{count}</span>}
++                </button>
++              ))}
++            </div>
+ 
+-        {!tickets ? (
+-          <div className="mt-4">
+-            <SkeletonList />
+-          </div>
+-        ) : tab === "todo" ? (
+-          working.length + todo.length === 0 ? (
+-            <EmptyState
+-              icon={<ClipboardCheck className="size-8" />}
+-              title="No jobs right now"
+-              body="New jobs will show up here."
+-            />
+-          ) : (
+-            <>
+-              {working.length > 0 && (
+-                <>
+-                  <SectionTitle>Onsite now</SectionTitle>
+-                  <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+-                    {working.map((t) => (
+-                      <TicketCard key={t.id} ticket={t} />
+-                    ))}
+-                  </div>
+-                </>
+-              )}
+-              {todo.length > 0 && (
++            {!tickets ? (
++              <div className="mt-4">
++                <SkeletonList />
++              </div>
++            ) : tab === "todo" ? (
++              working.length + todo.length === 0 ? (
++                <EmptyState
++                  icon={<ClipboardCheck className="size-8" />}
++                  title="No jobs right now"
++                  body="New jobs will show up here."
++                />
++              ) : (
+                 <>
+-                  <SectionTitle>Assigned to you</SectionTitle>
+-                  <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+-                    {todo.map((t) => (
+-                      <TicketCard key={t.id} ticket={t} />
+-                    ))}
+-                  </div>
++                  {working.length > 0 && (
++                    <>
++                      <SectionTitle>Onsite now</SectionTitle>
++                      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
++                        {working.map((t) => (
++                          <TicketCard key={t.id} ticket={t} />
++                        ))}
++                      </div>
++                    </>
++                  )}
++                  {todo.length > 0 && (
++                    <>
++                      <SectionTitle>Assigned to you</SectionTitle>
++                      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
++                        {todo.map((t) => (
++                          <TicketCard key={t.id} ticket={t} />
++                        ))}
++                      </div>
++                    </>
++                  )}
+                 </>
+-              )}
+-            </>
+-          )
+-        ) : done.length === 0 ? (
+-          <EmptyState
+-            icon={<ClipboardCheck className="size-8" />}
+-            title="Nothing completed yet"
+-            body="Jobs you complete will be listed here."
+-          />
+-        ) : (
+-          <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2">
+-            {done.map((t) => (
+-              <TicketCard key={t.id} ticket={t} />
+-            ))}
+-          </div>
++              )
++            ) : done.length === 0 ? (
++              <EmptyState
++                icon={<ClipboardCheck className="size-8" />}
++                title="Nothing completed yet"
++                body="Jobs you complete will be listed here."
++              />
++            ) : (
++              <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2">
++                {done.map((t) => (
++                  <TicketCard key={t.id} ticket={t} />
++                ))}
++              </div>
++            )}
++          </>
+         )}
+       </div>
+     </>
+diff --git a/app/field/tickets/[id]/page.tsx b/app/field/tickets/[id]/page.tsx
+index db66664..c500378 100644
+--- a/app/field/tickets/[id]/page.tsx
++++ b/app/field/tickets/[id]/page.tsx
+@@ -1,11 +1,13 @@
+ "use client";
+ 
++import Link from "next/link";
+ import { useParams } from "next/navigation";
+ import { useCallback, useEffect, useState } from "react";
+ import { CheckCircle2, Gauge, MapPin, MapPinned, Navigation, Phone, RotateCcw, Square } from "lucide-react";
+ import {
+   finishWork,
+   getActiveItems,
++  getMyAttendance,
+   getTicket,
+   startWork,
+   updateCustomerLocation,
+@@ -41,8 +43,13 @@ export default function JobDetailPage() {
+   const [error, setError] = useState<string | null>(null);
+   const [notice, setNotice] = useState<string | null>(null);
+   const [open, setOpen] = useState<"finish" | "power" | "map" | null>(null);
++  const [online, setOnline] = useState(true);
+ 
+-  const load = useCallback(async () => setTicket(await getTicket(id)), [id]);
++  const load = useCallback(async () => {
++    const [t, a] = await Promise.all([getTicket(id), getMyAttendance()]);
++    setTicket(t);
++    setOnline(a.state === "online");
++  }, [id]);
+   useEffect(() => {
+     load();
+     getActiveItems().then(setItems);
+@@ -282,7 +289,15 @@ export default function JobDetailPage() {
+                 <ErrorNote>{error}</ErrorNote>
+               </div>
+             )}
+-            {ticket.status === "assigned" && (
++            {ticket.status === "assigned" && !online && (
++              <Link
++                href="/field"
++                className="flex min-h-12 w-full items-center justify-center rounded-xl border border-line font-semibold text-primary active:bg-surface-2"
++              >
++                Go online to start work
++              </Link>
++            )}
++            {ticket.status === "assigned" && online && (
+               <Button className="w-full text-[17px]" onClick={handleStart} loading={busy === "start"}>
+                 {busy === "start" ? (
+                   "Getting your location…"
+diff --git a/components/Attendance.tsx b/components/Attendance.tsx
+new file mode 100644
+index 0000000..933d6d0
+--- /dev/null
++++ b/components/Attendance.tsx
+@@ -0,0 +1,128 @@
++"use client";
++
++import { useState } from "react";
++import { CircleCheck, MapPin, Power } from "lucide-react";
++import { goOffline, goOnline, type MyAttendance } from "@/lib/data/field";
++import { getCurrentLocation } from "@/lib/geo";
++import { formatTime } from "@/lib/format";
++import { BottomSheet } from "@/components/BottomSheet";
++import { Button, ErrorNote } from "@/components/ui";
++
++/** Shown until field staff go online for the day. Jobs stay hidden until then. */
++export function StartDay({ attendance, onDone }: { attendance: MyAttendance; onDone: () => void }) {
++  const [busy, setBusy] = useState(false);
++  const [error, setError] = useState<string | null>(null);
++  const area = attendance.area;
++
++  const start = async () => {
++    setError(null);
++    setBusy(true);
++    try {
++      const at = await getCurrentLocation();
++      await goOnline(at);
++      onDone();
++    } catch (e) {
++      setError((e as Error).message);
++    } finally {
++      setBusy(false);
++    }
++  };
++
++  return (
++    <section className="rounded-3xl border border-line bg-surface p-6 text-center">
++      <span className="mx-auto grid size-16 place-items-center rounded-full bg-primary-soft text-primary">
++        <Power className="size-8" />
++      </span>
++      <h2 className="mt-4 text-xl font-semibold">Start your day</h2>
++      {area && (
++        <p className="mt-1 flex items-center justify-center gap-1.5 text-[15px] text-muted">
++          <MapPin className="size-4" /> {area.name} exchange, within {area.rangeKm} km
++        </p>
++      )}
++      {error && (
++        <div className="mt-4 text-left">
++          <ErrorNote>{error}</ErrorNote>
++        </div>
++      )}
++      <Button className="mt-5 w-full text-[17px]" variant="success" loading={busy} onClick={start}>
++        {busy ? "Getting your location…" : "Go online"}
++      </Button>
++    </section>
++  );
++}
++
++/** Shown after going offline: the day is over until tomorrow. */
++export function DayEnded({ attendance }: { attendance: MyAttendance }) {
++  const r = attendance.record!;
++  return (
++    <section className="rounded-3xl border border-line bg-surface p-6 text-center">
++      <span className="mx-auto grid size-16 place-items-center rounded-full bg-green-soft text-green">
++        <CircleCheck className="size-8" />
++      </span>
++      <h2 className="mt-4 text-xl font-semibold">Day ended</h2>
++      <p className="mt-1 text-[15px] tabular-nums text-muted">
++        Online {formatTime(r.onlineAt)} – {formatTime(r.offlineAt!)}
++      </p>
++    </section>
++  );
++}
++
++/** "Online since 8:55 AM" with Go offline, at the top of My jobs. */
++export function OnlineBar({ attendance, onDone }: { attendance: MyAttendance; onDone: () => void }) {
++  const [open, setOpen] = useState(false);
++  const [busy, setBusy] = useState(false);
++  const [error, setError] = useState<string | null>(null);
++
++  const end = async () => {
++    setError(null);
++    setBusy(true);
++    try {
++      const at = await getCurrentLocation();
++      await goOffline(at);
++      setOpen(false);
++      onDone();
++    } catch (e) {
++      setError((e as Error).message);
++    } finally {
++      setBusy(false);
++    }
++  };
++
++  return (
++    <>
++      <div className="flex items-center gap-3 rounded-2xl border border-green/30 bg-green-soft px-4 py-2.5">
++        <span className="size-2.5 shrink-0 rounded-full bg-green [animation:live-pulse_2s_ease-in-out_infinite]" />
++        <span className="flex-1 text-[15px] font-semibold text-green">
++          Online since {formatTime(attendance.record!.onlineAt)}
++        </span>
++        <button
++          type="button"
++          onClick={() => {
++            setError(null);
++            setOpen(true);
++          }}
++          className="min-h-10 rounded-lg px-2 font-semibold text-ink active:bg-surface/50"
++        >
++          Go offline
++        </button>
++      </div>
++
++      <BottomSheet open={open} onClose={() => !busy && setOpen(false)} title="Go offline?">
++        <p className="text-[15px] text-muted">This ends your day.</p>
++        {error && (
++          <div className="mt-3">
++            <ErrorNote>{error}</ErrorNote>
++          </div>
++        )}
++        <div className="mt-4 grid grid-cols-2 gap-2">
++          <Button variant="secondary" onClick={() => setOpen(false)} disabled={busy}>
++            Cancel
++          </Button>
++          <Button variant="danger" loading={busy} onClick={end}>
++            {busy ? "Locating…" : "Go offline"}
++          </Button>
++        </div>
++      </BottomSheet>
++    </>
++  );
++}
+diff --git a/components/LocationField.tsx b/components/LocationField.tsx
+index 8582299..66cf3b9 100644
+--- a/components/LocationField.tsx
++++ b/components/LocationField.tsx
+@@ -19,7 +19,20 @@ const LeafletMap = dynamic(() => import("@/components/LeafletMap").then((m) => m
+  * a map, paste a Google Maps link or coordinates (for example a location the
+  * customer shared on WhatsApp), or use their own position when on site.
+  */
+-export function LocationField({ value, onChange }: { value: LatLng | null; onChange: (v: LatLng | null) => void }) {
++export function LocationField({
++  value,
++  onChange,
++  label = "Location on map",
++  place = "house",
++  optional = true,
++}: {
++  value: LatLng | null;
++  onChange: (v: LatLng | null) => void;
++  label?: string;
++  /** What the pin marks, used in hints: "house", "exchange". */
++  place?: string;
++  optional?: boolean;
++}) {
+   const [pickerOpen, setPickerOpen] = useState(false);
+   const [draft, setDraft] = useState<LatLng | null>(value);
+   const [pasteOpen, setPasteOpen] = useState(false);
+@@ -43,8 +56,8 @@ export function LocationField({ value, onChange }: { value: LatLng | null; onCha
+       const here = { lat: Math.round(p.lat * 1e6) / 1e6, lng: Math.round(p.lng * 1e6) / 1e6 };
+       const message =
+         p.accuracy > 100
+-          ? `Approximate (about ${p.accuracy} m). Drag the pin onto the house.`
+-          : "Check the pin is on the house, then save.";
++          ? `Approximate (about ${p.accuracy} m). Drag the pin onto the ${place}.`
++          : `Check the pin is on the ${place}, then save.`;
+       if (thenOpen) openPicker(here, message);
+       else {
+         setDraft(here);
+@@ -68,13 +81,13 @@ export function LocationField({ value, onChange }: { value: LatLng | null; onCha
+     if (!p) return setError("No location found. Paste a Google Maps link or coordinates like 11.2357, 76.0512.");
+     setPasteText("");
+     setPasteOpen(false);
+-    openPicker(p, "Check the pin is on the house, then save.");
++    openPicker(p, `Check the pin is on the ${place}, then save.`);
+   };
+ 
+   return (
+     <div>
+       <p className="text-[15px] font-medium">
+-        Location on map <span className="font-normal text-muted">(optional)</span>
++        {label} {optional && <span className="font-normal text-muted">(optional)</span>}
+       </p>
+ 
+       {value ? (
+@@ -120,7 +133,7 @@ export function LocationField({ value, onChange }: { value: LatLng | null; onCha
+               <MapPin className="size-5 text-primary" /> Pick on map
+             </Button>
+             <Button type="button" variant="secondary" loading={locating} onClick={() => locateMe(true)}>
+-              {!locating && <Crosshair className="size-5 text-primary" />} I&rsquo;m at the house
++              {!locating && <Crosshair className="size-5 text-primary" />} I&rsquo;m at the {place}
+             </Button>
+           </div>
+           {pasteOpen ? (
+@@ -168,6 +181,7 @@ export function LocationField({ value, onChange }: { value: LatLng | null; onCha
+ 
+       {pickerOpen && (
+         <MapPickerOverlay
++          place={place}
+           draft={draft}
+           note={note}
+           error={error}
+@@ -193,6 +207,7 @@ export function LocationField({ value, onChange }: { value: LatLng | null; onCha
+ }
+ 
+ function MapPickerOverlay({
++  place = "house",
+   draft,
+   note,
+   error,
+@@ -202,6 +217,7 @@ function MapPickerOverlay({
+   onCancel,
+   onSave,
+ }: {
++  place?: string;
+   draft: LatLng | null;
+   note: string | null;
+   error: string | null;
+@@ -244,7 +260,7 @@ function MapPickerOverlay({
+         <div className="min-w-0 flex-1 py-2">
+           <p className="text-[17px] font-semibold">Pick location</p>
+           <p className="truncate text-sm text-muted">
+-            {note ?? (draft ? "Drag the pin or tap to move it." : "Tap the map on the customer's house.")}
++            {note ?? (draft ? "Drag the pin or tap to move it." : `Tap the map on the ${place === "house" ? "customer's house" : place}.`)}
+           </p>
+         </div>
+       </div>
+diff --git a/components/RouteMap.tsx b/components/RouteMap.tsx
+new file mode 100644
+index 0000000..6679c98
+--- /dev/null
++++ b/components/RouteMap.tsx
+@@ -0,0 +1,48 @@
++"use client";
++
++import "leaflet/dist/leaflet.css";
++import { useEffect, useRef } from "react";
++import type { LatLng } from "@/lib/types";
++
++const TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
++const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
++
++export type RoutePoint = LatLng & { label: string; color: string };
++
++const pinHtml = (label: string, color: string) =>
++  `<div style="width:28px;height:28px;border-radius:50%;background:${color};border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35);color:#fff;font:700 13px/22px system-ui,sans-serif;text-align:center">${label}</div>`;
++
++/** Labelled pins joined by a line, in order, zoomed to fit them all. */
++export function RouteMap({ points, className = "" }: { points: RoutePoint[]; className?: string }) {
++  const el = useRef<HTMLDivElement>(null);
++
++  useEffect(() => {
++    let cancelled = false;
++    let resize: ResizeObserver | null = null;
++    let remove: (() => void) | null = null;
++    (async () => {
++      const L = await import("leaflet");
++      if (cancelled || !el.current || points.length === 0) return;
++      const m = L.map(el.current, { zoomControl: true, attributionControl: true });
++      L.tileLayer(TILE_URL, { maxZoom: 19, attribution: ATTRIBUTION }).addTo(m);
++      m.attributionControl.setPrefix(false);
++      const latlngs = points.map((p) => [p.lat, p.lng] as [number, number]);
++      L.polyline(latlngs, { color: "#0e5bd8", weight: 3, opacity: 0.6, dashArray: "6 6" }).addTo(m);
++      points.forEach((p) => {
++        const icon = L.divIcon({ html: pinHtml(p.label, p.color), className: "", iconSize: [28, 28], iconAnchor: [14, 14] });
++        L.marker([p.lat, p.lng], { icon, keyboard: false }).addTo(m);
++      });
++      m.fitBounds(L.latLngBounds(latlngs), { padding: [40, 40], maxZoom: 16 });
++      resize = new ResizeObserver(() => m.invalidateSize());
++      resize.observe(el.current);
++      remove = () => m.remove();
++    })();
++    return () => {
++      cancelled = true;
++      resize?.disconnect();
++      remove?.();
++    };
++  }, [points]);
++
++  return <div ref={el} className={`z-0 overflow-hidden ${className}`} />;
++}
+diff --git a/components/StaffAttendance.tsx b/components/StaffAttendance.tsx
+new file mode 100644
+index 0000000..4fee1dd
+--- /dev/null
++++ b/components/StaffAttendance.tsx
+@@ -0,0 +1,260 @@
++"use client";
++
++import { useCallback, useEffect, useState } from "react";
++import dynamic from "next/dynamic";
++import Link from "next/link";
++import { CalendarCheck, Map as MapIcon, MapPin } from "lucide-react";
++import { listAttendance, markOffline, type AttendanceRow, type DayEvent, type StaffRow } from "@/lib/data/admin";
++import { dateKeyFromToday, formatDateTime, formatTime, formatVisitDate } from "@/lib/format";
++import { mapsLink } from "@/lib/geo";
++import { BottomSheet } from "@/components/BottomSheet";
++import { FullSheet } from "@/components/FullSheet";
++import type { RoutePoint } from "@/components/RouteMap";
++
++const RouteMap = dynamic(() => import("@/components/RouteMap").then((m) => m.RouteMap), {
++  ssr: false,
++  loading: () => <div className="h-[55vh] w-full animate-pulse rounded-xl bg-surface-2" />,
++});
++import { Button, EmptyState, ErrorNote, SkeletonList } from "@/components/ui";
++
++/** Small status chip for a field staff member's attendance today. */
++export function AttendanceChip({ attendance }: { attendance: StaffRow["attendance"] }) {
++  if (!attendance) return null;
++  const { status, onlineAt } = attendance;
++  const [label, cls] =
++    status === "online"
++      ? [`Online since ${formatTime(onlineAt!)}`, "bg-green-soft text-green"]
++      : status === "forgot"
++        ? ["Didn't go offline", "bg-red-soft text-red"]
++        : status === "ended"
++          ? ["Day ended", "bg-surface-2 text-muted"]
++          : ["Not online today", "bg-amber-soft text-amber"];
++  return (
++    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${cls}`}>
++      {status === "online" && <span className="size-1.5 rounded-full bg-green" />}
++      {label}
++    </span>
++  );
++}
++
++function hours(from: string, to: string) {
++  const m = Math.round((new Date(to).getTime() - new Date(from).getTime()) / 60000);
++  return m < 60 ? `${m} min` : `${Math.floor(m / 60)}h ${m % 60}m`;
++}
++
++/** Attendance tab on a field staff member's page. */
++export function StaffAttendance({ staffId, firstName, onChange }: { staffId: string; firstName: string; onChange: () => void }) {
++  const [rows, setRows] = useState<AttendanceRow[] | null>(null);
++  const [ending, setEnding] = useState<AttendanceRow | null>(null);
++  const [mapDay, setMapDay] = useState<AttendanceRow | null>(null);
++  const [busy, setBusy] = useState(false);
++  const [error, setError] = useState<string | null>(null);
++
++  const load = useCallback(async () => setRows(await listAttendance(staffId)), [staffId]);
++  useEffect(() => {
++    load();
++  }, [load]);
++
++  const confirm = async () => {
++    if (!ending) return;
++    setBusy(true);
++    setError(null);
++    try {
++      await markOffline(ending.id);
++      setEnding(null);
++      await load();
++      onChange();
++    } catch (e) {
++      setError((e as Error).message);
++    } finally {
++      setBusy(false);
++    }
++  };
++
++  if (!rows) return <SkeletonList count={3} />;
++  if (rows.length === 0) {
++    return <EmptyState icon={<CalendarCheck className="size-8" />} title="No attendance yet" />;
++  }
++
++  return (
++    <>
++      <div className="grid grid-cols-1 gap-3">
++        {rows.map((r) => {
++          const open = !r.offlineAt;
++          return (
++            <div key={r.id} className="min-w-0 rounded-2xl border border-line bg-surface p-4">
++              <div className="flex items-center justify-between gap-2">
++                <p className="font-semibold">{formatVisitDate(r.date)}</p>
++                {open ? (
++                  <span className="rounded-full bg-green-soft px-2.5 py-0.5 text-xs font-semibold text-green">Online</span>
++                ) : r.byAdmin ? (
++                  <span className="rounded-full bg-amber-soft px-2.5 py-0.5 text-xs font-semibold text-amber">Marked by admin</span>
++                ) : (
++                  <span className="text-sm tabular-nums text-muted">{hours(r.onlineAt, r.offlineAt!)}</span>
++                )}
++              </div>
++
++              <Timeline row={r} />
++
++              <div className={`mt-3 grid gap-2 ${open ? "grid-cols-2" : "grid-cols-1"}`}>
++                <Button variant="secondary" onClick={() => setMapDay(r)}>
++                  <MapIcon className="size-5 text-primary" /> View map
++                </Button>
++                {open && (
++                  <Button
++                    variant="secondary"
++                    onClick={() => {
++                      setError(null);
++                      setEnding(r);
++                    }}
++                  >
++                    Mark offline
++                  </Button>
++                )}
++              </div>
++            </div>
++          );
++        })}
++      </div>
++
++      <FullSheet
++        open={mapDay !== null}
++        onClose={() => setMapDay(null)}
++        title={mapDay ? `${firstName}, ${formatVisitDate(mapDay.date)}` : ""}
++        footer={
++          <Button variant="secondary" className="w-full" onClick={() => setMapDay(null)}>
++            Close
++          </Button>
++        }
++      >
++        {mapDay && (
++          <>
++            <RouteMap points={routePoints(mapDay.events)} className="h-[55vh] w-full rounded-xl border border-line" />
++            <Timeline row={mapDay} />
++          </>
++        )}
++      </FullSheet>
++
++      <BottomSheet open={ending !== null} onClose={() => !busy && setEnding(null)} title={`Mark ${firstName} offline?`}>
++        <p className="text-[15px] text-muted">
++          {ending && (ending.date === dateKeyFromToday(0) ? "Their day ends now." : `Closes ${ending.date === dateKeyFromToday(-1) ? "yesterday" : formatVisitDate(ending.date)}'s attendance.`)}
++        </p>
++        {error && (
++          <div className="mt-3">
++            <ErrorNote>{error}</ErrorNote>
++          </div>
++        )}
++        <div className="mt-4 grid grid-cols-2 gap-2">
++          <Button variant="secondary" onClick={() => setEnding(null)} disabled={busy}>
++            Cancel
++          </Button>
++          <Button variant="danger" loading={busy} onClick={confirm}>
++            Mark offline
++          </Button>
++        </div>
++      </BottomSheet>
++    </>
++  );
++}
++
++function LocationLink({ lat, lng }: { lat: number; lng: number }) {
++  return (
++    <a
++      href={mapsLink(lat, lng)}
++      target="_blank"
++      rel="noreferrer"
++      className="inline-flex items-center gap-0.5 text-sm font-semibold text-primary"
++    >
++      <MapPin className="size-3.5" /> Map
++    </a>
++  );
++}
++
++const COLORS = { start: "#15803d", job: "#0e5bd8", end: "#dc2626" };
++
++/** Pin label for each event: S for online, job number for visits, E for offline. */
++function labels(events: DayEvent[]) {
++  const jobs = new Map<string, number>();
++  return events.map((e) => {
++    if (e.kind === "online") return { label: "S", color: COLORS.start };
++    if (e.kind === "offline") return { label: "E", color: COLORS.end };
++    const key = `${e.ticketId}-${e.kind === "onsite" ? e.at : ""}`;
++    if (e.kind === "onsite") jobs.set(key, jobs.size + 1);
++    // A finished event shares its visit's number: the most recent onsite.
++    return { label: String(e.kind === "onsite" ? jobs.get(key) : jobs.size), color: COLORS.job };
++  });
++}
++
++/** One pin per place: online, each visit (where they marked onsite), offline. */
++function routePoints(events: DayEvent[]): RoutePoint[] {
++  const l = labels(events);
++  return events.flatMap((e, i) =>
++    e.location && e.kind !== "finished" ? [{ lat: e.location.lat, lng: e.location.lng, ...l[i] }] : [],
++  );
++}
++
++const OUTCOME = { completed: "Job completed", revisit: "Needs another visit" } as const;
++
++function Timeline({ row }: { row: AttendanceRow }) {
++  const l = labels(row.events);
++  return (
++    <ol className="mt-3 space-y-2.5">
++      {row.events.map((e, i) => {
++        const showPin = e.kind !== "finished";
++        const title =
++          e.kind === "online"
++            ? "Online"
++            : e.kind === "offline"
++              ? row.byAdmin
++                ? `Offline, by ${row.offlineByName ?? "admin"}`
++                : "Offline"
++              : e.kind === "onsite"
++                ? "Onsite"
++                : OUTCOME[e.outcome ?? "completed"];
++        return (
++          <li key={i} className="flex items-start gap-3">
++            <span className="grid w-7 shrink-0 place-items-center">
++              {showPin ? (
++                <span
++                  className="grid size-6 place-items-center rounded-full text-xs font-bold text-white"
++                  style={{ background: l[i].color }}
++                >
++                  {l[i].label}
++                </span>
++              ) : (
++                <span className="mt-1 h-4 w-px bg-line" />
++              )}
++            </span>
++            <span className="min-w-0 flex-1">
++              <span className="flex flex-wrap items-baseline gap-x-2">
++                <span className={`font-medium ${showPin ? "" : "text-muted"}`}>{title}</span>
++                {e.kind === "onsite" && e.ticketId && (
++                  <Link href={`/admin/tickets/${e.ticketId}`} className="text-sm font-semibold text-primary">
++                    {e.ticketNo}
++                  </Link>
++                )}
++              </span>
++              {e.kind === "onsite" && e.customerName && (
++                <span className="block truncate text-sm text-muted">{e.customerName}</span>
++              )}
++            </span>
++            <span className="flex shrink-0 flex-col items-end">
++              <span className="text-[15px] tabular-nums">
++                {e.kind === "offline" && row.byAdmin ? formatDateTime(e.at) : formatTime(e.at)}
++              </span>
++              {e.location && <LocationLink lat={e.location.lat} lng={e.location.lng} />}
++            </span>
++          </li>
++        );
++      })}
++      {!row.offlineAt && (
++        <li className="flex items-center gap-3 text-muted">
++          <span className="grid w-7 shrink-0 place-items-center">
++            <span className="size-2.5 rounded-full bg-green" />
++          </span>
++          <span className="text-sm">Still online</span>
++        </li>
++      )}
++    </ol>
++  );
++}
+diff --git a/components/StaffPicker.tsx b/components/StaffPicker.tsx
+index 046e8bc..842b70d 100644
+--- a/components/StaffPicker.tsx
++++ b/components/StaffPicker.tsx
+@@ -101,7 +101,15 @@ function Option({
+     >
+       <Radio on={selected} />
+       <span className="min-w-0 flex-1">
+-        <span className="block font-semibold">{s.fullName}</span>
++        <span className="flex items-center gap-2">
++          <span className="truncate font-semibold">{s.fullName}</span>
++          <span
++            className={`flex shrink-0 items-center gap-1 text-xs font-semibold ${s.online ? "text-green" : "text-muted"}`}
++          >
++            <span className={`size-2 rounded-full ${s.online ? "bg-green" : "bg-line"}`} />
++            {s.online ? "Online" : "Offline"}
++          </span>
++        </span>
+         <span className="block text-sm text-muted">
+           {showArea && s.areaName ? `${s.areaName}, ` : ""}
+           {load}
+diff --git a/lib/data/admin.ts b/lib/data/admin.ts
+index 73e2ef8..8534376 100644
+--- a/lib/data/admin.ts
++++ b/lib/data/admin.ts
+@@ -7,12 +7,31 @@
+ // Never call those from the browser, and never expose the service role key.
+ 
+ import * as db from "@/lib/data/mock-data";
+-import { delay, newId, profile, summarise, type StaffProfile } from "@/lib/data/shared";
+-import type { Area, IssueType, Item, ItemUnit, Plan, Role, TicketSummary } from "@/lib/types";
++import { attendanceState, delay, newId, profile, summarise, todayKey, type StaffProfile } from "@/lib/data/shared";
++import type { Area, Attendance, IssueType, Item, ItemUnit, LatLng, Plan, Role, TicketSummary } from "@/lib/types";
+ 
+ const ME = db.DEMO_USERS.admin;
+ 
+-export type StaffRow = StaffProfile & { openTickets: number; workingNow: boolean };
++/**
++ * Field staff attendance at a glance: online now, offline (day ended),
++ * not online yet today, or still online from an earlier day (forgot to go offline).
++ */
++export type AttendanceStatus = "online" | "ended" | "not_started" | "forgot";
++
++export type StaffRow = StaffProfile & {
++  openTickets: number;
++  workingNow: boolean;
++  /** Field staff only. */
++  attendance: { status: AttendanceStatus; onlineAt: string | null } | null;
++};
++
++function attendanceOf(staffId: string): StaffRow["attendance"] {
++  const forgot = db.attendance.some((a) => a.staffId === staffId && !a.offlineAt && a.date < todayKey());
++  const { state, record } = attendanceState(staffId);
++  if (state === "online") return { status: "online", onlineAt: record!.onlineAt };
++  if (forgot) return { status: "forgot", onlineAt: null };
++  return { status: state, onlineAt: record?.onlineAt ?? null };
++}
+ 
+ export interface StaffInput {
+   fullName: string;
+@@ -30,11 +49,15 @@ export const normalisePhone = (p: string) => p.replace(/\D/g, "").slice(-10);
+ const clean = (s: string) => s.trim().replace(/\s+/g, " ");
+ const sameName = (a: string, b: string) => clean(a).toLowerCase() === clean(b).toLowerCase();
+ 
+-const row = (id: string): StaffRow => ({
+-  ...profile(id),
+-  openTickets: openTicketsFor(id).length,
+-  workingNow: db.workLogs.some((l) => l.staffId === id && l.endTime === null),
+-});
++const row = (id: string): StaffRow => {
++  const p = profile(id);
++  return {
++    ...p,
++    openTickets: openTicketsFor(id).length,
++    workingNow: db.workLogs.some((l) => l.staffId === id && l.endTime === null),
++    attendance: p.role === "field_staff" ? attendanceOf(id) : null,
++  };
++};
+ 
+ const openTicketsFor = (staffId: string) =>
+   db.tickets.filter((t) => t.assignedTo === staffId && (t.status === "assigned" || t.status === "in_progress"));
+@@ -171,12 +194,19 @@ export async function listAreas(): Promise<AreaRow[]> {
+     .sort((a, b) => a.name.localeCompare(b.name));
+ }
+ 
+-export async function saveArea(id: string | null, name: string): Promise<void> {
++export async function saveArea(
++  id: string | null,
++  input: { name: string; exchange: LatLng | null; rangeKm: number },
++): Promise<void> {
+   await delay(250);
+-  if (!clean(name)) throw new Error("Enter the area name.");
+-  if (db.areas.some((a) => sameName(a.name, name) && a.id !== id)) throw new Error("This area already exists.");
+-  if (id) db.areas.find((a) => a.id === id)!.name = clean(name);
+-  else db.areas.push({ id: newId("area"), name: clean(name) });
++  if (!clean(input.name)) throw new Error("Enter the area name.");
++  if (db.areas.some((a) => sameName(a.name, input.name) && a.id !== id)) throw new Error("This area already exists.");
++  if (!Number.isFinite(input.rangeKm) || input.rangeKm <= 0 || input.rangeKm > 50) {
++    throw new Error("Enter a range between 1 and 50 km.");
++  }
++  const values = { name: clean(input.name), exchange: input.exchange, rangeKm: input.rangeKm };
++  if (id) Object.assign(db.areas.find((a) => a.id === id)!, values);
++  else db.areas.push({ id: newId("area"), ...values });
+ }
+ 
+ /** Areas can only be deleted while no customer or staff member uses them. */
+@@ -244,3 +274,73 @@ export async function savePlan(id: string | null, input: { name: string; isActiv
+   if (id) Object.assign(db.plans.find((p) => p.id === id)!, { name: clean(input.name), isActive: input.isActive });
+   else db.plans.push({ id: newId("plan"), name: clean(input.name), isActive: true });
+ }
++
++// Attendance ----------------------------------------------------------------
++
++/** One recorded point in a field staff member's day, in time order. */
++export type DayEvent = {
++  kind: "online" | "onsite" | "finished" | "offline";
++  at: string;
++  /** Null only when the admin marked them offline. */
++  location: LatLng | null;
++  ticketId?: string;
++  ticketNo?: string;
++  customerName?: string;
++  outcome?: "completed" | "revisit" | null;
++};
++
++export type AttendanceRow = Attendance & { offlineByName: string | null; byAdmin: boolean; events: DayEvent[] };
++
++/** Online, each job visit (onsite and finished) and offline, for one day. */
++function dayEvents(a: Attendance): DayEvent[] {
++  const from = a.onlineAt;
++  const to = a.offlineAt ?? new Date().toISOString();
++  const events: DayEvent[] = [{ kind: "online", at: a.onlineAt, location: a.onlineLocation }];
++  for (const l of db.workLogs) {
++    if (l.staffId !== a.staffId || l.startTime < from || l.startTime > to) continue;
++    const t = db.tickets.find((x) => x.id === l.ticketId);
++    const c = t ? db.customers.find((x) => x.id === t.customerId) : undefined;
++    const job = { ticketId: l.ticketId, ticketNo: t?.ticketNo, customerName: c?.name };
++    events.push({ kind: "onsite", at: l.startTime, location: l.start, ...job });
++    if (l.endTime) events.push({ kind: "finished", at: l.endTime, location: l.end, outcome: l.outcome, ...job });
++  }
++  if (a.offlineAt) events.push({ kind: "offline", at: a.offlineAt, location: a.offlineLocation });
++  return events.sort((x, y) => x.at.localeCompare(y.at));
++}
++
++/** A field staff member's attendance for recent days, newest first. */
++export async function listAttendance(staffId: string, days = 30): Promise<AttendanceRow[]> {
++  await delay(200);
++  const from = new Date();
++  from.setDate(from.getDate() - days);
++  const pad = (n: number) => n.toString().padStart(2, "0");
++  const fromKey = `${from.getFullYear()}-${pad(from.getMonth() + 1)}-${pad(from.getDate())}`;
++  return db.attendance
++    .filter((a) => a.staffId === staffId && a.date >= fromKey)
++    .sort((a, b) => b.date.localeCompare(a.date))
++    .map((a) => ({
++      ...a,
++      offlineByName: a.offlineBy ? (db.staff.find((s) => s.id === a.offlineBy)?.fullName ?? null) : null,
++      byAdmin: Boolean(a.offlineBy && a.offlineBy !== a.staffId),
++      events: dayEvents(a),
++    }));
++}
++
++/**
++ * Ends a day for a field staff member who forgot to go offline. Records the
++ * time the admin did it and who did it; no location.
++ */
++export async function markOffline(attendanceId: string): Promise<void> {
++  await delay(300);
++  const a = db.attendance.find((x) => x.id === attendanceId);
++  if (!a) throw new Error("Attendance not found.");
++  if (a.offlineAt) throw new Error("Already offline.");
++  const onsite = db.workLogs.find((l) => l.staffId === a.staffId && l.endTime === null);
++  if (onsite && a.date === todayKey()) {
++    const t = db.tickets.find((x) => x.id === onsite.ticketId);
++    throw new Error(`They're onsite on ${t?.ticketNo ?? "a job"}. Try again after the visit.`);
++  }
++  a.offlineAt = new Date().toISOString();
++  a.offlineLocation = null;
++  a.offlineBy = ME;
++}
+diff --git a/lib/data/field.ts b/lib/data/field.ts
+index 103b6a9..8cc23aa 100644
+--- a/lib/data/field.ts
++++ b/lib/data/field.ts
+@@ -6,8 +6,19 @@
+ // No page or component needs to change.
+ 
+ import * as db from "@/lib/data/mock-data";
+-import { addTicketItems, delay, detail, newId, normaliseOpticalPower, summarise } from "@/lib/data/shared";
+-import type { GeoPoint, Item, LatLng, TicketDetail, TicketSummary, WorkLog } from "@/lib/types";
++import {
++  addTicketItems,
++  attendanceState,
++  checkRange,
++  delay,
++  detail,
++  newId,
++  normaliseOpticalPower,
++  summarise,
++  todayKey,
++  type AttendanceState,
++} from "@/lib/data/shared";
++import type { Area, Attendance, GeoPoint, Item, LatLng, TicketDetail, TicketSummary, WorkLog } from "@/lib/types";
+ 
+ const ME = db.DEMO_USERS.field;
+ 
+@@ -33,6 +44,7 @@ export async function getActiveItems(): Promise<Item[]> {
+ /** Marks the staff member onsite: records the time and their location. */
+ export async function startWork(ticketId: string, location: GeoPoint): Promise<void> {
+   await delay();
++  if (attendanceState(ME).state !== "online") throw new Error("Go online first.");
+   const t = db.tickets.find((x) => x.id === ticketId);
+   if (!t) throw new Error("Ticket not found");
+   if (db.workLogs.some((l) => l.ticketId === ticketId && l.endTime === null)) {
+@@ -140,3 +152,60 @@ export async function getTodaySummary(): Promise<TodaySummary> {
+     avgOnsiteMinutes: finishedToday.length ? Math.round(totalMinutes / finishedToday.length) : null,
+   };
+ }
++
++// Attendance ----------------------------------------------------------------
++
++export interface MyAttendance {
++  state: AttendanceState;
++  record: Attendance | null;
++  /** The staff member's area (exchange) and its range. */
++  area: Area | null;
++}
++
++export async function getMyAttendance(): Promise<MyAttendance> {
++  await delay(150);
++  const me = db.staff.find((s) => s.id === ME)!;
++  return { ...attendanceState(ME), area: db.areas.find((a) => a.id === me.areaId) ?? null };
++}
++
++const myArea = () => {
++  const me = db.staff.find((s) => s.id === ME)!;
++  const area = db.areas.find((a) => a.id === me.areaId);
++  if (!area) throw new Error("You don't have an area yet. Ask your admin.");
++  return area;
++};
++
++/** Starts the working day. Once a day, within range of the staff member's exchange. */
++export async function goOnline(location: GeoPoint): Promise<void> {
++  await delay(400);
++  const { state } = attendanceState(ME);
++  if (state === "online") throw new Error("You're already online.");
++  if (state === "ended") throw new Error("Your day has ended. Go online again tomorrow.");
++  checkRange(myArea(), location, "online");
++  db.attendance.push({
++    id: newId("att"),
++    staffId: ME,
++    date: todayKey(),
++    onlineAt: new Date().toISOString(),
++    onlineLocation: location,
++    offlineAt: null,
++    offlineLocation: null,
++    offlineBy: null,
++  });
++}
++
++/** Ends the working day, within range of the exchange and with no visit in progress. */
++export async function goOffline(location: GeoPoint): Promise<void> {
++  await delay(400);
++  const { state, record } = attendanceState(ME);
++  if (state !== "online" || !record) throw new Error("You're not online.");
++  const onsite = db.workLogs.find((l) => l.staffId === ME && l.endTime === null);
++  if (onsite) {
++    const t = db.tickets.find((x) => x.id === onsite.ticketId);
++    throw new Error(`Finish work on ${t?.ticketNo ?? "your current job"} first.`);
++  }
++  checkRange(myArea(), location, "offline");
++  record.offlineAt = new Date().toISOString();
++  record.offlineLocation = location;
++  record.offlineBy = ME;
++}
+diff --git a/lib/data/mock-data.ts b/lib/data/mock-data.ts
+index 2615409..303a1ac 100644
+--- a/lib/data/mock-data.ts
++++ b/lib/data/mock-data.ts
+@@ -1,5 +1,6 @@
+ import type {
+   Area,
++  Attendance,
+   Customer,
+   EnquiryNote,
+   IssueType,
+@@ -15,6 +16,13 @@ import type {
+ // so the screens always look current.
+ 
+ const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
++/** A time on a given day: dayOffset 0 is today, -1 yesterday. */
++const atHour = (dayOffset: number, h: number, m = 0) => {
++  const d = new Date();
++  d.setDate(d.getDate() + dayOffset);
++  d.setHours(h, m, 0, 0);
++  return d.toISOString();
++};
+ 
+ /** A date `offset` days from today (negative = in the past), as YYYY-MM-DD. */
+ const dayFromToday = (offset: number) => {
+@@ -24,10 +32,11 @@ const dayFromToday = (offset: number) => {
+   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+ };
+ 
++// Exchange locations from Google Maps listings; confirm on site.
+ export const areas: Area[] = [
+-  { id: "area-1", name: "Areekode" },
+-  { id: "area-2", name: "Edavannappara" },
+-  { id: "area-3", name: "Kondotty" },
++  { id: "area-1", name: "Areekode", exchange: { lat: 11.2320443, lng: 76.0536826 }, rangeKm: 5 },
++  { id: "area-2", name: "Edavannappara", exchange: { lat: 11.2453278, lng: 75.9677315 }, rangeKm: 5 },
++  { id: "area-3", name: "Kondotty", exchange: { lat: 11.1521671, lng: 75.9586663 }, rangeKm: 5 },
+ ];
+ 
+ export const staff: Staff[] = [
+@@ -124,7 +133,7 @@ export const customers: Customer[] = [
+     location: { lat: 11.23741, lng: 76.05318 },
+     planId: "plan-100",
+     opticalPower: -19.2,
+-    opticalPowerAt: hoursAgo(7.6),
++    opticalPowerAt: atHour(-1, 10, 45),
+   }),
+   customer({
+     id: "c-2",
+@@ -148,7 +157,7 @@ export const customers: Customer[] = [
+     location: { lat: 11.23288, lng: 76.04869 },
+     planId: "plan-100",
+     opticalPower: -21.4,
+-    opticalPowerAt: hoursAgo(27.2),
++    opticalPowerAt: atHour(-2, 15, 10),
+   }),
+   customer({
+     id: "c-4",
+@@ -159,7 +168,7 @@ export const customers: Customer[] = [
+     location: { lat: 11.23963, lng: 76.04732 },
+     planId: "plan-50",
+     opticalPower: -17.8,
+-    opticalPowerAt: hoursAgo(6.1),
++    opticalPowerAt: atHour(-1, 12, 50),
+   }),
+   customer({
+     id: "c-5",
+@@ -277,7 +286,7 @@ export const tickets: Ticket[] = [
+     id: "t-1041",
+     ticketNo: "CMP-1006",
+     type: "complaint",
+-    status: "in_progress",
++    status: "assigned",
+     customerId: "c-2",
+     issueTypeId: "issue-ont",
+     description: "ONT power light blinking red since morning. Shop billing system is offline.",
+@@ -317,9 +326,9 @@ export const tickets: Ticket[] = [
+     issueTypeId: "issue-replacement",
+     description: "ONT damaged by lightning. Replace unit.",
+     assignedTo: "staff-field-1",
+-    visitDate: dayFromToday(0),
+-    createdAt: hoursAgo(10),
+-    closedAt: hoursAgo(7.5),
++    visitDate: dayFromToday(-1),
++    createdAt: atHour(-1, 8, 20),
++    closedAt: atHour(-1, 11, 0),
+     opticalPower: -19.2,
+   }),
+   ticket({
+@@ -331,9 +340,9 @@ export const tickets: Ticket[] = [
+     issueTypeId: "issue-no-signal",
+     description: "No signal. Drop cable cut near the gate.",
+     assignedTo: "staff-field-1",
+-    visitDate: dayFromToday(-1),
+-    createdAt: hoursAgo(30),
+-    closedAt: hoursAgo(27),
++    visitDate: dayFromToday(-2),
++    createdAt: atHour(-3, 17, 0),
++    closedAt: atHour(-2, 15, 30),
+     opticalPower: -21.4,
+   }),
+   // Installations
+@@ -371,9 +380,9 @@ export const tickets: Ticket[] = [
+     planId: "plan-50",
+     description: "New connection.",
+     assignedTo: "staff-field-1",
+-    visitDate: dayFromToday(0),
+-    createdAt: hoursAgo(9),
+-    closedAt: hoursAgo(6),
++    visitDate: dayFromToday(-1),
++    createdAt: atHour(-2, 16, 0),
++    closedAt: atHour(-1, 13, 5),
+     opticalPower: -17.8,
+   }),
+   // Enquiries
+@@ -449,24 +458,13 @@ const point = (lat: number, lng: number): { lat: number; lng: number; accuracy:
+ });
+ 
+ export const workLogs: WorkLog[] = [
+-  {
+-    id: "wl-1",
+-    ticketId: "t-1041",
+-    staffId: "staff-field-1",
+-    startTime: hoursAgo(0.7),
+-    start: point(11.23515, 76.05091),
+-    endTime: null,
+-    end: null,
+-    outcome: null,
+-    note: null,
+-  },
+   {
+     id: "wl-2",
+     ticketId: "t-1037",
+     staffId: "staff-field-1",
+-    startTime: hoursAgo(7.4),
++    startTime: atHour(-1, 11, 40),
+     start: point(11.23966, 76.04729),
+-    endTime: hoursAgo(6),
++    endTime: atHour(-1, 13, 5),
+     end: point(11.23961, 76.04735),
+     outcome: "completed",
+     note: null,
+@@ -475,9 +473,9 @@ export const workLogs: WorkLog[] = [
+     id: "wl-3",
+     ticketId: "t-1035",
+     staffId: "staff-field-1",
+-    startTime: hoursAgo(8.3),
++    startTime: atHour(-1, 10, 10),
+     start: point(11.23744, 76.05322),
+-    endTime: hoursAgo(7.5),
++    endTime: atHour(-1, 11, 0),
+     end: point(11.23739, 76.05315),
+     outcome: "completed",
+     note: "Replaced ONT, signal OK.",
+@@ -486,9 +484,9 @@ export const workLogs: WorkLog[] = [
+     id: "wl-4",
+     ticketId: "t-1029",
+     staffId: "staff-field-1",
+-    startTime: hoursAgo(28.5),
++    startTime: atHour(-2, 14, 0),
+     start: point(11.23291, 76.04866),
+-    endTime: hoursAgo(27),
++    endTime: atHour(-2, 15, 30),
+     end: point(11.23285, 76.04872),
+     outcome: "completed",
+     note: null,
+@@ -514,3 +512,40 @@ export const ticketItems: TicketItem[] = [
+   { id: "ti-5", ticketId: "t-1037", itemId: "item-white-box", quantity: 1 },
+   { id: "ti-6", ticketId: "t-1037", itemId: "item-cable", quantity: 60 },
+ ];
++
++const near = (lat: number, lng: number) => ({ lat, lng, accuracy: 15 });
++
++// Arun hasn't started today (so the demo shows "Start your day"). Deepa is
++// online. Joseph forgot to go offline yesterday, for the admin to close.
++export const attendance: Attendance[] = [
++  ...[-3, -2, -1].map((d, i) => ({
++    id: `att-arun-${i}`,
++    staffId: "staff-field-1",
++    date: dayFromToday(d),
++    onlineAt: atHour(d, 8, 50 + i * 4),
++    onlineLocation: near(11.2324, 76.0531),
++    offlineAt: atHour(d, 18, 5 + i * 7),
++    offlineLocation: near(11.2318, 76.0539),
++    offlineBy: "staff-field-1",
++  })),
++  {
++    id: "att-deepa-0",
++    staffId: "staff-field-3",
++    date: dayFromToday(0),
++    onlineAt: atHour(0, 8, 47),
++    onlineLocation: near(11.2449, 75.9681),
++    offlineAt: null,
++    offlineLocation: null,
++    offlineBy: null,
++  },
++  {
++    id: "att-joseph-1",
++    staffId: "staff-field-4",
++    date: dayFromToday(-1),
++    onlineAt: atHour(-1, 9, 2),
++    onlineLocation: near(11.1525, 75.9583),
++    offlineAt: null,
++    offlineLocation: null,
++    offlineBy: null,
++  },
++];
+diff --git a/lib/data/office.ts b/lib/data/office.ts
+index 35d0e07..86932c0 100644
+--- a/lib/data/office.ts
++++ b/lib/data/office.ts
+@@ -6,7 +6,7 @@
+ // office user here; with Supabase it comes from the signed-in user.
+ 
+ import * as db from "@/lib/data/mock-data";
+-import { addTicketItems, delay, detail, newId, profile, summarise, type StaffProfile } from "@/lib/data/shared";
++import { addTicketItems, attendanceState, delay, detail, newId, profile, summarise, type StaffProfile } from "@/lib/data/shared";
+ import type {
+   Area,
+   Customer,
+@@ -33,7 +33,7 @@ export type OfficeTicketDetail = TicketDetail & {
+   /** Linked enquiry or installation, for "Converted to" / "From enquiry". */
+   linked: { id: string; ticketNo: string } | null;
+ };
+-export type FieldStaffOption = StaffProfile & { openTickets: number; workingNow: boolean };
++export type FieldStaffOption = StaffProfile & { openTickets: number; workingNow: boolean; online: boolean };
+ 
+ const withAssignee = (t: TicketSummary): OfficeTicket => ({
+   ...t,
+@@ -195,6 +195,7 @@ export async function getFieldStaff(areaId?: string): Promise<FieldStaffOption[]
+         (t) => t.assignedTo === s.id && (t.status === "assigned" || t.status === "in_progress"),
+       ).length,
+       workingNow: db.workLogs.some((l) => l.staffId === s.id && l.endTime === null),
++      online: attendanceState(s.id).state === "online",
+     }))
+     .sort(
+       (a, b) =>
+diff --git a/lib/data/shared.ts b/lib/data/shared.ts
+index ce9cb38..19f4f9c 100644
+--- a/lib/data/shared.ts
++++ b/lib/data/shared.ts
+@@ -2,7 +2,7 @@
+ // Supabase is connected, these joins become `select` queries with relations.
+ 
+ import * as db from "@/lib/data/mock-data";
+-import type { Staff, TicketDetail, TicketSummary } from "@/lib/types";
++import type { Area, Attendance, GeoPoint, LatLng, Staff, TicketDetail, TicketSummary } from "@/lib/types";
+ 
+ export const delay = (ms = 250) => new Promise((r) => setTimeout(r, ms));
+ export const newId = (prefix: string) => `${prefix}-${Math.random().toString(36).slice(2, 9)}`;
+@@ -65,3 +65,51 @@ export async function getCurrentUser(section: keyof typeof db.DEMO_USERS): Promi
+   await delay(50);
+   return profile(db.DEMO_USERS[section]);
+ }
++
++// Attendance ----------------------------------------------------------------
++
++/** Today's date as YYYY-MM-DD on this device. */
++export function todayKey(): string {
++  const d = new Date();
++  const pad = (n: number) => n.toString().padStart(2, "0");
++  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
++}
++
++/** Straight-line distance between two points in metres (haversine). */
++export function distanceMetres(a: LatLng, b: LatLng): number {
++  const R = 6_371_000;
++  const rad = (x: number) => (x * Math.PI) / 180;
++  const dLat = rad(b.lat - a.lat);
++  const dLng = rad(b.lng - a.lng);
++  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
++  return 2 * R * Math.asin(Math.sqrt(h));
++}
++
++/**
++ * Is a GPS reading within range of the area's exchange? The reading's
++ * accuracy (up to 200 m) counts in the staff member's favour, so a weak
++ * signal near the edge doesn't block them.
++ */
++export function checkRange(area: Area, at: GeoPoint, action: "online" | "offline") {
++  if (!area.exchange) {
++    throw new Error(`The ${area.name} exchange location isn't set. Ask your admin.`);
++  }
++  const metres = distanceMetres(area.exchange, at);
++  const allowance = Math.min(at.accuracy, 200);
++  if (metres - allowance > area.rangeKm * 1000) {
++    const km = (metres / 1000).toFixed(1);
++    throw new Error(`You're ${km} km from ${area.name} exchange. Go ${action} within ${area.rangeKm} km.`);
++  }
++}
++
++/** The staff member's attendance record for today, if any. */
++export const todaysAttendance = (staffId: string): Attendance | undefined =>
++  db.attendance.find((a) => a.staffId === staffId && a.date === todayKey());
++
++export type AttendanceState = "not_started" | "online" | "ended";
++
++export function attendanceState(staffId: string): { state: AttendanceState; record: Attendance | null } {
++  const rec = todaysAttendance(staffId);
++  if (!rec) return { state: "not_started", record: null };
++  return { state: rec.offlineAt ? "ended" : "online", record: rec };
++}
+diff --git a/lib/types.ts b/lib/types.ts
+index 0f6d036..3b9f3cb 100644
+--- a/lib/types.ts
++++ b/lib/types.ts
+@@ -8,9 +8,28 @@ export type TicketType = "installation" | "complaint" | "enquiry";
+ export type TicketStatus = "open" | "assigned" | "in_progress" | "completed" | "cancelled";
+ export type ItemUnit = "nos" | "m";
+ 
++/** A service area, named after its BSNL exchange. */
+ export interface Area {
+   id: string;
+   name: string;
++  /** Location of the exchange office. Field staff go online and offline within range of it. */
++  exchange: LatLng | null;
++  /** How far from the exchange field staff can go online or offline, in km. */
++  rangeKm: number;
++}
++
++/** One field staff member's working day: online once, offline once. */
++export interface Attendance {
++  id: string;
++  staffId: string;
++  /** The working day, YYYY-MM-DD. */
++  date: string;
++  onlineAt: string;
++  onlineLocation: GeoPoint;
++  offlineAt: string | null;
++  offlineLocation: GeoPoint | null;
++  /** Who ended the day: the staff member, or an admin when they forgot. */
++  offlineBy: string | null;
+ }
+ 
+ export interface Staff {
