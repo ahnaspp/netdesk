@@ -22,6 +22,8 @@
   --green-soft: #ddf3e8;
   --red: #c93a2e;
   --red-soft: #fbe5e2;
+  --violet: #6d3fd1;
+  --violet-soft: #ece6fb;
   color-scheme: light;
 }
 
@@ -43,6 +45,8 @@
     --green-soft: #12301f;
     --red: #f06a5c;
     --red-soft: #3b1a17;
+    --violet: #a98cf5;
+    --violet-soft: #271d45;
     color-scheme: dark;
   }
 }
@@ -64,6 +68,8 @@
   --color-green-soft: var(--green-soft);
   --color-red: var(--red);
   --color-red-soft: var(--red-soft);
+  --color-violet: var(--violet);
+  --color-violet-soft: var(--violet-soft);
   /* System fonts look native on each phone and load instantly. */
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
 }

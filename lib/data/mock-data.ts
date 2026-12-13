@@ -39,6 +39,9 @@ export const areas: Area[] = [
   { id: "area-3", name: "Kondotty", exchange: { lat: 11.1521671, lng: 75.9586663 }, rangeKm: 5 },
 ];
 
+/** How many days of attendance history the sample data has. */
+const HISTORY_DAYS = 45;
+
 export const staff: Staff[] = [
   {
     id: "staff-admin",
@@ -48,6 +51,7 @@ export const staff: Staff[] = [
     role: "admin",
     areaId: null,
     isActive: true,
+    createdAt: atHour(-HISTORY_DAYS, 9),
   },
   {
     id: "staff-office-1",
@@ -57,6 +61,7 @@ export const staff: Staff[] = [
     role: "office_staff",
     areaId: null,
     isActive: true,
+    createdAt: atHour(-HISTORY_DAYS, 9),
   },
   {
     id: "staff-field-1",
@@ -66,6 +71,7 @@ export const staff: Staff[] = [
     role: "field_staff",
     areaId: "area-1",
     isActive: true,
+    createdAt: atHour(-HISTORY_DAYS, 9),
   },
   {
     id: "staff-field-2",
@@ -75,6 +81,7 @@ export const staff: Staff[] = [
     role: "field_staff",
     areaId: "area-1",
     isActive: true,
+    createdAt: atHour(-HISTORY_DAYS, 9),
   },
   {
     id: "staff-field-3",
@@ -84,6 +91,7 @@ export const staff: Staff[] = [
     role: "field_staff",
     areaId: "area-2",
     isActive: true,
+    createdAt: atHour(-HISTORY_DAYS, 9),
   },
   {
     id: "staff-field-4",
@@ -93,6 +101,7 @@ export const staff: Staff[] = [
     role: "field_staff",
     areaId: "area-3",
     isActive: true,
+    createdAt: atHour(-HISTORY_DAYS, 9),
   },
 ];
 
@@ -515,19 +524,43 @@ export const ticketItems: TicketItem[] = [
 
 const near = (lat: number, lng: number) => ({ lat, lng, accuracy: 15 });
 
+/**
+ * Worked days for one field staff member from HISTORY_DAYS ago to `to`
+ * (days from today), skipping `absent` days. `byAdmin` days were left online
+ * and closed by the admin the next morning.
+ */
+function history(
+  staffId: string,
+  at: [number, number],
+  absent: number[],
+  byAdmin: number[] = [],
+  to = -1,
+): Attendance[] {
+  const rows: Attendance[] = [];
+  for (let d = -HISTORY_DAYS; d <= to; d++) {
+    if (absent.includes(d)) continue;
+    const k = Math.abs(d);
+    const admin = byAdmin.includes(d);
+    rows.push({
+      id: `att-${staffId}-${k}`,
+      staffId,
+      date: dayFromToday(d),
+      onlineAt: atHour(d, 8, 40 + ((k * 7) % 25)),
+      onlineLocation: near(at[0] + 0.0004, at[1] - 0.0003),
+      offlineAt: admin ? atHour(d + 1, 9, 30) : atHour(d, 17, 50 + ((k * 11) % 40)),
+      offlineLocation: admin ? null : near(at[0] - 0.0005, at[1] + 0.0006),
+      offlineBy: admin ? "staff-admin" : staffId,
+    });
+  }
+  return rows;
+}
+
 // Arun hasn't started today (so the demo shows "Start your day"). Deepa is
 // online. Joseph forgot to go offline yesterday, for the admin to close.
 export const attendance: Attendance[] = [
-  ...[-3, -2, -1].map((d, i) => ({
-    id: `att-arun-${i}`,
-    staffId: "staff-field-1",
-    date: dayFromToday(d),
-    onlineAt: atHour(d, 8, 50 + i * 4),
-    onlineLocation: near(11.2324, 76.0531),
-    offlineAt: atHour(d, 18, 5 + i * 7),
-    offlineLocation: near(11.2318, 76.0539),
-    offlineBy: "staff-field-1",
-  })),
+  ...history("staff-field-1", [11.2324, 76.0531], [-8, -15, -27, -36], [-5]),
+  ...history("staff-field-2", [11.2324, 76.0531], [-3, -10, -20, -21, -33]),
+  ...history("staff-field-3", [11.2449, 75.9681], [-6, -13, -30], [-17]),
   {
     id: "att-deepa-0",
     staffId: "staff-field-3",
@@ -538,6 +571,7 @@ export const attendance: Attendance[] = [
     offlineLocation: null,
     offlineBy: null,
   },
+  ...history("staff-field-4", [11.1525, 75.9583], [-4, -11, -19, -40], [-9], -2),
   {
     id: "att-joseph-1",
     staffId: "staff-field-4",

@@ -79,7 +79,7 @@ Maps use [Leaflet](https://leafletjs.com) with OpenStreetMap tiles, which are fr
 
 Field staff go online once a day from My jobs, and go offline at the end of the day. Both only work within the range of their area's exchange (set per area in Settings, 5 km by default); the phone's location is saved each time. There are no breaks and no second online on the same day. Jobs show only while online, but office staff can assign jobs to anyone, online or not.
 
-Going offline is blocked while they are onsite on a job. The admin sees each day on the staff page, Attendance tab: where they went online, where they marked onsite and finished each job, and where they went offline, with times. **View map** shows the day's points in order on one map. The app records these points only; it doesn't track the phone continuously in between.
+Going offline is blocked while they are onsite on a job. The admin sees attendance on the staff page, Attendance tab: a month calendar with a dot for each day (worked, absent, didn't go offline, marked offline by admin, online now), Sundays in red, and the month's totals. Absent days count from the day the account was added; today isn't absent until it's over. Tapping a day shows its card: where they went online, where they marked onsite and finished each job, and where they went offline, with times. **View map** shows the day's points in order on one map. The app records these points only; it doesn't track the phone continuously in between.
 
 If someone forgets to go offline, the admin opens their staff page, Attendance tab, and taps **Mark offline**; the record shows it was marked by the admin.
 

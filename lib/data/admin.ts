@@ -111,6 +111,7 @@ export async function createStaff(input: StaffInput & { password: string }): Pro
     role: input.role,
     areaId: input.role === "field_staff" ? input.areaId : null,
     isActive: true,
+    createdAt: new Date().toISOString(),
   });
   return id;
 }
@@ -308,22 +309,59 @@ function dayEvents(a: Attendance): DayEvent[] {
   return events.sort((x, y) => x.at.localeCompare(y.at));
 }
 
-/** A field staff member's attendance for recent days, newest first. */
-export async function listAttendance(staffId: string, days = 30): Promise<AttendanceRow[]> {
+export type DayStatus = "worked" | "absent" | "forgot" | "admin" | "live";
+
+export type AttendanceMonth = {
+  /** One entry per day of the month; status is null for days not counted. */
+  days: { date: string; status: DayStatus | null }[];
+  /** Attendance records in the month, keyed by date. */
+  records: Record<string, AttendanceRow>;
+  stats: { worked: number; absent: number; missedOffline: number };
+};
+
+const toRow = (a: Attendance): AttendanceRow => ({
+  ...a,
+  offlineByName: a.offlineBy ? (db.staff.find((s) => s.id === a.offlineBy)?.fullName ?? null) : null,
+  byAdmin: Boolean(a.offlineBy && a.offlineBy !== a.staffId),
+  events: dayEvents(a),
+});
+
+/**
+ * A field staff member's attendance for one month (month is 1–12). A past day
+ * with no record is absent, counted from the day the account was added. Today
+ * isn't absent until it's over.
+ */
+export async function getAttendanceMonth(staffId: string, year: number, month: number): Promise<AttendanceMonth> {
   await delay(200);
-  const from = new Date();
-  from.setDate(from.getDate() - days);
+  const today = todayKey();
+  const person = db.staff.find((s) => s.id === staffId);
   const pad = (n: number) => n.toString().padStart(2, "0");
-  const fromKey = `${from.getFullYear()}-${pad(from.getMonth() + 1)}-${pad(from.getDate())}`;
-  return db.attendance
-    .filter((a) => a.staffId === staffId && a.date >= fromKey)
-    .sort((a, b) => b.date.localeCompare(a.date))
-    .map((a) => ({
-      ...a,
-      offlineByName: a.offlineBy ? (db.staff.find((s) => s.id === a.offlineBy)?.fullName ?? null) : null,
-      byAdmin: Boolean(a.offlineBy && a.offlineBy !== a.staffId),
-      events: dayEvents(a),
-    }));
+  const added = person ? new Date(person.createdAt) : new Date();
+  const startKey = `${added.getFullYear()}-${pad(added.getMonth() + 1)}-${pad(added.getDate())}`;
+  const count = new Date(year, month, 0).getDate();
+
+  const records: Record<string, AttendanceRow> = {};
+  const prefix = `${year}-${pad(month)}-`;
+  for (const a of db.attendance) {
+    if (a.staffId === staffId && a.date.startsWith(prefix)) records[a.date] = toRow(a);
+  }
+
+  const stats = { worked: 0, absent: 0, missedOffline: 0 };
+  const days = Array.from({ length: count }, (_, i) => {
+    const date = `${prefix}${pad(i + 1)}`;
+    const r = records[date];
+    let status: DayStatus | null = null;
+    if (r) {
+      status = !r.offlineAt ? (date === today ? "live" : "forgot") : r.byAdmin ? "admin" : "worked";
+      stats.worked++;
+      if (status === "forgot" || status === "admin") stats.missedOffline++;
+    } else if (date < today && date >= startKey) {
+      status = "absent";
+      stats.absent++;
+    }
+    return { date, status };
+  });
+  return { days, records, stats };
 }
 
 /**

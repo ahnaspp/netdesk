@@ -3,9 +3,17 @@
 import { useCallback, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { CalendarCheck, Map as MapIcon, MapPin } from "lucide-react";
-import { listAttendance, markOffline, type AttendanceRow, type DayEvent, type StaffRow } from "@/lib/data/admin";
-import { dateKeyFromToday, formatDateTime, formatTime, formatVisitDate } from "@/lib/format";
+import { ChevronLeft, ChevronRight, Map as MapIcon, MapPin } from "lucide-react";
+import {
+  getAttendanceMonth,
+  markOffline,
+  type AttendanceMonth,
+  type AttendanceRow,
+  type DayEvent,
+  type DayStatus,
+  type StaffRow,
+} from "@/lib/data/admin";
+import { dateKeyFromToday, formatDateTime, formatTime, formatVisitDate, toDateKey } from "@/lib/format";
 import { mapsLink } from "@/lib/geo";
 import { BottomSheet } from "@/components/BottomSheet";
 import { FullSheet } from "@/components/FullSheet";
@@ -15,7 +23,7 @@ const RouteMap = dynamic(() => import("@/components/RouteMap").then((m) => m.Rou
   ssr: false,
   loading: () => <div className="h-[55vh] w-full animate-pulse rounded-xl bg-surface-2" />,
 });
-import { Button, EmptyState, ErrorNote, SkeletonList } from "@/components/ui";
+import { Button, ErrorNote, SkeletonList } from "@/components/ui";
 
 /** Small status chip for a field staff member's attendance today. */
 export function AttendanceChip({ attendance }: { attendance: StaffRow["attendance"] }) {
@@ -25,7 +33,7 @@ export function AttendanceChip({ attendance }: { attendance: StaffRow["attendanc
     status === "online"
       ? [`Online since ${formatTime(onlineAt!)}`, "bg-green-soft text-green"]
       : status === "forgot"
-        ? ["Didn't go offline", "bg-red-soft text-red"]
+        ? ["Didn't go offline", "bg-violet-soft text-violet"]
         : status === "ended"
           ? ["Day ended", "bg-surface-2 text-muted"]
           : ["Not online today", "bg-amber-soft text-amber"];
@@ -42,18 +50,50 @@ function hours(from: string, to: string) {
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)}h ${m % 60}m`;
 }
 
-/** Attendance tab on a field staff member's page. */
+const DOT: Record<DayStatus, string> = {
+  worked: "bg-green",
+  absent: "bg-red",
+  forgot: "bg-violet",
+  admin: "bg-amber",
+  live: "bg-green ring-2 ring-green/30 [animation:live-pulse_2s_ease-in-out_infinite]",
+};
+
+const LEGEND: [DayStatus, string][] = [
+  ["worked", "Worked"],
+  ["absent", "Absent"],
+  ["forgot", "Didn't go offline"],
+  ["admin", "Marked offline by admin"],
+  ["live", "Online now"],
+];
+
+const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
+
+/** Attendance tab on a field staff member's page: a month calendar and the chosen day. */
 export function StaffAttendance({ staffId, firstName, onChange }: { staffId: string; firstName: string; onChange: () => void }) {
-  const [rows, setRows] = useState<AttendanceRow[] | null>(null);
+  const today = dateKeyFromToday(0);
+  const [month, setMonth] = useState(() => ({ y: Number(today.slice(0, 4)), m: Number(today.slice(5, 7)) }));
+  const [selected, setSelected] = useState(today);
+  const [data, setData] = useState<AttendanceMonth | null>(null);
   const [ending, setEnding] = useState<AttendanceRow | null>(null);
   const [mapDay, setMapDay] = useState<AttendanceRow | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => setRows(await listAttendance(staffId)), [staffId]);
+  const load = useCallback(async () => setData(await getAttendanceMonth(staffId, month.y, month.m)), [staffId, month]);
   useEffect(() => {
     load();
   }, [load]);
+
+  const thisMonth = month.y === Number(today.slice(0, 4)) && month.m === Number(today.slice(5, 7));
+  const go = (step: number) => {
+    const d = new Date(month.y, month.m - 1 + step, 1);
+    const next = { y: d.getFullYear(), m: d.getMonth() + 1 };
+    setData(null);
+    setMonth(next);
+    // Today in the current month, otherwise the 1st.
+    const isCurrent = next.y === Number(today.slice(0, 4)) && next.m === Number(today.slice(5, 7));
+    setSelected(isCurrent ? today : toDateKey(d));
+  };
 
   const confirm = async () => {
     if (!ending) return;
@@ -71,51 +111,141 @@ export function StaffAttendance({ staffId, firstName, onChange }: { staffId: str
     }
   };
 
-  if (!rows) return <SkeletonList count={3} />;
-  if (rows.length === 0) {
-    return <EmptyState icon={<CalendarCheck className="size-8" />} title="No attendance yet" />;
-  }
+  const monthName = new Date(month.y, month.m - 1, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+  // Blank cells before the 1st, with Monday as the first column.
+  const lead = (new Date(month.y, month.m - 1, 1).getDay() + 6) % 7;
+  const record = data?.records[selected] ?? null;
+  const status = data?.days.find((d) => d.date === selected)?.status ?? null;
 
   return (
     <>
-      <div className="grid grid-cols-1 gap-3">
-        {rows.map((r) => {
-          const open = !r.offlineAt;
-          return (
-            <div key={r.id} className="min-w-0 rounded-2xl border border-line bg-surface p-4">
-              <div className="flex items-center justify-between gap-2">
-                <p className="font-semibold">{formatVisitDate(r.date)}</p>
-                {open ? (
-                  <span className="rounded-full bg-green-soft px-2.5 py-0.5 text-xs font-semibold text-green">Online</span>
-                ) : r.byAdmin ? (
-                  <span className="rounded-full bg-amber-soft px-2.5 py-0.5 text-xs font-semibold text-amber">Marked by admin</span>
-                ) : (
-                  <span className="text-sm tabular-nums text-muted">{hours(r.onlineAt, r.offlineAt!)}</span>
-                )}
-              </div>
+      <section className="rounded-2xl border border-line bg-surface p-3 sm:p-4">
+        <div className="mb-2 flex items-center">
+          <button
+            type="button"
+            onClick={() => go(-1)}
+            aria-label="Previous month"
+            className="grid size-10 place-items-center rounded-lg text-muted active:bg-surface-2"
+          >
+            <ChevronLeft className="size-5" />
+          </button>
+          <h3 className="flex-1 text-center font-semibold">{monthName}</h3>
+          <button
+            type="button"
+            onClick={() => go(1)}
+            disabled={thisMonth}
+            aria-label="Next month"
+            className="grid size-10 place-items-center rounded-lg text-muted active:bg-surface-2 disabled:opacity-30"
+          >
+            <ChevronRight className="size-5" />
+          </button>
+        </div>
 
-              <Timeline row={r} />
-
-              <div className={`mt-3 grid gap-2 ${open ? "grid-cols-2" : "grid-cols-1"}`}>
-                <Button variant="secondary" onClick={() => setMapDay(r)}>
-                  <MapIcon className="size-5 text-primary" /> View map
-                </Button>
-                {open && (
-                  <Button
-                    variant="secondary"
-                    onClick={() => {
-                      setError(null);
-                      setEnding(r);
-                    }}
+        <div className="grid grid-cols-7 gap-1 text-center" role="grid" aria-label={monthName}>
+          {WEEKDAYS.map((w, i) => (
+            <span key={i} className={`pb-1 text-xs font-medium ${i === 6 ? "text-red" : "text-muted"}`}>
+              {w}
+            </span>
+          ))}
+          {Array.from({ length: lead }, (_, i) => (
+            <span key={`b${i}`} />
+          ))}
+          {data
+            ? data.days.map(({ date, status: st }, i) => {
+                const day = i + 1;
+                const sunday = (lead + i) % 7 === 6;
+                const isToday = date === today;
+                const isSel = date === selected;
+                const future = date > today;
+                return (
+                  <button
+                    key={date}
+                    type="button"
+                    disabled={future}
+                    onClick={() => setSelected(date)}
+                    aria-pressed={isSel}
+                    aria-label={`${formatVisitDate(date)}${st ? `, ${LEGEND.find((l) => l[0] === st)![1]}` : ""}`}
+                    className={`flex h-12 flex-col items-center justify-center gap-0.5 rounded-lg border-2 text-sm tabular-nums disabled:opacity-40 ${
+                      isSel ? "border-primary bg-primary-soft font-semibold" : "border-transparent active:bg-surface-2"
+                    } ${isToday ? "font-semibold" : ""}`}
                   >
-                    Mark offline
-                  </Button>
-                )}
-              </div>
+                    {isToday && <span className="text-[9px] leading-none font-semibold text-primary">Today</span>}
+                    <span className={sunday ? "text-red" : ""}>{day}</span>
+                    <span className={`size-1.5 rounded-full ${st ? DOT[st] : ""}`} />
+                  </button>
+                );
+              })
+            : Array.from({ length: 30 }, (_, i) => <span key={i} className="h-12 animate-pulse rounded-lg bg-surface-2" />)}
+        </div>
+
+        <ul className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1.5 px-1 text-xs text-muted">
+          {LEGEND.map(([k, label]) => (
+            <li key={k} className="flex items-center gap-1.5">
+              <span className={`size-1.5 shrink-0 rounded-full ${DOT[k]}`} />
+              {label}
+            </li>
+          ))}
+        </ul>
+
+        <div className="mt-3 grid grid-cols-3 gap-2">
+          <Stat label="Days worked" value={data?.stats.worked} />
+          <Stat label="Absent" value={data?.stats.absent} warn />
+          <Stat label="Missed offline" value={data?.stats.missedOffline} />
+        </div>
+      </section>
+
+      <section className="mt-3 min-w-0 rounded-2xl border border-line bg-surface p-4">
+        {!data ? (
+          <SkeletonList count={1} />
+        ) : record ? (
+          <>
+            <div className="flex items-center justify-between gap-2">
+              <p className="font-semibold">{dayTitle(selected, today)}</p>
+              {!record.offlineAt ? (
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                    status === "forgot" ? "bg-violet-soft text-violet" : "bg-green-soft text-green"
+                  }`}
+                >
+                  {status === "forgot" ? "Didn't go offline" : "Online"}
+                </span>
+              ) : record.byAdmin ? (
+                <span className="rounded-full bg-amber-soft px-2.5 py-0.5 text-xs font-semibold text-amber">
+                  Marked by admin
+                </span>
+              ) : (
+                <span className="text-sm tabular-nums text-muted">{hours(record.onlineAt, record.offlineAt)}</span>
+              )}
             </div>
-          );
-        })}
-      </div>
+
+            <Timeline row={record} />
+
+            <div className={`mt-3 grid gap-2 ${record.offlineAt ? "grid-cols-1" : "grid-cols-2"}`}>
+              <Button variant="secondary" onClick={() => setMapDay(record)}>
+                <MapIcon className="size-5 text-primary" /> View map
+              </Button>
+              {!record.offlineAt && (
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setError(null);
+                    setEnding(record);
+                  }}
+                >
+                  Mark offline
+                </Button>
+              )}
+            </div>
+          </>
+        ) : (
+          <div className="py-2 text-center">
+            <p className="font-semibold">{dayTitle(selected, today)}</p>
+            <p className={`mt-1 text-[15px] ${status === "absent" ? "font-medium text-red" : "text-muted"}`}>
+              {status === "absent" ? "Absent" : selected === today ? "Not online yet" : "No attendance"}
+            </p>
+          </div>
+        )}
+      </section>
 
       <FullSheet
         open={mapDay !== null}
@@ -137,7 +267,10 @@ export function StaffAttendance({ staffId, firstName, onChange }: { staffId: str
 
       <BottomSheet open={ending !== null} onClose={() => !busy && setEnding(null)} title={`Mark ${firstName} offline?`}>
         <p className="text-[15px] text-muted">
-          {ending && (ending.date === dateKeyFromToday(0) ? "Their day ends now." : `Closes ${ending.date === dateKeyFromToday(-1) ? "yesterday" : formatVisitDate(ending.date)}'s attendance.`)}
+          {ending &&
+            (ending.date === today
+              ? "Their day ends now."
+              : `Closes ${ending.date === dateKeyFromToday(-1) ? "yesterday" : formatVisitDate(ending.date)}'s attendance.`)}
         </p>
         {error && (
           <div className="mt-3">
@@ -157,16 +290,21 @@ export function StaffAttendance({ staffId, firstName, onChange }: { staffId: str
   );
 }
 
-function LocationLink({ lat, lng }: { lat: number; lng: number }) {
+/** "Today, Sun 13 Dec", "Yesterday, Sat 12 Dec" or "Fri 11 Dec". */
+function dayTitle(key: string, today: string) {
+  const [y, m, d] = key.split("-").map(Number);
+  const full = new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+  if (key === today) return `Today, ${full}`;
+  if (key === dateKeyFromToday(-1)) return `Yesterday, ${full}`;
+  return full;
+}
+
+function Stat({ label, value, warn }: { label: string; value: number | undefined; warn?: boolean }) {
   return (
-    <a
-      href={mapsLink(lat, lng)}
-      target="_blank"
-      rel="noreferrer"
-      className="inline-flex items-center gap-0.5 text-sm font-semibold text-primary"
-    >
-      <MapPin className="size-3.5" /> Map
-    </a>
+    <div className="rounded-xl bg-surface-2 px-2 py-2 text-center">
+      <p className={`text-lg font-semibold tabular-nums ${warn && value ? "text-red" : ""}`}>{value ?? "–"}</p>
+      <p className="text-xs text-muted">{label}</p>
+    </div>
   );
 }
 
@@ -250,11 +388,24 @@ function Timeline({ row }: { row: AttendanceRow }) {
       {!row.offlineAt && (
         <li className="flex items-center gap-3 text-muted">
           <span className="grid w-7 shrink-0 place-items-center">
-            <span className="size-2.5 rounded-full bg-green" />
+            <span className={`size-2.5 rounded-full ${row.date < dateKeyFromToday(0) ? "bg-violet" : "bg-green"}`} />
           </span>
-          <span className="text-sm">Still online</span>
+          <span className="text-sm">{row.date < dateKeyFromToday(0) ? "Didn't go offline" : "Still online"}</span>
         </li>
       )}
     </ol>
+  );
+}
+
+function LocationLink({ lat, lng }: { lat: number; lng: number }) {
+  return (
+    <a
+      href={mapsLink(lat, lng)}
+      target="_blank"
+      rel="noreferrer"
+      className="inline-flex items-center gap-0.5 text-sm font-semibold text-primary"
+    >
+      <MapPin className="size-3.5" /> Map
+    </a>
   );
 }

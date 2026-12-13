@@ -41,6 +41,8 @@ export interface Staff {
   role: Role;
   areaId: string | null;
   isActive: boolean;
+  /** When the account was added. Attendance counts absences from this day. */
+  createdAt: string;
 }
 
 export interface LatLng {
