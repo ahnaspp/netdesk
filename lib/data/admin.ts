@@ -317,6 +317,8 @@ export type AttendanceMonth = {
   /** Attendance records in the month, keyed by date. */
   records: Record<string, AttendanceRow>;
   stats: { worked: number; absent: number; missedOffline: number };
+  /** The month the account was added, the earliest month to show. */
+  firstMonth: { y: number; m: number };
 };
 
 const toRow = (a: Attendance): AttendanceRow => ({
@@ -361,7 +363,7 @@ export async function getAttendanceMonth(staffId: string, year: number, month: n
     }
     return { date, status };
   });
-  return { days, records, stats };
+  return { days, records, stats, firstMonth: { y: added.getFullYear(), m: added.getMonth() + 1 } };
 }
 
 /**

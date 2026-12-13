@@ -527,7 +527,7 @@ const near = (lat: number, lng: number) => ({ lat, lng, accuracy: 15 });
 /**
  * Worked days for one field staff member from HISTORY_DAYS ago to `to`
  * (days from today), skipping `absent` days. `byAdmin` days were left online
- * and closed by the admin the next morning.
+ * and closed by the admin the next morning; `forgot` days are still open.
  */
 function history(
   staffId: string,
@@ -535,12 +535,26 @@ function history(
   absent: number[],
   byAdmin: number[] = [],
   to = -1,
+  forgot: number[] = [],
 ): Attendance[] {
   const rows: Attendance[] = [];
   for (let d = -HISTORY_DAYS; d <= to; d++) {
     if (absent.includes(d)) continue;
     const k = Math.abs(d);
     const admin = byAdmin.includes(d);
+    if (forgot.includes(d)) {
+      rows.push({
+        id: `att-${staffId}-${k}`,
+        staffId,
+        date: dayFromToday(d),
+        onlineAt: atHour(d, 8, 47),
+        onlineLocation: near(at[0] + 0.0004, at[1] - 0.0003),
+        offlineAt: null,
+        offlineLocation: null,
+        offlineBy: null,
+      });
+      continue;
+    }
     rows.push({
       id: `att-${staffId}-${k}`,
       staffId,
@@ -555,10 +569,11 @@ function history(
   return rows;
 }
 
-// Arun hasn't started today (so the demo shows "Start your day"). Deepa is
-// online. Joseph forgot to go offline yesterday, for the admin to close.
+// Arun hasn't started today and forgot to go offline yesterday (so the demo
+// shows "Start your day" with the reminder). Deepa is online. Joseph also
+// forgot yesterday, for the admin to close.
 export const attendance: Attendance[] = [
-  ...history("staff-field-1", [11.2324, 76.0531], [-8, -15, -27, -36], [-5]),
+  ...history("staff-field-1", [11.2324, 76.0531], [-8, -15, -27, -36], [-5], -1, [-1]),
   ...history("staff-field-2", [11.2324, 76.0531], [-3, -10, -20, -21, -33]),
   ...history("staff-field-3", [11.2449, 75.9681], [-6, -13, -30], [-17]),
   {

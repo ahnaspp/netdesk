@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Map as MapIcon, MapPin } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Map as MapIcon, MapPin } from "lucide-react";
 import {
   getAttendanceMonth,
   markOffline,
@@ -69,7 +69,15 @@ const LEGEND: [DayStatus, string][] = [
 const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
 
 /** Attendance tab on a field staff member's page: a month calendar and the chosen day. */
-export function StaffAttendance({ staffId, firstName, onChange }: { staffId: string; firstName: string; onChange: () => void }) {
+export function StaffAttendance({
+  staffId,
+  firstName,
+  onChange,
+}: {
+  staffId: string;
+  firstName: string;
+  onChange: () => void;
+}) {
   const today = dateKeyFromToday(0);
   const [month, setMonth] = useState(() => ({ y: Number(today.slice(0, 4)), m: Number(today.slice(5, 7)) }));
   const [selected, setSelected] = useState(today);
@@ -78,21 +86,39 @@ export function StaffAttendance({ staffId, firstName, onChange }: { staffId: str
   const [mapDay, setMapDay] = useState<AttendanceRow | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Month picker: open when not null, showing this year.
+  const [pickYear, setPickYear] = useState<number | null>(null);
+  // Kept across months so the picker knows the limits while a month loads.
+  const [firstMonth, setFirstMonth] = useState<{ y: number; m: number } | null>(null);
 
   const load = useCallback(async () => setData(await getAttendanceMonth(staffId, month.y, month.m)), [staffId, month]);
   useEffect(() => {
     load();
   }, [load]);
+  useEffect(() => {
+    if (data) setFirstMonth(data.firstMonth);
+  }, [data]);
+
+  const thisYear = Number(today.slice(0, 4));
+  const thisMonthNo = Number(today.slice(5, 7));
+  const atFirst = firstMonth !== null && month.y === firstMonth.y && month.m === firstMonth.m;
+  const canPick = (y: number, m: number) =>
+    (y < thisYear || (y === thisYear && m <= thisMonthNo)) &&
+    (!firstMonth || y > firstMonth.y || (y === firstMonth.y && m >= firstMonth.m));
 
   const thisMonth = month.y === Number(today.slice(0, 4)) && month.m === Number(today.slice(5, 7));
   const go = (step: number) => {
     const d = new Date(month.y, month.m - 1 + step, 1);
-    const next = { y: d.getFullYear(), m: d.getMonth() + 1 };
+    show(d.getFullYear(), d.getMonth() + 1);
+  };
+  const show = (y: number, m: number) => {
+    const next = { y, m };
+    setPickYear(null);
     setData(null);
     setMonth(next);
-    // Today in the current month, otherwise the 1st.
+    // Today in the current month, otherwise the month's last day.
     const isCurrent = next.y === Number(today.slice(0, 4)) && next.m === Number(today.slice(5, 7));
-    setSelected(isCurrent ? today : toDateKey(d));
+    setSelected(isCurrent ? today : toDateKey(new Date(y, m, 0)));
   };
 
   const confirm = async () => {
@@ -123,75 +149,119 @@ export function StaffAttendance({ staffId, firstName, onChange }: { staffId: str
         <div className="mb-2 flex items-center">
           <button
             type="button"
-            onClick={() => go(-1)}
-            aria-label="Previous month"
-            className="grid size-10 place-items-center rounded-lg text-muted active:bg-surface-2"
+            onClick={() => (pickYear !== null ? setPickYear(pickYear - 1) : go(-1))}
+            disabled={pickYear !== null ? firstMonth !== null && pickYear <= firstMonth.y : atFirst}
+            aria-label={pickYear !== null ? "Previous year" : "Previous month"}
+            className="grid size-10 place-items-center rounded-lg text-muted active:bg-surface-2 disabled:opacity-30"
           >
             <ChevronLeft className="size-5" />
           </button>
-          <h3 className="flex-1 text-center font-semibold">{monthName}</h3>
           <button
             type="button"
-            onClick={() => go(1)}
-            disabled={thisMonth}
-            aria-label="Next month"
+            onClick={() => setPickYear(pickYear !== null ? null : month.y)}
+            aria-expanded={pickYear !== null}
+            className="flex min-h-10 flex-1 items-center justify-center gap-1 rounded-lg font-semibold active:bg-surface-2"
+          >
+            {pickYear !== null ? pickYear : monthName}
+            <ChevronDown
+              className={`size-4 text-muted transition-transform ${pickYear !== null ? "rotate-180" : ""}`}
+            />
+          </button>
+          <button
+            type="button"
+            onClick={() => (pickYear !== null ? setPickYear(pickYear + 1) : go(1))}
+            disabled={pickYear !== null ? pickYear >= thisYear : thisMonth}
+            aria-label={pickYear !== null ? "Next year" : "Next month"}
             className="grid size-10 place-items-center rounded-lg text-muted active:bg-surface-2 disabled:opacity-30"
           >
             <ChevronRight className="size-5" />
           </button>
         </div>
 
-        <div className="grid grid-cols-7 gap-1 text-center" role="grid" aria-label={monthName}>
-          {WEEKDAYS.map((w, i) => (
-            <span key={i} className={`pb-1 text-xs font-medium ${i === 6 ? "text-red" : "text-muted"}`}>
-              {w}
-            </span>
-          ))}
-          {Array.from({ length: lead }, (_, i) => (
-            <span key={`b${i}`} />
-          ))}
-          {data
-            ? data.days.map(({ date, status: st }, i) => {
-                const day = i + 1;
-                const sunday = (lead + i) % 7 === 6;
-                const isToday = date === today;
-                const isSel = date === selected;
-                const future = date > today;
-                return (
-                  <button
-                    key={date}
-                    type="button"
-                    disabled={future}
-                    onClick={() => setSelected(date)}
-                    aria-pressed={isSel}
-                    aria-label={`${formatVisitDate(date)}${st ? `, ${LEGEND.find((l) => l[0] === st)![1]}` : ""}`}
-                    className={`flex h-12 flex-col items-center justify-center gap-0.5 rounded-lg border-2 text-sm tabular-nums disabled:opacity-40 ${
-                      isSel ? "border-primary bg-primary-soft font-semibold" : "border-transparent active:bg-surface-2"
-                    } ${isToday ? "font-semibold" : ""}`}
-                  >
-                    {isToday && <span className="text-[9px] leading-none font-semibold text-primary">Today</span>}
-                    <span className={sunday ? "text-red" : ""}>{day}</span>
-                    <span className={`size-1.5 rounded-full ${st ? DOT[st] : ""}`} />
-                  </button>
-                );
-              })
-            : Array.from({ length: 30 }, (_, i) => <span key={i} className="h-12 animate-pulse rounded-lg bg-surface-2" />)}
-        </div>
+        {pickYear !== null && (
+          <div className="grid grid-cols-3 gap-2 py-1">
+            {Array.from({ length: 12 }, (_, i) => {
+              const m = i + 1;
+              const current = pickYear === month.y && m === month.m;
+              return (
+                <button
+                  key={m}
+                  type="button"
+                  disabled={!canPick(pickYear, m)}
+                  onClick={() => show(pickYear, m)}
+                  aria-pressed={current}
+                  className={`h-12 rounded-lg border-2 text-[15px] disabled:opacity-30 ${
+                    current
+                      ? "border-primary bg-primary-soft font-semibold"
+                      : "border-transparent bg-surface-2 active:bg-line"
+                  }`}
+                >
+                  {new Date(pickYear, i, 1).toLocaleDateString(undefined, { month: "short" })}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
-        <ul className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1.5 px-1 text-xs text-muted">
-          {LEGEND.map(([k, label]) => (
-            <li key={k} className="flex items-center gap-1.5">
-              <span className={`size-1.5 shrink-0 rounded-full ${DOT[k]}`} />
-              {label}
-            </li>
-          ))}
-        </ul>
+        {pickYear === null && (
+          <>
+            <div className="grid grid-cols-7 gap-1 text-center" role="grid" aria-label={monthName}>
+              {WEEKDAYS.map((w, i) => (
+                <span key={i} className={`pb-1 text-xs font-medium ${i === 6 ? "text-red" : "text-muted"}`}>
+                  {w}
+                </span>
+              ))}
+              {Array.from({ length: lead }, (_, i) => (
+                <span key={`b${i}`} />
+              ))}
+              {data
+                ? data.days.map(({ date, status: st }, i) => {
+                    const day = i + 1;
+                    const sunday = (lead + i) % 7 === 6;
+                    const isToday = date === today;
+                    const isSel = date === selected;
+                    const future = date > today;
+                    return (
+                      <button
+                        key={date}
+                        type="button"
+                        disabled={future}
+                        onClick={() => setSelected(date)}
+                        aria-pressed={isSel}
+                        aria-label={`${formatVisitDate(date)}${st ? `, ${LEGEND.find((l) => l[0] === st)![1]}` : ""}`}
+                        className={`flex h-12 flex-col items-center justify-center gap-0.5 rounded-lg border-2 text-sm tabular-nums disabled:opacity-40 ${
+                          isSel
+                            ? "border-primary bg-primary-soft font-semibold"
+                            : "border-transparent active:bg-surface-2"
+                        } ${isToday ? "font-semibold" : ""}`}
+                      >
+                        {isToday && <span className="text-[9px] leading-none font-semibold text-primary">Today</span>}
+                        <span className={sunday ? "text-red" : ""}>{day}</span>
+                        <span className={`size-1.5 rounded-full ${st ? DOT[st] : ""}`} />
+                      </button>
+                    );
+                  })
+                : Array.from({ length: 30 }, (_, i) => (
+                    <span key={i} className="h-12 animate-pulse rounded-lg bg-surface-2" />
+                  ))}
+            </div>
 
-        <div className="mt-3 grid grid-cols-3 gap-2">
-          <Stat label="Days worked" value={data?.stats.worked} />
-          <Stat label="Absent" value={data?.stats.absent} warn />
-          <Stat label="Missed offline" value={data?.stats.missedOffline} />
-        </div>
+            <ul className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1.5 px-1 text-xs text-muted">
+              {LEGEND.map(([k, label]) => (
+                <li key={k} className="flex items-center gap-1.5">
+                  <span className={`size-1.5 shrink-0 rounded-full ${DOT[k]}`} />
+                  {label}
+                </li>
+              ))}
+            </ul>
+
+            <div className="mt-3 grid grid-cols-3 gap-2">
+              <Stat label="Days worked" value={data?.stats.worked} />
+              <Stat label="Absent" value={data?.stats.absent} warn />
+              <Stat label="Missed offline" value={data?.stats.missedOffline} />
+            </div>
+          </>
+        )}
       </section>
 
       <section className="mt-3 min-w-0 rounded-2xl border border-line bg-surface p-4">
@@ -293,7 +363,11 @@ export function StaffAttendance({ staffId, firstName, onChange }: { staffId: str
 /** "Today, Sun 13 Dec", "Yesterday, Sat 12 Dec" or "Fri 11 Dec". */
 function dayTitle(key: string, today: string) {
   const [y, m, d] = key.split("-").map(Number);
-  const full = new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+  const full = new Date(y, m - 1, d).toLocaleDateString(undefined, {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  });
   if (key === today) return `Today, ${full}`;
   if (key === dateKeyFromToday(-1)) return `Yesterday, ${full}`;
   return full;

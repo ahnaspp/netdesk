@@ -160,12 +160,23 @@ export interface MyAttendance {
   record: Attendance | null;
   /** The staff member's area (exchange) and its range. */
   area: Area | null;
+  /** The latest earlier day they didn't go offline, until the admin closes it. */
+  missedOffline: string | null;
 }
 
 export async function getMyAttendance(): Promise<MyAttendance> {
   await delay(150);
   const me = db.staff.find((s) => s.id === ME)!;
-  return { ...attendanceState(ME), area: db.areas.find((a) => a.id === me.areaId) ?? null };
+  // The latest earlier day left open, if any: they forgot to go offline.
+  const today = todayKey();
+  const missed = db.attendance
+    .filter((a) => a.staffId === ME && !a.offlineAt && a.date < today)
+    .sort((a, b) => b.date.localeCompare(a.date))[0];
+  return {
+    ...attendanceState(ME),
+    area: db.areas.find((a) => a.id === me.areaId) ?? null,
+    missedOffline: missed?.date ?? null,
+  };
 }
 
 const myArea = () => {

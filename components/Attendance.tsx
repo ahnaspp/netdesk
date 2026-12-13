@@ -4,7 +4,7 @@ import { useState } from "react";
 import { CircleCheck, MapPin, Power } from "lucide-react";
 import { goOffline, goOnline, type MyAttendance } from "@/lib/data/field";
 import { getCurrentLocation } from "@/lib/geo";
-import { formatTime } from "@/lib/format";
+import { dateKeyFromToday, formatTime, formatVisitDate } from "@/lib/format";
 import { BottomSheet } from "@/components/BottomSheet";
 import { Button, ErrorNote } from "@/components/ui";
 
@@ -37,6 +37,13 @@ export function StartDay({ attendance, onDone }: { attendance: MyAttendance; onD
       {area && (
         <p className="mt-1 flex items-center justify-center gap-1.5 text-[15px] text-muted">
           <MapPin className="size-4" /> {area.name} exchange, within {area.rangeKm} km
+        </p>
+      )}
+      {attendance.missedOffline && (
+        <p className="mt-4 rounded-xl bg-amber-soft px-3 py-2.5 text-left text-[15px] text-amber-ink">
+          You didn&rsquo;t go offline{" "}
+          {attendance.missedOffline === dateKeyFromToday(-1) ? "yesterday" : `on ${formatVisitDate(attendance.missedOffline)}`}.
+          Ask your admin to close it.
         </p>
       )}
       {error && (

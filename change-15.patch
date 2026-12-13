@@ -1,0 +1,411 @@
+diff --git a/README.md b/README.md
+index dcf9457..9c6f4ec 100644
+--- a/README.md
++++ b/README.md
+@@ -79,9 +79,9 @@ Maps use [Leaflet](https://leafletjs.com) with OpenStreetMap tiles, which are fr
+ 
+ Field staff go online once a day from My jobs, and go offline at the end of the day. Both only work within the range of their area's exchange (set per area in Settings, 5 km by default); the phone's location is saved each time. There are no breaks and no second online on the same day. Jobs show only while online, but office staff can assign jobs to anyone, online or not.
+ 
+-Going offline is blocked while they are onsite on a job. The admin sees attendance on the staff page, Attendance tab: a month calendar with a dot for each day (worked, absent, didn't go offline, marked offline by admin, online now), Sundays in red, and the month's totals. Absent days count from the day the account was added; today isn't absent until it's over. Tapping a day shows its card: where they went online, where they marked onsite and finished each job, and where they went offline, with times. **View map** shows the day's points in order on one map. The app records these points only; it doesn't track the phone continuously in between.
++Going offline is blocked while they are onsite on a job. The admin sees attendance on the staff page, Attendance tab: a month calendar with a dot for each day (worked, absent, didn't go offline, marked offline by admin, online now), Sundays in red, and the month's totals. Absent days count from the day the account was added; today isn't absent until it's over. Tap the month name to jump to any month (from the month the account was added). Tapping a day shows its card: where they went online, where they marked onsite and finished each job, and where they went offline, with times. **View map** shows the day's points in order on one map. The app records these points only; it doesn't track the phone continuously in between.
+ 
+-If someone forgets to go offline, the admin opens their staff page, Attendance tab, and taps **Mark offline**; the record shows it was marked by the admin.
++If someone forgets to go offline, their next Start your day screen says so and asks them to get the admin to close it. To close it, the admin opens their staff page, Attendance tab, taps that day and taps **Mark offline**; the record shows it was marked by the admin.
+ 
+ The range check runs in the browser in this prototype. With Supabase, do it again in a database function so it can't be skipped.
+ 
+diff --git a/components/Attendance.tsx b/components/Attendance.tsx
+index 933d6d0..7fea15e 100644
+--- a/components/Attendance.tsx
++++ b/components/Attendance.tsx
+@@ -4,7 +4,7 @@ import { useState } from "react";
+ import { CircleCheck, MapPin, Power } from "lucide-react";
+ import { goOffline, goOnline, type MyAttendance } from "@/lib/data/field";
+ import { getCurrentLocation } from "@/lib/geo";
+-import { formatTime } from "@/lib/format";
++import { dateKeyFromToday, formatTime, formatVisitDate } from "@/lib/format";
+ import { BottomSheet } from "@/components/BottomSheet";
+ import { Button, ErrorNote } from "@/components/ui";
+ 
+@@ -39,6 +39,13 @@ export function StartDay({ attendance, onDone }: { attendance: MyAttendance; onD
+           <MapPin className="size-4" /> {area.name} exchange, within {area.rangeKm} km
+         </p>
+       )}
++      {attendance.missedOffline && (
++        <p className="mt-4 rounded-xl bg-amber-soft px-3 py-2.5 text-left text-[15px] text-amber-ink">
++          You didn&rsquo;t go offline{" "}
++          {attendance.missedOffline === dateKeyFromToday(-1) ? "yesterday" : `on ${formatVisitDate(attendance.missedOffline)}`}.
++          Ask your admin to close it.
++        </p>
++      )}
+       {error && (
+         <div className="mt-4 text-left">
+           <ErrorNote>{error}</ErrorNote>
+diff --git a/components/StaffAttendance.tsx b/components/StaffAttendance.tsx
+index e47043e..7fc5cc4 100644
+--- a/components/StaffAttendance.tsx
++++ b/components/StaffAttendance.tsx
+@@ -3,7 +3,7 @@
+ import { useCallback, useEffect, useState } from "react";
+ import dynamic from "next/dynamic";
+ import Link from "next/link";
+-import { ChevronLeft, ChevronRight, Map as MapIcon, MapPin } from "lucide-react";
++import { ChevronDown, ChevronLeft, ChevronRight, Map as MapIcon, MapPin } from "lucide-react";
+ import {
+   getAttendanceMonth,
+   markOffline,
+@@ -69,7 +69,15 @@ const LEGEND: [DayStatus, string][] = [
+ const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
+ 
+ /** Attendance tab on a field staff member's page: a month calendar and the chosen day. */
+-export function StaffAttendance({ staffId, firstName, onChange }: { staffId: string; firstName: string; onChange: () => void }) {
++export function StaffAttendance({
++  staffId,
++  firstName,
++  onChange,
++}: {
++  staffId: string;
++  firstName: string;
++  onChange: () => void;
++}) {
+   const today = dateKeyFromToday(0);
+   const [month, setMonth] = useState(() => ({ y: Number(today.slice(0, 4)), m: Number(today.slice(5, 7)) }));
+   const [selected, setSelected] = useState(today);
+@@ -78,21 +86,39 @@ export function StaffAttendance({ staffId, firstName, onChange }: { staffId: str
+   const [mapDay, setMapDay] = useState<AttendanceRow | null>(null);
+   const [busy, setBusy] = useState(false);
+   const [error, setError] = useState<string | null>(null);
++  // Month picker: open when not null, showing this year.
++  const [pickYear, setPickYear] = useState<number | null>(null);
++  // Kept across months so the picker knows the limits while a month loads.
++  const [firstMonth, setFirstMonth] = useState<{ y: number; m: number } | null>(null);
+ 
+   const load = useCallback(async () => setData(await getAttendanceMonth(staffId, month.y, month.m)), [staffId, month]);
+   useEffect(() => {
+     load();
+   }, [load]);
++  useEffect(() => {
++    if (data) setFirstMonth(data.firstMonth);
++  }, [data]);
++
++  const thisYear = Number(today.slice(0, 4));
++  const thisMonthNo = Number(today.slice(5, 7));
++  const atFirst = firstMonth !== null && month.y === firstMonth.y && month.m === firstMonth.m;
++  const canPick = (y: number, m: number) =>
++    (y < thisYear || (y === thisYear && m <= thisMonthNo)) &&
++    (!firstMonth || y > firstMonth.y || (y === firstMonth.y && m >= firstMonth.m));
+ 
+   const thisMonth = month.y === Number(today.slice(0, 4)) && month.m === Number(today.slice(5, 7));
+   const go = (step: number) => {
+     const d = new Date(month.y, month.m - 1 + step, 1);
+-    const next = { y: d.getFullYear(), m: d.getMonth() + 1 };
++    show(d.getFullYear(), d.getMonth() + 1);
++  };
++  const show = (y: number, m: number) => {
++    const next = { y, m };
++    setPickYear(null);
+     setData(null);
+     setMonth(next);
+-    // Today in the current month, otherwise the 1st.
++    // Today in the current month, otherwise the month's last day.
+     const isCurrent = next.y === Number(today.slice(0, 4)) && next.m === Number(today.slice(5, 7));
+-    setSelected(isCurrent ? today : toDateKey(d));
++    setSelected(isCurrent ? today : toDateKey(new Date(y, m, 0)));
+   };
+ 
+   const confirm = async () => {
+@@ -123,75 +149,119 @@ export function StaffAttendance({ staffId, firstName, onChange }: { staffId: str
+         <div className="mb-2 flex items-center">
+           <button
+             type="button"
+-            onClick={() => go(-1)}
+-            aria-label="Previous month"
+-            className="grid size-10 place-items-center rounded-lg text-muted active:bg-surface-2"
++            onClick={() => (pickYear !== null ? setPickYear(pickYear - 1) : go(-1))}
++            disabled={pickYear !== null ? firstMonth !== null && pickYear <= firstMonth.y : atFirst}
++            aria-label={pickYear !== null ? "Previous year" : "Previous month"}
++            className="grid size-10 place-items-center rounded-lg text-muted active:bg-surface-2 disabled:opacity-30"
+           >
+             <ChevronLeft className="size-5" />
+           </button>
+-          <h3 className="flex-1 text-center font-semibold">{monthName}</h3>
+           <button
+             type="button"
+-            onClick={() => go(1)}
+-            disabled={thisMonth}
+-            aria-label="Next month"
++            onClick={() => setPickYear(pickYear !== null ? null : month.y)}
++            aria-expanded={pickYear !== null}
++            className="flex min-h-10 flex-1 items-center justify-center gap-1 rounded-lg font-semibold active:bg-surface-2"
++          >
++            {pickYear !== null ? pickYear : monthName}
++            <ChevronDown
++              className={`size-4 text-muted transition-transform ${pickYear !== null ? "rotate-180" : ""}`}
++            />
++          </button>
++          <button
++            type="button"
++            onClick={() => (pickYear !== null ? setPickYear(pickYear + 1) : go(1))}
++            disabled={pickYear !== null ? pickYear >= thisYear : thisMonth}
++            aria-label={pickYear !== null ? "Next year" : "Next month"}
+             className="grid size-10 place-items-center rounded-lg text-muted active:bg-surface-2 disabled:opacity-30"
+           >
+             <ChevronRight className="size-5" />
+           </button>
+         </div>
+ 
+-        <div className="grid grid-cols-7 gap-1 text-center" role="grid" aria-label={monthName}>
+-          {WEEKDAYS.map((w, i) => (
+-            <span key={i} className={`pb-1 text-xs font-medium ${i === 6 ? "text-red" : "text-muted"}`}>
+-              {w}
+-            </span>
+-          ))}
+-          {Array.from({ length: lead }, (_, i) => (
+-            <span key={`b${i}`} />
+-          ))}
+-          {data
+-            ? data.days.map(({ date, status: st }, i) => {
+-                const day = i + 1;
+-                const sunday = (lead + i) % 7 === 6;
+-                const isToday = date === today;
+-                const isSel = date === selected;
+-                const future = date > today;
+-                return (
+-                  <button
+-                    key={date}
+-                    type="button"
+-                    disabled={future}
+-                    onClick={() => setSelected(date)}
+-                    aria-pressed={isSel}
+-                    aria-label={`${formatVisitDate(date)}${st ? `, ${LEGEND.find((l) => l[0] === st)![1]}` : ""}`}
+-                    className={`flex h-12 flex-col items-center justify-center gap-0.5 rounded-lg border-2 text-sm tabular-nums disabled:opacity-40 ${
+-                      isSel ? "border-primary bg-primary-soft font-semibold" : "border-transparent active:bg-surface-2"
+-                    } ${isToday ? "font-semibold" : ""}`}
+-                  >
+-                    {isToday && <span className="text-[9px] leading-none font-semibold text-primary">Today</span>}
+-                    <span className={sunday ? "text-red" : ""}>{day}</span>
+-                    <span className={`size-1.5 rounded-full ${st ? DOT[st] : ""}`} />
+-                  </button>
+-                );
+-              })
+-            : Array.from({ length: 30 }, (_, i) => <span key={i} className="h-12 animate-pulse rounded-lg bg-surface-2" />)}
+-        </div>
++        {pickYear !== null && (
++          <div className="grid grid-cols-3 gap-2 py-1">
++            {Array.from({ length: 12 }, (_, i) => {
++              const m = i + 1;
++              const current = pickYear === month.y && m === month.m;
++              return (
++                <button
++                  key={m}
++                  type="button"
++                  disabled={!canPick(pickYear, m)}
++                  onClick={() => show(pickYear, m)}
++                  aria-pressed={current}
++                  className={`h-12 rounded-lg border-2 text-[15px] disabled:opacity-30 ${
++                    current
++                      ? "border-primary bg-primary-soft font-semibold"
++                      : "border-transparent bg-surface-2 active:bg-line"
++                  }`}
++                >
++                  {new Date(pickYear, i, 1).toLocaleDateString(undefined, { month: "short" })}
++                </button>
++              );
++            })}
++          </div>
++        )}
+ 
+-        <ul className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1.5 px-1 text-xs text-muted">
+-          {LEGEND.map(([k, label]) => (
+-            <li key={k} className="flex items-center gap-1.5">
+-              <span className={`size-1.5 shrink-0 rounded-full ${DOT[k]}`} />
+-              {label}
+-            </li>
+-          ))}
+-        </ul>
++        {pickYear === null && (
++          <>
++            <div className="grid grid-cols-7 gap-1 text-center" role="grid" aria-label={monthName}>
++              {WEEKDAYS.map((w, i) => (
++                <span key={i} className={`pb-1 text-xs font-medium ${i === 6 ? "text-red" : "text-muted"}`}>
++                  {w}
++                </span>
++              ))}
++              {Array.from({ length: lead }, (_, i) => (
++                <span key={`b${i}`} />
++              ))}
++              {data
++                ? data.days.map(({ date, status: st }, i) => {
++                    const day = i + 1;
++                    const sunday = (lead + i) % 7 === 6;
++                    const isToday = date === today;
++                    const isSel = date === selected;
++                    const future = date > today;
++                    return (
++                      <button
++                        key={date}
++                        type="button"
++                        disabled={future}
++                        onClick={() => setSelected(date)}
++                        aria-pressed={isSel}
++                        aria-label={`${formatVisitDate(date)}${st ? `, ${LEGEND.find((l) => l[0] === st)![1]}` : ""}`}
++                        className={`flex h-12 flex-col items-center justify-center gap-0.5 rounded-lg border-2 text-sm tabular-nums disabled:opacity-40 ${
++                          isSel
++                            ? "border-primary bg-primary-soft font-semibold"
++                            : "border-transparent active:bg-surface-2"
++                        } ${isToday ? "font-semibold" : ""}`}
++                      >
++                        {isToday && <span className="text-[9px] leading-none font-semibold text-primary">Today</span>}
++                        <span className={sunday ? "text-red" : ""}>{day}</span>
++                        <span className={`size-1.5 rounded-full ${st ? DOT[st] : ""}`} />
++                      </button>
++                    );
++                  })
++                : Array.from({ length: 30 }, (_, i) => (
++                    <span key={i} className="h-12 animate-pulse rounded-lg bg-surface-2" />
++                  ))}
++            </div>
+ 
+-        <div className="mt-3 grid grid-cols-3 gap-2">
+-          <Stat label="Days worked" value={data?.stats.worked} />
+-          <Stat label="Absent" value={data?.stats.absent} warn />
+-          <Stat label="Missed offline" value={data?.stats.missedOffline} />
+-        </div>
++            <ul className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1.5 px-1 text-xs text-muted">
++              {LEGEND.map(([k, label]) => (
++                <li key={k} className="flex items-center gap-1.5">
++                  <span className={`size-1.5 shrink-0 rounded-full ${DOT[k]}`} />
++                  {label}
++                </li>
++              ))}
++            </ul>
++
++            <div className="mt-3 grid grid-cols-3 gap-2">
++              <Stat label="Days worked" value={data?.stats.worked} />
++              <Stat label="Absent" value={data?.stats.absent} warn />
++              <Stat label="Missed offline" value={data?.stats.missedOffline} />
++            </div>
++          </>
++        )}
+       </section>
+ 
+       <section className="mt-3 min-w-0 rounded-2xl border border-line bg-surface p-4">
+@@ -293,7 +363,11 @@ export function StaffAttendance({ staffId, firstName, onChange }: { staffId: str
+ /** "Today, Sun 13 Dec", "Yesterday, Sat 12 Dec" or "Fri 11 Dec". */
+ function dayTitle(key: string, today: string) {
+   const [y, m, d] = key.split("-").map(Number);
+-  const full = new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
++  const full = new Date(y, m - 1, d).toLocaleDateString(undefined, {
++    weekday: "short",
++    day: "numeric",
++    month: "short",
++  });
+   if (key === today) return `Today, ${full}`;
+   if (key === dateKeyFromToday(-1)) return `Yesterday, ${full}`;
+   return full;
+diff --git a/lib/data/admin.ts b/lib/data/admin.ts
+index e333d5f..f8bb085 100644
+--- a/lib/data/admin.ts
++++ b/lib/data/admin.ts
+@@ -317,6 +317,8 @@ export type AttendanceMonth = {
+   /** Attendance records in the month, keyed by date. */
+   records: Record<string, AttendanceRow>;
+   stats: { worked: number; absent: number; missedOffline: number };
++  /** The month the account was added, the earliest month to show. */
++  firstMonth: { y: number; m: number };
+ };
+ 
+ const toRow = (a: Attendance): AttendanceRow => ({
+@@ -361,7 +363,7 @@ export async function getAttendanceMonth(staffId: string, year: number, month: n
+     }
+     return { date, status };
+   });
+-  return { days, records, stats };
++  return { days, records, stats, firstMonth: { y: added.getFullYear(), m: added.getMonth() + 1 } };
+ }
+ 
+ /**
+diff --git a/lib/data/field.ts b/lib/data/field.ts
+index 8cc23aa..b1d1706 100644
+--- a/lib/data/field.ts
++++ b/lib/data/field.ts
+@@ -160,12 +160,23 @@ export interface MyAttendance {
+   record: Attendance | null;
+   /** The staff member's area (exchange) and its range. */
+   area: Area | null;
++  /** The latest earlier day they didn't go offline, until the admin closes it. */
++  missedOffline: string | null;
+ }
+ 
+ export async function getMyAttendance(): Promise<MyAttendance> {
+   await delay(150);
+   const me = db.staff.find((s) => s.id === ME)!;
+-  return { ...attendanceState(ME), area: db.areas.find((a) => a.id === me.areaId) ?? null };
++  // The latest earlier day left open, if any: they forgot to go offline.
++  const today = todayKey();
++  const missed = db.attendance
++    .filter((a) => a.staffId === ME && !a.offlineAt && a.date < today)
++    .sort((a, b) => b.date.localeCompare(a.date))[0];
++  return {
++    ...attendanceState(ME),
++    area: db.areas.find((a) => a.id === me.areaId) ?? null,
++    missedOffline: missed?.date ?? null,
++  };
+ }
+ 
+ const myArea = () => {
+diff --git a/lib/data/mock-data.ts b/lib/data/mock-data.ts
+index a5c4730..b953b46 100644
+--- a/lib/data/mock-data.ts
++++ b/lib/data/mock-data.ts
+@@ -527,7 +527,7 @@ const near = (lat: number, lng: number) => ({ lat, lng, accuracy: 15 });
+ /**
+  * Worked days for one field staff member from HISTORY_DAYS ago to `to`
+  * (days from today), skipping `absent` days. `byAdmin` days were left online
+- * and closed by the admin the next morning.
++ * and closed by the admin the next morning; `forgot` days are still open.
+  */
+ function history(
+   staffId: string,
+@@ -535,12 +535,26 @@ function history(
+   absent: number[],
+   byAdmin: number[] = [],
+   to = -1,
++  forgot: number[] = [],
+ ): Attendance[] {
+   const rows: Attendance[] = [];
+   for (let d = -HISTORY_DAYS; d <= to; d++) {
+     if (absent.includes(d)) continue;
+     const k = Math.abs(d);
+     const admin = byAdmin.includes(d);
++    if (forgot.includes(d)) {
++      rows.push({
++        id: `att-${staffId}-${k}`,
++        staffId,
++        date: dayFromToday(d),
++        onlineAt: atHour(d, 8, 47),
++        onlineLocation: near(at[0] + 0.0004, at[1] - 0.0003),
++        offlineAt: null,
++        offlineLocation: null,
++        offlineBy: null,
++      });
++      continue;
++    }
+     rows.push({
+       id: `att-${staffId}-${k}`,
+       staffId,
+@@ -555,10 +569,11 @@ function history(
+   return rows;
+ }
+ 
+-// Arun hasn't started today (so the demo shows "Start your day"). Deepa is
+-// online. Joseph forgot to go offline yesterday, for the admin to close.
++// Arun hasn't started today and forgot to go offline yesterday (so the demo
++// shows "Start your day" with the reminder). Deepa is online. Joseph also
++// forgot yesterday, for the admin to close.
+ export const attendance: Attendance[] = [
+-  ...history("staff-field-1", [11.2324, 76.0531], [-8, -15, -27, -36], [-5]),
++  ...history("staff-field-1", [11.2324, 76.0531], [-8, -15, -27, -36], [-5], -1, [-1]),
+   ...history("staff-field-2", [11.2324, 76.0531], [-3, -10, -20, -21, -33]),
+   ...history("staff-field-3", [11.2449, 75.9681], [-6, -13, -30], [-17]),
+   {
