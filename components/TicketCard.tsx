@@ -14,7 +14,7 @@ import { VisitDateLine } from "@/components/VisitDateLine";
  */
 export function TicketCard({ ticket, href }: { ticket: TicketSummary; href?: string }) {
   const onsite = ticket.status === "in_progress";
-  const open = ticket.status === "assigned" || onsite;
+  const open = ticket.status === "assigned" || ticket.status === "revisit" || onsite;
 
   return (
     <div

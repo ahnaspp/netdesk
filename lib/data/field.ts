@@ -45,8 +45,9 @@ export async function getActiveItems(): Promise<Item[]> {
 export async function startWork(ticketId: string, location: GeoPoint): Promise<void> {
   await delay();
   if (attendanceState(ME).state !== "online") throw new Error("Go online first.");
-  const t = db.tickets.find((x) => x.id === ticketId);
+  const t = db.tickets.find((x) => x.id === ticketId && x.assignedTo === ME);
   if (!t) throw new Error("Ticket not found");
+  if (t.status !== "assigned" && t.status !== "revisit") throw new Error("This job can't be started.");
   if (db.workLogs.some((l) => l.ticketId === ticketId && l.endTime === null)) {
     throw new Error("You are already marked onsite for this ticket.");
   }
@@ -90,14 +91,14 @@ export async function finishWork(
     t.status = "completed";
     t.closedAt = now;
   } else {
-    t.status = "assigned";
+    t.status = "revisit";
   }
 }
 
 const openTicketOf = (ticketId: string) => {
   const t = db.tickets.find((x) => x.id === ticketId && x.assignedTo === ME);
   if (!t) throw new Error("Ticket not found");
-  if (t.status !== "assigned" && t.status !== "in_progress") throw new Error("This job is closed.");
+  if (t.status !== "assigned" && t.status !== "in_progress" && t.status !== "revisit") throw new Error("This job is closed.");
   return t;
 };
 

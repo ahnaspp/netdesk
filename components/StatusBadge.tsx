@@ -5,6 +5,7 @@ const styles: Record<TicketStatus, string> = {
   open: "bg-amber-soft text-amber-ink",
   assigned: "bg-primary-soft text-primary",
   in_progress: "bg-primary text-primary-ink",
+  revisit: "bg-violet-soft text-violet",
   completed: "bg-green-soft text-green",
   cancelled: "bg-surface-2 text-muted line-through",
 };

@@ -499,7 +499,7 @@ function JobActions({
   onDate: () => void;
   onCancel: () => void;
 }) {
-  const canChange = ticket.status === "open" || ticket.status === "assigned";
+  const canChange = ticket.status === "open" || ticket.status === "assigned" || ticket.status === "revisit";
   return (
     <Card className="p-4">
       <div className="flex items-center justify-between">

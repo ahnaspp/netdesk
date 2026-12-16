@@ -31,7 +31,7 @@ export function StaffTickets({ staffId, firstName }: { staffId: string; firstNam
       onsite: list.filter((t) => t.status === "in_progress"),
       // Same order as the field staff's own list: earliest visit date first.
       todo: list
-        .filter((t) => t.status === "assigned")
+        .filter((t) => t.status === "assigned" || t.status === "revisit")
         .sort(
           (a, b) =>
             (a.visitDate ?? "9999").localeCompare(b.visitDate ?? "9999") ||
@@ -141,7 +141,7 @@ function List({ tickets }: { tickets: TicketSummary[] }) {
 }
 
 function TicketRow({ t }: { t: TicketSummary }) {
-  const open = t.status === "assigned" || t.status === "in_progress";
+  const open = t.status === "assigned" || t.status === "revisit" || t.status === "in_progress";
   return (
     <Link
       href={`/admin/tickets/${t.id}`}
@@ -169,7 +169,7 @@ function TicketRow({ t }: { t: TicketSummary }) {
             {t.area && `, ${t.area.name}`}
           </span>
         </p>
-        {t.status === "assigned" && <VisitDateLine ticket={t} className="mt-2" />}
+        {(t.status === "assigned" || t.status === "revisit") && <VisitDateLine ticket={t} className="mt-2" />}
         {t.status === "in_progress" && t.activeLog && (
           <p className="mt-2 text-sm font-semibold text-primary">Onsite since {formatTime(t.activeLog.startTime)}</p>
         )}

@@ -46,10 +46,10 @@ const COLS: Record<number, string> = { 2: "grid-cols-2", 3: "grid-cols-3", 4: "g
 /** Counts shown as badges on the tabs, refreshed on every navigation. */
 async function loadBadges(section: Section): Promise<Record<string, number>> {
   if (section === "field") return {};
-  // Office and admin: unassigned field jobs plus enquiries due for follow-up.
+  // Office and admin: unassigned and revisit field jobs, plus enquiries due for follow-up.
   const today = dateKeyFromToday(0);
   const all = await listTickets();
-  const unassigned = all.filter((t) => t.type !== "enquiry" && t.status === "open").length;
+  const unassigned = all.filter((t) => t.type !== "enquiry" && (t.status === "open" || t.status === "revisit")).length;
   const due = all.filter((t) => t.type === "enquiry" && t.status === "open" && t.followUpDate && t.followUpDate <= today).length;
   return { attention: unassigned + due };
 }

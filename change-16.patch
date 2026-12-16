@@ -1,0 +1,367 @@
+diff --git a/README.md b/README.md
+index 9c6f4ec..d6b8a6a 100644
+--- a/README.md
++++ b/README.md
+@@ -75,6 +75,10 @@ A customer's map location is optional. When one is saved, field staff get a work
+ 
+ Maps use [Leaflet](https://leafletjs.com) with OpenStreetMap tiles, which are free and need no API key. Their [tile usage policy](https://operations.osmfoundation.org/policies/tiles/) suits a small team; for heavy use, change `TILE_URL` in `components/LeafletMap.tsx` to a paid tile provider. The map opens at `DEFAULT_MAP_CENTER` in `lib/config.ts`; set it to the middle of your service area.
+ 
++## Revisit
++
++When field staff finish a visit with **Needs another visit**, the job's status becomes **Revisit** (items are optional, a note is required). It stays with the same field staff, in their To do list, and doesn't show Overdue. Marking onsite again starts the next visit (the button shows the visit number); finishing it completes the job or makes it a Revisit again. Office staff and admins have a Revisit filter, Revisit jobs count in the Jobs badge, and they can still reassign (it stays Revisit), change the visit date or cancel. Each visit and its note stays on the job.
++
+ ## Attendance
+ 
+ Field staff go online once a day from My jobs, and go offline at the end of the day. Both only work within the range of their area's exchange (set per area in Settings, 5 km by default); the phone's location is saved each time. There are no breaks and no second online on the same day. Jobs show only while online, but office staff can assign jobs to anyone, online or not.
+diff --git a/app/field/page.tsx b/app/field/page.tsx
+index eecca57..fc74d9c 100644
+--- a/app/field/page.tsx
++++ b/app/field/page.tsx
+@@ -40,7 +40,7 @@ export default function MyJobsPage() {
+       working: list.filter((t) => t.status === "in_progress"),
+       // Earliest visit date first; tickets with no date go last.
+       todo: list
+-        .filter((t) => t.status === "assigned")
++        .filter((t) => t.status === "assigned" || t.status === "revisit")
+         .sort(
+           (a, b) =>
+             (a.visitDate ?? "9999").localeCompare(b.visitDate ?? "9999") ||
+diff --git a/app/field/tickets/[id]/page.tsx b/app/field/tickets/[id]/page.tsx
+index c500378..f3126ee 100644
+--- a/app/field/tickets/[id]/page.tsx
++++ b/app/field/tickets/[id]/page.tsx
+@@ -108,7 +108,8 @@ export default function JobDetailPage() {
+   }
+ 
+   const { customer } = ticket;
+-  const isOpen = ticket.status === "assigned" || ticket.status === "in_progress";
++  const isOpen = ticket.status === "assigned" || ticket.status === "revisit" || ticket.status === "in_progress";
++  const canStart = ticket.status === "assigned" || ticket.status === "revisit";
+ 
+   return (
+     <>
+@@ -289,7 +290,7 @@ export default function JobDetailPage() {
+                 <ErrorNote>{error}</ErrorNote>
+               </div>
+             )}
+-            {ticket.status === "assigned" && !online && (
++            {canStart && !online && (
+               <Link
+                 href="/field"
+                 className="flex min-h-12 w-full items-center justify-center rounded-xl border border-line font-semibold text-primary active:bg-surface-2"
+@@ -297,13 +298,14 @@ export default function JobDetailPage() {
+                 Go online to start work
+               </Link>
+             )}
+-            {ticket.status === "assigned" && online && (
++            {canStart && online && (
+               <Button className="w-full text-[17px]" onClick={handleStart} loading={busy === "start"}>
+                 {busy === "start" ? (
+                   "Getting your location…"
+                 ) : (
+                   <>
+                     <MapPin className="size-5" /> Mark onsite
++                    {ticket.status === "revisit" && <span className="font-normal opacity-80">(visit {ticket.workLogs.length + 1})</span>}
+                   </>
+                 )}
+               </Button>
+diff --git a/components/AppShell.tsx b/components/AppShell.tsx
+index 96169c0..60d2b53 100644
+--- a/components/AppShell.tsx
++++ b/components/AppShell.tsx
+@@ -46,10 +46,10 @@ const COLS: Record<number, string> = { 2: "grid-cols-2", 3: "grid-cols-3", 4: "g
+ /** Counts shown as badges on the tabs, refreshed on every navigation. */
+ async function loadBadges(section: Section): Promise<Record<string, number>> {
+   if (section === "field") return {};
+-  // Office and admin: unassigned field jobs plus enquiries due for follow-up.
++  // Office and admin: unassigned and revisit field jobs, plus enquiries due for follow-up.
+   const today = dateKeyFromToday(0);
+   const all = await listTickets();
+-  const unassigned = all.filter((t) => t.type !== "enquiry" && t.status === "open").length;
++  const unassigned = all.filter((t) => t.type !== "enquiry" && (t.status === "open" || t.status === "revisit")).length;
+   const due = all.filter((t) => t.type === "enquiry" && t.status === "open" && t.followUpDate && t.followUpDate <= today).length;
+   return { attention: unassigned + due };
+ }
+diff --git a/components/StaffTickets.tsx b/components/StaffTickets.tsx
+index e15af28..0eedbe2 100644
+--- a/components/StaffTickets.tsx
++++ b/components/StaffTickets.tsx
+@@ -31,7 +31,7 @@ export function StaffTickets({ staffId, firstName }: { staffId: string; firstNam
+       onsite: list.filter((t) => t.status === "in_progress"),
+       // Same order as the field staff's own list: earliest visit date first.
+       todo: list
+-        .filter((t) => t.status === "assigned")
++        .filter((t) => t.status === "assigned" || t.status === "revisit")
+         .sort(
+           (a, b) =>
+             (a.visitDate ?? "9999").localeCompare(b.visitDate ?? "9999") ||
+@@ -141,7 +141,7 @@ function List({ tickets }: { tickets: TicketSummary[] }) {
+ }
+ 
+ function TicketRow({ t }: { t: TicketSummary }) {
+-  const open = t.status === "assigned" || t.status === "in_progress";
++  const open = t.status === "assigned" || t.status === "revisit" || t.status === "in_progress";
+   return (
+     <Link
+       href={`/admin/tickets/${t.id}`}
+@@ -169,7 +169,7 @@ function TicketRow({ t }: { t: TicketSummary }) {
+             {t.area && `, ${t.area.name}`}
+           </span>
+         </p>
+-        {t.status === "assigned" && <VisitDateLine ticket={t} className="mt-2" />}
++        {(t.status === "assigned" || t.status === "revisit") && <VisitDateLine ticket={t} className="mt-2" />}
+         {t.status === "in_progress" && t.activeLog && (
+           <p className="mt-2 text-sm font-semibold text-primary">Onsite since {formatTime(t.activeLog.startTime)}</p>
+         )}
+diff --git a/components/StatusBadge.tsx b/components/StatusBadge.tsx
+index b26ccd4..dda6fbb 100644
+--- a/components/StatusBadge.tsx
++++ b/components/StatusBadge.tsx
+@@ -5,6 +5,7 @@ const styles: Record<TicketStatus, string> = {
+   open: "bg-amber-soft text-amber-ink",
+   assigned: "bg-primary-soft text-primary",
+   in_progress: "bg-primary text-primary-ink",
++  revisit: "bg-violet-soft text-violet",
+   completed: "bg-green-soft text-green",
+   cancelled: "bg-surface-2 text-muted line-through",
+ };
+diff --git a/components/TicketCard.tsx b/components/TicketCard.tsx
+index f4c71ca..514ef79 100644
+--- a/components/TicketCard.tsx
++++ b/components/TicketCard.tsx
+@@ -14,7 +14,7 @@ import { VisitDateLine } from "@/components/VisitDateLine";
+  */
+ export function TicketCard({ ticket, href }: { ticket: TicketSummary; href?: string }) {
+   const onsite = ticket.status === "in_progress";
+-  const open = ticket.status === "assigned" || onsite;
++  const open = ticket.status === "assigned" || ticket.status === "revisit" || onsite;
+ 
+   return (
+     <div
+diff --git a/components/TicketListView.tsx b/components/TicketListView.tsx
+index ec34b04..e951560 100644
+--- a/components/TicketListView.tsx
++++ b/components/TicketListView.tsx
+@@ -29,6 +29,7 @@ const JOB_FILTERS: { key: JobFilter; label: string }[] = [
+   { key: "open", label: "Unassigned" },
+   { key: "assigned", label: "Assigned" },
+   { key: "in_progress", label: "Onsite" },
++  { key: "revisit", label: "Revisit" },
+   { key: "completed", label: "Completed" },
+   { key: "cancelled", label: "Cancelled" },
+   { key: "all", label: "All" },
+@@ -42,7 +43,7 @@ const ENQUIRY_FILTERS: { key: EnquiryFilter; label: string }[] = [
+   { key: "all", label: "All" },
+ ];
+ 
+-const ACTIVE: TicketStatus[] = ["open", "assigned", "in_progress"];
++const ACTIVE: TicketStatus[] = ["open", "assigned", "in_progress", "revisit"];
+ 
+ /** Which filter chip a ticket falls under. */
+ function matchesFilter(t: OfficeTicket, f: Filter, today: string): boolean {
+@@ -290,7 +291,7 @@ function TicketList({ basePath, canCreate, staffFilter }: Props) {
+         <div className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:mx-0 lg:flex-wrap lg:px-0" role="tablist" aria-label="Status">
+           {filters.map((f) => {
+             const active = filter === f.key;
+-            const warn = (f.key === "open" || f.key === "due") && counts[f.key] > 0;
++            const warn = (f.key === "open" || f.key === "revisit" || f.key === "due") && counts[f.key] > 0;
+             return (
+               <button
+                 key={f.key}
+@@ -376,7 +377,7 @@ function TicketList({ basePath, canCreate, staffFilter }: Props) {
+                             ) : (
+                               <span className="text-muted">–</span>
+                             )
+-                          ) : t.status === "open" || t.status === "assigned" ? (
++                          ) : t.status === "open" || t.status === "assigned" || t.status === "revisit" ? (
+                             <VisitDateLine ticket={t} className="font-normal" />
+                           ) : (
+                             <span className="text-muted">–</span>
+@@ -439,7 +440,9 @@ function TicketListCard({ ticket: t, href }: { ticket: OfficeTicket; href: strin
+         {isEnquiry ? (
+           <FollowUpLine ticket={t} className="mt-2" />
+         ) : (
+-          (t.status === "open" || t.status === "assigned") && <VisitDateLine ticket={t} className="mt-2" />
++          (t.status === "open" || t.status === "assigned" || t.status === "revisit") && (
++            <VisitDateLine ticket={t} className="mt-2" />
++          )
+         )}
+         <div className="mt-3 flex items-center gap-2">
+           {isEnquiry ? <EnquiryStatusBadge ticket={t} /> : <StatusBadge status={t.status} view="office" />}
+diff --git a/components/TicketManageView.tsx b/components/TicketManageView.tsx
+index c23df49..a2b79f8 100644
+--- a/components/TicketManageView.tsx
++++ b/components/TicketManageView.tsx
+@@ -499,7 +499,7 @@ function JobActions({
+   onDate: () => void;
+   onCancel: () => void;
+ }) {
+-  const canChange = ticket.status === "open" || ticket.status === "assigned";
++  const canChange = ticket.status === "open" || ticket.status === "assigned" || ticket.status === "revisit";
+   return (
+     <Card className="p-4">
+       <div className="flex items-center justify-between">
+diff --git a/lib/data/admin.ts b/lib/data/admin.ts
+index f8bb085..434d13b 100644
+--- a/lib/data/admin.ts
++++ b/lib/data/admin.ts
+@@ -60,7 +60,9 @@ const row = (id: string): StaffRow => {
+ };
+ 
+ const openTicketsFor = (staffId: string) =>
+-  db.tickets.filter((t) => t.assignedTo === staffId && (t.status === "assigned" || t.status === "in_progress"));
++  db.tickets.filter(
++    (t) => t.assignedTo === staffId && (t.status === "assigned" || t.status === "in_progress" || t.status === "revisit"),
++  );
+ 
+ function validateStaff(input: StaffInput, editingId?: string) {
+   if (!clean(input.fullName)) throw new Error("Enter the staff member's name.");
+diff --git a/lib/data/field.ts b/lib/data/field.ts
+index b1d1706..cf86ec2 100644
+--- a/lib/data/field.ts
++++ b/lib/data/field.ts
+@@ -45,8 +45,9 @@ export async function getActiveItems(): Promise<Item[]> {
+ export async function startWork(ticketId: string, location: GeoPoint): Promise<void> {
+   await delay();
+   if (attendanceState(ME).state !== "online") throw new Error("Go online first.");
+-  const t = db.tickets.find((x) => x.id === ticketId);
++  const t = db.tickets.find((x) => x.id === ticketId && x.assignedTo === ME);
+   if (!t) throw new Error("Ticket not found");
++  if (t.status !== "assigned" && t.status !== "revisit") throw new Error("This job can't be started.");
+   if (db.workLogs.some((l) => l.ticketId === ticketId && l.endTime === null)) {
+     throw new Error("You are already marked onsite for this ticket.");
+   }
+@@ -90,14 +91,14 @@ export async function finishWork(
+     t.status = "completed";
+     t.closedAt = now;
+   } else {
+-    t.status = "assigned";
++    t.status = "revisit";
+   }
+ }
+ 
+ const openTicketOf = (ticketId: string) => {
+   const t = db.tickets.find((x) => x.id === ticketId && x.assignedTo === ME);
+   if (!t) throw new Error("Ticket not found");
+-  if (t.status !== "assigned" && t.status !== "in_progress") throw new Error("This job is closed.");
++  if (t.status !== "assigned" && t.status !== "in_progress" && t.status !== "revisit") throw new Error("This job is closed.");
+   return t;
+ };
+ 
+diff --git a/lib/data/mock-data.ts b/lib/data/mock-data.ts
+index b953b46..f411abc 100644
+--- a/lib/data/mock-data.ts
++++ b/lib/data/mock-data.ts
+@@ -307,7 +307,7 @@ export const tickets: Ticket[] = [
+     id: "t-1044",
+     ticketNo: "CMP-1007",
+     type: "complaint",
+-    status: "assigned",
++    status: "revisit",
+     customerId: "c-5",
+     issueTypeId: "issue-slow",
+     description: "Speed drops in the evening. Customer says it started after last week's rain.",
+@@ -467,6 +467,18 @@ const point = (lat: number, lng: number): { lat: number; lng: number; accuracy:
+ });
+ 
+ export const workLogs: WorkLog[] = [
++  {
++    // First visit to CMP-1007: nobody home, so it's a revisit.
++    id: "wl-6",
++    ticketId: "t-1044",
++    staffId: "staff-field-1",
++    startTime: atHour(-1, 14, 20),
++    start: point(11.23574, 76.05118),
++    endTime: atHour(-1, 14, 35),
++    end: point(11.23571, 76.05121),
++    outcome: "revisit",
++    note: "Customer not available.",
++  },
+   {
+     id: "wl-2",
+     ticketId: "t-1037",
+diff --git a/lib/data/office.ts b/lib/data/office.ts
+index 86932c0..8239cae 100644
+--- a/lib/data/office.ts
++++ b/lib/data/office.ts
+@@ -41,7 +41,7 @@ const withAssignee = (t: TicketSummary): OfficeTicket => ({
+ });
+ 
+ const digits = (s: string) => s.replace(/\D/g, "");
+-const OPEN_STATUSES = ["open", "assigned", "in_progress"];
++const OPEN_STATUSES = ["open", "assigned", "in_progress", "revisit"];
+ 
+ // Customers -----------------------------------------------------------------
+ 
+@@ -192,7 +192,7 @@ export async function getFieldStaff(areaId?: string): Promise<FieldStaffOption[]
+     .map((s) => ({
+       ...profile(s.id),
+       openTickets: db.tickets.filter(
+-        (t) => t.assignedTo === s.id && (t.status === "assigned" || t.status === "in_progress"),
++        (t) => t.assignedTo === s.id && (t.status === "assigned" || t.status === "in_progress" || t.status === "revisit"),
+       ).length,
+       workingNow: db.workLogs.some((l) => l.staffId === s.id && l.endTime === null),
+       online: attendanceState(s.id).state === "online",
+@@ -321,16 +321,16 @@ export async function createTicket(input: NewTicketInput): Promise<Ticket> {
+   return ticket;
+ }
+ 
+-/** Assigns or reassigns a field job that nobody has started work on yet. */
++/** Assigns or reassigns a field job that isn't onsite or closed. A revisit stays a revisit. */
+ export async function assignTicket(id: string, staffId: string): Promise<void> {
+   await delay();
+   const t = db.tickets.find((x) => x.id === id);
+   if (!t) throw new Error("Ticket not found");
+-  if (t.status !== "open" && t.status !== "assigned") {
++  if (t.status !== "open" && t.status !== "assigned" && t.status !== "revisit") {
+     throw new Error("Work has started or the job is closed.");
+   }
+   t.assignedTo = staffId;
+-  t.status = "assigned";
++  if (t.status === "open") t.status = "assigned";
+ }
+ 
+ /** Changes the visit date, e.g. when the customer asks to reschedule. */
+@@ -338,7 +338,7 @@ export async function updateVisitDate(id: string, visitDate: string): Promise<vo
+   await delay();
+   const t = db.tickets.find((x) => x.id === id);
+   if (!t) throw new Error("Ticket not found");
+-  if (t.status !== "open" && t.status !== "assigned") {
++  if (t.status !== "open" && t.status !== "assigned" && t.status !== "revisit") {
+     throw new Error("Work has started or the job is closed.");
+   }
+   t.visitDate = visitDate;
+diff --git a/lib/format.ts b/lib/format.ts
+index 8553143..bef402f 100644
+--- a/lib/format.ts
++++ b/lib/format.ts
+@@ -10,6 +10,7 @@ export const statusLabel: Record<TicketStatus, string> = {
+   open: "Open",
+   assigned: "To do",
+   in_progress: "Onsite",
++  revisit: "Revisit",
+   completed: "Completed",
+   cancelled: "Cancelled",
+ };
+@@ -19,6 +20,7 @@ export const officeStatusLabel: Record<TicketStatus, string> = {
+   open: "Unassigned",
+   assigned: "Assigned",
+   in_progress: "Onsite",
++  revisit: "Revisit",
+   completed: "Completed",
+   cancelled: "Cancelled",
+ };
+diff --git a/lib/types.ts b/lib/types.ts
+index cf48947..796e5e0 100644
+--- a/lib/types.ts
++++ b/lib/types.ts
+@@ -5,7 +5,8 @@
+ export type Role = "admin" | "office_staff" | "field_staff";
+ /** Complaints and installations are field jobs; enquiries are handled by the office. */
+ export type TicketType = "installation" | "complaint" | "enquiry";
+-export type TicketStatus = "open" | "assigned" | "in_progress" | "completed" | "cancelled";
++/** revisit: visited, needs another visit; still with the same field staff. */
++export type TicketStatus = "open" | "assigned" | "in_progress" | "revisit" | "completed" | "cancelled";
+ export type ItemUnit = "nos" | "m";
+ 
+ /** A service area, named after its BSNL exchange. */

@@ -75,6 +75,10 @@ A customer's map location is optional. When one is saved, field staff get a work
 
 Maps use [Leaflet](https://leafletjs.com) with OpenStreetMap tiles, which are free and need no API key. Their [tile usage policy](https://operations.osmfoundation.org/policies/tiles/) suits a small team; for heavy use, change `TILE_URL` in `components/LeafletMap.tsx` to a paid tile provider. The map opens at `DEFAULT_MAP_CENTER` in `lib/config.ts`; set it to the middle of your service area.
 
+## Revisit
+
+When field staff finish a visit with **Needs another visit**, the job's status becomes **Revisit** (items are optional, a note is required). It stays with the same field staff, in their To do list, and doesn't show Overdue. Marking onsite again starts the next visit (the button shows the visit number); finishing it completes the job or makes it a Revisit again. Office staff and admins have a Revisit filter, Revisit jobs count in the Jobs badge, and they can still reassign (it stays Revisit), change the visit date or cancel. Each visit and its note stays on the job.
+
 ## Attendance
 
 Field staff go online once a day from My jobs, and go offline at the end of the day. Both only work within the range of their area's exchange (set per area in Settings, 5 km by default); the phone's location is saved each time. There are no breaks and no second online on the same day. Jobs show only while online, but office staff can assign jobs to anyone, online or not.

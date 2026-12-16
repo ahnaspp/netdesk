@@ -5,7 +5,8 @@
 export type Role = "admin" | "office_staff" | "field_staff";
 /** Complaints and installations are field jobs; enquiries are handled by the office. */
 export type TicketType = "installation" | "complaint" | "enquiry";
-export type TicketStatus = "open" | "assigned" | "in_progress" | "completed" | "cancelled";
+/** revisit: visited, needs another visit; still with the same field staff. */
+export type TicketStatus = "open" | "assigned" | "in_progress" | "revisit" | "completed" | "cancelled";
 export type ItemUnit = "nos" | "m";
 
 /** A service area, named after its BSNL exchange. */

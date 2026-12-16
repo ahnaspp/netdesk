@@ -10,6 +10,7 @@ export const statusLabel: Record<TicketStatus, string> = {
   open: "Open",
   assigned: "To do",
   in_progress: "Onsite",
+  revisit: "Revisit",
   completed: "Completed",
   cancelled: "Cancelled",
 };
@@ -19,6 +20,7 @@ export const officeStatusLabel: Record<TicketStatus, string> = {
   open: "Unassigned",
   assigned: "Assigned",
   in_progress: "Onsite",
+  revisit: "Revisit",
   completed: "Completed",
   cancelled: "Cancelled",
 };

@@ -60,7 +60,9 @@ const row = (id: string): StaffRow => {
 };
 
 const openTicketsFor = (staffId: string) =>
-  db.tickets.filter((t) => t.assignedTo === staffId && (t.status === "assigned" || t.status === "in_progress"));
+  db.tickets.filter(
+    (t) => t.assignedTo === staffId && (t.status === "assigned" || t.status === "in_progress" || t.status === "revisit"),
+  );
 
 function validateStaff(input: StaffInput, editingId?: string) {
   if (!clean(input.fullName)) throw new Error("Enter the staff member's name.");

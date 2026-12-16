@@ -29,6 +29,7 @@ const JOB_FILTERS: { key: JobFilter; label: string }[] = [
   { key: "open", label: "Unassigned" },
   { key: "assigned", label: "Assigned" },
   { key: "in_progress", label: "Onsite" },
+  { key: "revisit", label: "Revisit" },
   { key: "completed", label: "Completed" },
   { key: "cancelled", label: "Cancelled" },
   { key: "all", label: "All" },
@@ -42,7 +43,7 @@ const ENQUIRY_FILTERS: { key: EnquiryFilter; label: string }[] = [
   { key: "all", label: "All" },
 ];
 
-const ACTIVE: TicketStatus[] = ["open", "assigned", "in_progress"];
+const ACTIVE: TicketStatus[] = ["open", "assigned", "in_progress", "revisit"];
 
 /** Which filter chip a ticket falls under. */
 function matchesFilter(t: OfficeTicket, f: Filter, today: string): boolean {
@@ -290,7 +291,7 @@ function TicketList({ basePath, canCreate, staffFilter }: Props) {
         <div className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:mx-0 lg:flex-wrap lg:px-0" role="tablist" aria-label="Status">
           {filters.map((f) => {
             const active = filter === f.key;
-            const warn = (f.key === "open" || f.key === "due") && counts[f.key] > 0;
+            const warn = (f.key === "open" || f.key === "revisit" || f.key === "due") && counts[f.key] > 0;
             return (
               <button
                 key={f.key}
@@ -376,7 +377,7 @@ function TicketList({ basePath, canCreate, staffFilter }: Props) {
                             ) : (
                               <span className="text-muted">–</span>
                             )
-                          ) : t.status === "open" || t.status === "assigned" ? (
+                          ) : t.status === "open" || t.status === "assigned" || t.status === "revisit" ? (
                             <VisitDateLine ticket={t} className="font-normal" />
                           ) : (
                             <span className="text-muted">–</span>
@@ -439,7 +440,9 @@ function TicketListCard({ ticket: t, href }: { ticket: OfficeTicket; href: strin
         {isEnquiry ? (
           <FollowUpLine ticket={t} className="mt-2" />
         ) : (
-          (t.status === "open" || t.status === "assigned") && <VisitDateLine ticket={t} className="mt-2" />
+          (t.status === "open" || t.status === "assigned" || t.status === "revisit") && (
+            <VisitDateLine ticket={t} className="mt-2" />
+          )
         )}
         <div className="mt-3 flex items-center gap-2">
           {isEnquiry ? <EnquiryStatusBadge ticket={t} /> : <StatusBadge status={t.status} view="office" />}

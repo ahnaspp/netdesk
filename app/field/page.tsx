@@ -40,7 +40,7 @@ export default function MyJobsPage() {
       working: list.filter((t) => t.status === "in_progress"),
       // Earliest visit date first; tickets with no date go last.
       todo: list
-        .filter((t) => t.status === "assigned")
+        .filter((t) => t.status === "assigned" || t.status === "revisit")
         .sort(
           (a, b) =>
             (a.visitDate ?? "9999").localeCompare(b.visitDate ?? "9999") ||

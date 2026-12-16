@@ -108,7 +108,8 @@ export default function JobDetailPage() {
   }
 
   const { customer } = ticket;
-  const isOpen = ticket.status === "assigned" || ticket.status === "in_progress";
+  const isOpen = ticket.status === "assigned" || ticket.status === "revisit" || ticket.status === "in_progress";
+  const canStart = ticket.status === "assigned" || ticket.status === "revisit";
 
   return (
     <>
@@ -289,7 +290,7 @@ export default function JobDetailPage() {
                 <ErrorNote>{error}</ErrorNote>
               </div>
             )}
-            {ticket.status === "assigned" && !online && (
+            {canStart && !online && (
               <Link
                 href="/field"
                 className="flex min-h-12 w-full items-center justify-center rounded-xl border border-line font-semibold text-primary active:bg-surface-2"
@@ -297,13 +298,14 @@ export default function JobDetailPage() {
                 Go online to start work
               </Link>
             )}
-            {ticket.status === "assigned" && online && (
+            {canStart && online && (
               <Button className="w-full text-[17px]" onClick={handleStart} loading={busy === "start"}>
                 {busy === "start" ? (
                   "Getting your location…"
                 ) : (
                   <>
                     <MapPin className="size-5" /> Mark onsite
+                    {ticket.status === "revisit" && <span className="font-normal opacity-80">(visit {ticket.workLogs.length + 1})</span>}
                   </>
                 )}
               </Button>

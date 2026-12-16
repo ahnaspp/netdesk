@@ -41,7 +41,7 @@ const withAssignee = (t: TicketSummary): OfficeTicket => ({
 });
 
 const digits = (s: string) => s.replace(/\D/g, "");
-const OPEN_STATUSES = ["open", "assigned", "in_progress"];
+const OPEN_STATUSES = ["open", "assigned", "in_progress", "revisit"];
 
 // Customers -----------------------------------------------------------------
 
@@ -192,7 +192,7 @@ export async function getFieldStaff(areaId?: string): Promise<FieldStaffOption[]
     .map((s) => ({
       ...profile(s.id),
       openTickets: db.tickets.filter(
-        (t) => t.assignedTo === s.id && (t.status === "assigned" || t.status === "in_progress"),
+        (t) => t.assignedTo === s.id && (t.status === "assigned" || t.status === "in_progress" || t.status === "revisit"),
       ).length,
       workingNow: db.workLogs.some((l) => l.staffId === s.id && l.endTime === null),
       online: attendanceState(s.id).state === "online",
@@ -321,16 +321,16 @@ export async function createTicket(input: NewTicketInput): Promise<Ticket> {
   return ticket;
 }
 
-/** Assigns or reassigns a field job that nobody has started work on yet. */
+/** Assigns or reassigns a field job that isn't onsite or closed. A revisit stays a revisit. */
 export async function assignTicket(id: string, staffId: string): Promise<void> {
   await delay();
   const t = db.tickets.find((x) => x.id === id);
   if (!t) throw new Error("Ticket not found");
-  if (t.status !== "open" && t.status !== "assigned") {
+  if (t.status !== "open" && t.status !== "assigned" && t.status !== "revisit") {
     throw new Error("Work has started or the job is closed.");
   }
   t.assignedTo = staffId;
-  t.status = "assigned";
+  if (t.status === "open") t.status = "assigned";
 }
 
 /** Changes the visit date, e.g. when the customer asks to reschedule. */
@@ -338,7 +338,7 @@ export async function updateVisitDate(id: string, visitDate: string): Promise<vo
   await delay();
   const t = db.tickets.find((x) => x.id === id);
   if (!t) throw new Error("Ticket not found");
-  if (t.status !== "open" && t.status !== "assigned") {
+  if (t.status !== "open" && t.status !== "assigned" && t.status !== "revisit") {
     throw new Error("Work has started or the job is closed.");
   }
   t.visitDate = visitDate;

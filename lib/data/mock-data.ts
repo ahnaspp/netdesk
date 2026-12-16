@@ -307,7 +307,7 @@ export const tickets: Ticket[] = [
     id: "t-1044",
     ticketNo: "CMP-1007",
     type: "complaint",
-    status: "assigned",
+    status: "revisit",
     customerId: "c-5",
     issueTypeId: "issue-slow",
     description: "Speed drops in the evening. Customer says it started after last week's rain.",
@@ -467,6 +467,18 @@ const point = (lat: number, lng: number): { lat: number; lng: number; accuracy: 
 });
 
 export const workLogs: WorkLog[] = [
+  {
+    // First visit to CMP-1007: nobody home, so it's a revisit.
+    id: "wl-6",
+    ticketId: "t-1044",
+    staffId: "staff-field-1",
+    startTime: atHour(-1, 14, 20),
+    start: point(11.23574, 76.05118),
+    endTime: atHour(-1, 14, 35),
+    end: point(11.23571, 76.05121),
+    outcome: "revisit",
+    note: "Customer not available.",
+  },
   {
     id: "wl-2",
     ticketId: "t-1037",
