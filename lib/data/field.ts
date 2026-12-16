@@ -44,7 +44,7 @@ export async function getActiveItems(): Promise<Item[]> {
 /** Marks the staff member onsite: records the time and their location. */
 export async function startWork(ticketId: string, location: GeoPoint): Promise<void> {
   await delay();
-  if (attendanceState(ME).state !== "online") throw new Error("Go online first.");
+  if (attendanceState(ME).state !== "online") throw new Error("Start your day first.");
   const t = db.tickets.find((x) => x.id === ticketId && x.assignedTo === ME);
   if (!t) throw new Error("Ticket not found");
   if (t.status !== "assigned" && t.status !== "revisit") throw new Error("This job can't be started.");
@@ -168,7 +168,7 @@ export interface MyAttendance {
 export async function getMyAttendance(): Promise<MyAttendance> {
   await delay(150);
   const me = db.staff.find((s) => s.id === ME)!;
-  // The latest earlier day left open, if any: they forgot to go offline.
+  // The latest earlier day left open, if any: they forgot to end it.
   const today = todayKey();
   const missed = db.attendance
     .filter((a) => a.staffId === ME && !a.offlineAt && a.date < today)
@@ -191,9 +191,9 @@ const myArea = () => {
 export async function goOnline(location: GeoPoint): Promise<void> {
   await delay(400);
   const { state } = attendanceState(ME);
-  if (state === "online") throw new Error("You're already online.");
-  if (state === "ended") throw new Error("Your day has ended. Go online again tomorrow.");
-  checkRange(myArea(), location, "online");
+  if (state === "online") throw new Error("Your day has already started.");
+  if (state === "ended") throw new Error("Your day has ended. Start again tomorrow.");
+  checkRange(myArea(), location);
   db.attendance.push({
     id: newId("att"),
     staffId: ME,
@@ -203,6 +203,7 @@ export async function goOnline(location: GeoPoint): Promise<void> {
     offlineAt: null,
     offlineLocation: null,
     offlineBy: null,
+    offlineSetAt: null,
   });
 }
 
@@ -210,13 +211,13 @@ export async function goOnline(location: GeoPoint): Promise<void> {
 export async function goOffline(location: GeoPoint): Promise<void> {
   await delay(400);
   const { state, record } = attendanceState(ME);
-  if (state !== "online" || !record) throw new Error("You're not online.");
+  if (state !== "online" || !record) throw new Error("Your day hasn't started.");
   const onsite = db.workLogs.find((l) => l.staffId === ME && l.endTime === null);
   if (onsite) {
     const t = db.tickets.find((x) => x.id === onsite.ticketId);
     throw new Error(`Finish work on ${t?.ticketNo ?? "your current job"} first.`);
   }
-  checkRange(myArea(), location, "offline");
+  checkRange(myArea(), location);
   record.offlineAt = new Date().toISOString();
   record.offlineLocation = location;
   record.offlineBy = ME;

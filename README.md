@@ -23,7 +23,7 @@ Open http://localhost:3000 and sign in with any 10-digit mobile number and any p
 | Screen | Path |
 |---|---|
 | Login (mock) | `/login` |
-| **Field staff:** My jobs: Start your day (Go online) first, then today summary, onsite now, to do sorted by visit date, completed; each card tagged Complaint or Installation, with Go to location and Contact | `/field` |
+| **Field staff:** My jobs: Start your day (Start day) first, then today summary, onsite now, to do sorted by visit date, completed; each card tagged Complaint or Installation, with Go to location and Contact | `/field` |
 | Job page: visit date, call, directions, mark onsite; save or update the customer's map location; add optical power; Finish work with items used (for both "Job completed" and "Needs another visit") | `/field/tickets/[id]` |
 | Profile | `/field/profile` |
 | **Office:** Jobs, with Complaints, Installations and Enquiries tabs, search, status chips and area filter. Numbering: CMP-, INS-, ENQ- | `/office` |
@@ -34,7 +34,7 @@ Open http://localhost:3000 and sign in with any 10-digit mobile number and any p
 | Customer page: edit details, plan and map location; add a landline ID later; see their jobs; start a new one | `/office/customers/[id]` |
 | Profile | `/office/profile` |
 | **Admin:** Jobs, same as office plus a staff filter (no New, no convert) | `/admin` |
-| Staff list with today's attendance, add staff, staff page with Jobs, Attendance (mark offline) and Details tabs | `/admin/staff` |
+| Staff list with today's attendance, add staff, staff page with Jobs, Attendance (calendar, end a day) and Details tabs | `/admin/staff` |
 | Customers: same as office staff | `/admin/customers` |
 | Settings: areas (exchange location and range), plans, items (count or meters) and complaint types | `/admin/settings` |
 | Profile | `/admin/profile` |
@@ -81,11 +81,11 @@ When field staff finish a visit with **Needs another visit**, the job's status b
 
 ## Attendance
 
-Field staff go online once a day from My jobs, and go offline at the end of the day. Both only work within the range of their area's exchange (set per area in Settings, 5 km by default); the phone's location is saved each time. There are no breaks and no second online on the same day. Jobs show only while online, but office staff can assign jobs to anyone, online or not.
+Attendance uses the words **Start day** and **End day** (not online/offline, which customers use for their connection). Field staff start their day once from My jobs and end it at the end of the day. Both only work within the range of their area's exchange (set per area in Settings, 5 km by default); the phone's location is saved each time. Outside the range they're told "You're outside your area. Move into your area and try again." without the distance; a very rough GPS reading (over 1 km accuracy) asks them to move to an open spot instead. There are no breaks and no second start on the same day. Jobs show only after starting the day, but office staff can assign jobs to anyone (the picker shows Working or Off).
 
-Going offline is blocked while they are onsite on a job. The admin sees attendance on the staff page, Attendance tab: a month calendar with a dot for each day (worked, absent, didn't go offline, marked offline by admin, online now), Sundays in red, and the month's totals. Absent days count from the day the account was added; today isn't absent until it's over. Tap the month name to jump to any month (from the month the account was added). Tapping a day shows its card: where they went online, where they marked onsite and finished each job, and where they went offline, with times. **View map** shows the day's points in order on one map. The app records these points only; it doesn't track the phone continuously in between.
+Ending the day is blocked while they are onsite on a job. The admin sees attendance on the staff page, Attendance tab: a month calendar with a dot for each day (worked, absent, day not ended, ended by admin, working now), Sundays in red, and the month's totals. Absent days count from the day the account was added; today isn't absent until it's over. Tap the month name to jump to any month (from the month the account was added). Tapping a day shows its card: where they started, where they marked onsite and finished each job, and where they ended, with times. **View map** shows the day's points in order on one map. The app records these points only; it doesn't track the phone continuously in between.
 
-If someone forgets to go offline, their next Start your day screen says so and asks them to get the admin to close it. To close it, the admin opens their staff page, Attendance tab, taps that day and taps **Mark offline**; the record shows it was marked by the admin.
+If someone forgets to end their day, their next Start your day screen says so and asks them to get the admin to end it. The admin opens their staff page, Attendance tab, taps that day and taps **End day**, then enters the time they really stopped: the date is that day, the time starts at 6:00 PM (later if their last job finished after 6, or now if that's earlier). It can't be before they started, before their last job finished, or in the future. The day card shows "Ended, set by …"; the app also keeps when the admin set it.
 
 The range check runs in the browser in this prototype. With Supabase, do it again in a database function so it can't be skipped.
 

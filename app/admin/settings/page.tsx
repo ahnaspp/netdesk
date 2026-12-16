@@ -251,7 +251,7 @@ export default function SettingsPage() {
                     inputMode="decimal"
                     className={inputCls}
                   />
-                  <span className="mt-1 block text-sm text-muted">Field staff go online and offline within this range.</span>
+                  <span className="mt-1 block text-sm text-muted">Field staff start and end their day within this range.</span>
                 </label>
               </>
             )}

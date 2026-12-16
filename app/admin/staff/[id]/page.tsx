@@ -137,7 +137,7 @@ export default function EditStaffPage() {
             staffId={staff.id}
             firstName={first}
             onChange={() => {
-              setNotice(`${first} marked offline.`);
+              setNotice(`${first}'s day ended.`);
               load();
             }}
           />

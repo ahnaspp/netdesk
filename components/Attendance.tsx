@@ -8,7 +8,7 @@ import { dateKeyFromToday, formatTime, formatVisitDate } from "@/lib/format";
 import { BottomSheet } from "@/components/BottomSheet";
 import { Button, ErrorNote } from "@/components/ui";
 
-/** Shown until field staff go online for the day. Jobs stay hidden until then. */
+/** Shown until field staff start their day. Jobs stay hidden until then. */
 export function StartDay({ attendance, onDone }: { attendance: MyAttendance; onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -36,14 +36,14 @@ export function StartDay({ attendance, onDone }: { attendance: MyAttendance; onD
       <h2 className="mt-4 text-xl font-semibold">Start your day</h2>
       {area && (
         <p className="mt-1 flex items-center justify-center gap-1.5 text-[15px] text-muted">
-          <MapPin className="size-4" /> {area.name} exchange, within {area.rangeKm} km
+          <MapPin className="size-4" /> {area.name} area
         </p>
       )}
       {attendance.missedOffline && (
         <p className="mt-4 rounded-xl bg-amber-soft px-3 py-2.5 text-left text-[15px] text-amber-ink">
-          You didn&rsquo;t go offline{" "}
+          You didn&rsquo;t end your day{" "}
           {attendance.missedOffline === dateKeyFromToday(-1) ? "yesterday" : `on ${formatVisitDate(attendance.missedOffline)}`}.
-          Ask your admin to close it.
+          Ask your admin to end it.
         </p>
       )}
       {error && (
@@ -52,13 +52,13 @@ export function StartDay({ attendance, onDone }: { attendance: MyAttendance; onD
         </div>
       )}
       <Button className="mt-5 w-full text-[17px]" variant="success" loading={busy} onClick={start}>
-        {busy ? "Getting your location…" : "Go online"}
+        {busy ? "Getting your location…" : "Start day"}
       </Button>
     </section>
   );
 }
 
-/** Shown after going offline: the day is over until tomorrow. */
+/** Shown after ending the day: nothing more until tomorrow. */
 export function DayEnded({ attendance }: { attendance: MyAttendance }) {
   const r = attendance.record!;
   return (
@@ -68,13 +68,13 @@ export function DayEnded({ attendance }: { attendance: MyAttendance }) {
       </span>
       <h2 className="mt-4 text-xl font-semibold">Day ended</h2>
       <p className="mt-1 text-[15px] tabular-nums text-muted">
-        Online {formatTime(r.onlineAt)} – {formatTime(r.offlineAt!)}
+        {formatTime(r.onlineAt)} – {formatTime(r.offlineAt!)}
       </p>
     </section>
   );
 }
 
-/** "Online since 8:55 AM" with Go offline, at the top of My jobs. */
+/** "Day started 8:55 AM" with End day, at the top of My jobs. */
 export function OnlineBar({ attendance, onDone }: { attendance: MyAttendance; onDone: () => void }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -100,7 +100,7 @@ export function OnlineBar({ attendance, onDone }: { attendance: MyAttendance; on
       <div className="flex items-center gap-3 rounded-2xl border border-green/30 bg-green-soft px-4 py-2.5">
         <span className="size-2.5 shrink-0 rounded-full bg-green [animation:live-pulse_2s_ease-in-out_infinite]" />
         <span className="flex-1 text-[15px] font-semibold text-green">
-          Online since {formatTime(attendance.record!.onlineAt)}
+          Day started {formatTime(attendance.record!.onlineAt)}
         </span>
         <button
           type="button"
@@ -110,12 +110,12 @@ export function OnlineBar({ attendance, onDone }: { attendance: MyAttendance; on
           }}
           className="min-h-10 rounded-lg px-2 font-semibold text-ink active:bg-surface/50"
         >
-          Go offline
+          End day
         </button>
       </div>
 
-      <BottomSheet open={open} onClose={() => !busy && setOpen(false)} title="Go offline?">
-        <p className="text-[15px] text-muted">This ends your day.</p>
+      <BottomSheet open={open} onClose={() => !busy && setOpen(false)} title="End your day?">
+        <p className="text-[15px] text-muted">You can&rsquo;t start again until tomorrow.</p>
         {error && (
           <div className="mt-3">
             <ErrorNote>{error}</ErrorNote>
@@ -126,7 +126,7 @@ export function OnlineBar({ attendance, onDone }: { attendance: MyAttendance; on
             Cancel
           </Button>
           <Button variant="danger" loading={busy} onClick={end}>
-            {busy ? "Locating…" : "Go offline"}
+            {busy ? "Locating…" : "End day"}
           </Button>
         </div>
       </BottomSheet>

@@ -107,7 +107,7 @@ function Option({
             className={`flex shrink-0 items-center gap-1 text-xs font-semibold ${s.online ? "text-green" : "text-muted"}`}
           >
             <span className={`size-2 rounded-full ${s.online ? "bg-green" : "bg-line"}`} />
-            {s.online ? "Online" : "Offline"}
+            {s.online ? "Working" : "Off"}
           </span>
         </span>
         <span className="block text-sm text-muted">

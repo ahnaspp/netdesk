@@ -539,7 +539,7 @@ const near = (lat: number, lng: number) => ({ lat, lng, accuracy: 15 });
 /**
  * Worked days for one field staff member from HISTORY_DAYS ago to `to`
  * (days from today), skipping `absent` days. `byAdmin` days were left online
- * and closed by the admin the next morning; `forgot` days are still open.
+ * and ended by the admin the next morning, at 6 PM; `forgot` days are still open.
  */
 function history(
   staffId: string,
@@ -564,6 +564,7 @@ function history(
         offlineAt: null,
         offlineLocation: null,
         offlineBy: null,
+        offlineSetAt: null,
       });
       continue;
     }
@@ -573,9 +574,10 @@ function history(
       date: dayFromToday(d),
       onlineAt: atHour(d, 8, 40 + ((k * 7) % 25)),
       onlineLocation: near(at[0] + 0.0004, at[1] - 0.0003),
-      offlineAt: admin ? atHour(d + 1, 9, 30) : atHour(d, 17, 50 + ((k * 11) % 40)),
+      offlineAt: admin ? atHour(d, 18, 0) : atHour(d, 17, 50 + ((k * 11) % 40)),
       offlineLocation: admin ? null : near(at[0] - 0.0005, at[1] + 0.0006),
       offlineBy: admin ? "staff-admin" : staffId,
+      offlineSetAt: admin ? atHour(d + 1, 9, 30) : null,
     });
   }
   return rows;
@@ -597,6 +599,7 @@ export const attendance: Attendance[] = [
     offlineAt: null,
     offlineLocation: null,
     offlineBy: null,
+    offlineSetAt: null,
   },
   ...history("staff-field-4", [11.1525, 75.9583], [-4, -11, -19, -40], [-9], -2),
   {
@@ -608,5 +611,6 @@ export const attendance: Attendance[] = [
     offlineAt: null,
     offlineLocation: null,
     offlineBy: null,
+    offlineSetAt: null,
   },
 ];

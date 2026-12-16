@@ -85,20 +85,26 @@ export function distanceMetres(a: LatLng, b: LatLng): number {
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
+/** A GPS reading less accurate than this is too rough to judge the range. */
+const MAX_ACCURACY_M = 1000;
+
 /**
  * Is a GPS reading within range of the area's exchange? The reading's
  * accuracy (up to 200 m) counts in the staff member's favour, so a weak
- * signal near the edge doesn't block them.
+ * signal near the edge doesn't block them. Field staff aren't told the
+ * distance; the admin sees the saved locations.
  */
-export function checkRange(area: Area, at: GeoPoint, action: "online" | "offline") {
+export function checkRange(area: Area, at: GeoPoint) {
   if (!area.exchange) {
     throw new Error(`The ${area.name} exchange location isn't set. Ask your admin.`);
+  }
+  if (at.accuracy > MAX_ACCURACY_M) {
+    throw new Error("Your location isn't clear. Move to an open spot and try again.");
   }
   const metres = distanceMetres(area.exchange, at);
   const allowance = Math.min(at.accuracy, 200);
   if (metres - allowance > area.rangeKm * 1000) {
-    const km = (metres / 1000).toFixed(1);
-    throw new Error(`You're ${km} km from ${area.name} exchange. Go ${action} within ${area.rangeKm} km.`);
+    throw new Error("You're outside your area. Move into your area and try again.");
   }
 }
 

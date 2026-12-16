@@ -31,6 +31,8 @@ export interface Attendance {
   offlineLocation: GeoPoint | null;
   /** Who ended the day: the staff member, or an admin when they forgot. */
   offlineBy: string | null;
+  /** When an admin entered the end time (offlineAt is the time they chose). */
+  offlineSetAt: string | null;
 }
 
 export interface Staff {

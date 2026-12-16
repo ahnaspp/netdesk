@@ -13,7 +13,7 @@ import {
   type DayStatus,
   type StaffRow,
 } from "@/lib/data/admin";
-import { dateKeyFromToday, formatDateTime, formatTime, formatVisitDate, toDateKey } from "@/lib/format";
+import { dateKeyFromToday, formatTime, formatVisitDate, toDateKey } from "@/lib/format";
 import { mapsLink } from "@/lib/geo";
 import { BottomSheet } from "@/components/BottomSheet";
 import { FullSheet } from "@/components/FullSheet";
@@ -31,12 +31,12 @@ export function AttendanceChip({ attendance }: { attendance: StaffRow["attendanc
   const { status, onlineAt } = attendance;
   const [label, cls] =
     status === "online"
-      ? [`Online since ${formatTime(onlineAt!)}`, "bg-green-soft text-green"]
+      ? [`Working since ${formatTime(onlineAt!)}`, "bg-green-soft text-green"]
       : status === "forgot"
-        ? ["Didn't go offline", "bg-violet-soft text-violet"]
+        ? ["Day not ended", "bg-violet-soft text-violet"]
         : status === "ended"
           ? ["Day ended", "bg-surface-2 text-muted"]
-          : ["Not online today", "bg-amber-soft text-amber"];
+          : ["Day not started", "bg-amber-soft text-amber"];
   return (
     <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${cls}`}>
       {status === "online" && <span className="size-1.5 rounded-full bg-green" />}
@@ -61,9 +61,9 @@ const DOT: Record<DayStatus, string> = {
 const LEGEND: [DayStatus, string][] = [
   ["worked", "Worked"],
   ["absent", "Absent"],
-  ["forgot", "Didn't go offline"],
-  ["admin", "Marked offline by admin"],
-  ["live", "Online now"],
+  ["forgot", "Day not ended"],
+  ["admin", "Ended by admin"],
+  ["live", "Working now"],
 ];
 
 const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
@@ -83,6 +83,7 @@ export function StaffAttendance({
   const [selected, setSelected] = useState(today);
   const [data, setData] = useState<AttendanceMonth | null>(null);
   const [ending, setEnding] = useState<AttendanceRow | null>(null);
+  const [endTime, setEndTime] = useState("18:00");
   const [mapDay, setMapDay] = useState<AttendanceRow | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -126,7 +127,7 @@ export function StaffAttendance({
     setBusy(true);
     setError(null);
     try {
-      await markOffline(ending.id);
+      await markOffline(ending.id, endTime);
       setEnding(null);
       await load();
       onChange();
@@ -258,7 +259,7 @@ export function StaffAttendance({
             <div className="mt-3 grid grid-cols-3 gap-2">
               <Stat label="Days worked" value={data?.stats.worked} />
               <Stat label="Absent" value={data?.stats.absent} warn />
-              <Stat label="Missed offline" value={data?.stats.missedOffline} />
+              <Stat label="Forgot to end" value={data?.stats.missedOffline} />
             </div>
           </>
         )}
@@ -277,11 +278,7 @@ export function StaffAttendance({
                     status === "forgot" ? "bg-violet-soft text-violet" : "bg-green-soft text-green"
                   }`}
                 >
-                  {status === "forgot" ? "Didn't go offline" : "Online"}
-                </span>
-              ) : record.byAdmin ? (
-                <span className="rounded-full bg-amber-soft px-2.5 py-0.5 text-xs font-semibold text-amber">
-                  Marked by admin
+                  {status === "forgot" ? "Day not ended" : "Working"}
                 </span>
               ) : (
                 <span className="text-sm tabular-nums text-muted">{hours(record.onlineAt, record.offlineAt)}</span>
@@ -299,10 +296,11 @@ export function StaffAttendance({
                   variant="secondary"
                   onClick={() => {
                     setError(null);
+                    setEndTime(defaultEndTime(record));
                     setEnding(record);
                   }}
                 >
-                  Mark offline
+                  End day
                 </Button>
               )}
             </div>
@@ -311,7 +309,7 @@ export function StaffAttendance({
           <div className="py-2 text-center">
             <p className="font-semibold">{dayTitle(selected, today)}</p>
             <p className={`mt-1 text-[15px] ${status === "absent" ? "font-medium text-red" : "text-muted"}`}>
-              {status === "absent" ? "Absent" : selected === today ? "Not online yet" : "No attendance"}
+              {status === "absent" ? "Absent" : selected === today ? "Day not started" : "No attendance"}
             </p>
           </div>
         )}
@@ -335,13 +333,26 @@ export function StaffAttendance({
         )}
       </FullSheet>
 
-      <BottomSheet open={ending !== null} onClose={() => !busy && setEnding(null)} title={`Mark ${firstName} offline?`}>
-        <p className="text-[15px] text-muted">
-          {ending &&
-            (ending.date === today
-              ? "Their day ends now."
-              : `Closes ${ending.date === dateKeyFromToday(-1) ? "yesterday" : formatVisitDate(ending.date)}'s attendance.`)}
-        </p>
+      <BottomSheet open={ending !== null} onClose={() => !busy && setEnding(null)} title={`End ${firstName}'s day`}>
+        {ending && (
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <span className="text-[15px] font-medium">Date</span>
+              <p className="mt-1.5 flex min-h-12 items-center rounded-xl bg-surface-2 px-3 text-[15px]">
+                {dayTitle(ending.date, today).replace(/^(Today|Yesterday), /, "")}
+              </p>
+            </div>
+            <label className="block">
+              <span className="text-[15px] font-medium">Ended at</span>
+              <input
+                type="time"
+                value={endTime}
+                onChange={(e) => setEndTime(e.target.value)}
+                className="mt-1.5 block min-h-12 w-full rounded-xl border border-line bg-surface px-3 text-[15px] focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none"
+              />
+            </label>
+          </div>
+        )}
         {error && (
           <div className="mt-3">
             <ErrorNote>{error}</ErrorNote>
@@ -352,7 +363,7 @@ export function StaffAttendance({
             Cancel
           </Button>
           <Button variant="danger" loading={busy} onClick={confirm}>
-            Mark offline
+            End day
           </Button>
         </div>
       </BottomSheet>
@@ -415,11 +426,11 @@ function Timeline({ row }: { row: AttendanceRow }) {
         const showPin = e.kind !== "finished";
         const title =
           e.kind === "online"
-            ? "Online"
+            ? "Started"
             : e.kind === "offline"
               ? row.byAdmin
-                ? `Offline, by ${row.offlineByName ?? "admin"}`
-                : "Offline"
+                ? `Ended, set by ${row.offlineByName ?? "admin"}`
+                : "Ended"
               : e.kind === "onsite"
                 ? "Onsite"
                 : OUTCOME[e.outcome ?? "completed"];
@@ -452,7 +463,7 @@ function Timeline({ row }: { row: AttendanceRow }) {
             </span>
             <span className="flex shrink-0 flex-col items-end">
               <span className="text-[15px] tabular-nums">
-                {e.kind === "offline" && row.byAdmin ? formatDateTime(e.at) : formatTime(e.at)}
+                {formatTime(e.at)}
               </span>
               {e.location && <LocationLink lat={e.location.lat} lng={e.location.lng} />}
             </span>
@@ -464,7 +475,7 @@ function Timeline({ row }: { row: AttendanceRow }) {
           <span className="grid w-7 shrink-0 place-items-center">
             <span className={`size-2.5 rounded-full ${row.date < dateKeyFromToday(0) ? "bg-violet" : "bg-green"}`} />
           </span>
-          <span className="text-sm">{row.date < dateKeyFromToday(0) ? "Didn't go offline" : "Still online"}</span>
+          <span className="text-sm">{row.date < dateKeyFromToday(0) ? "Day not ended" : "Still working"}</span>
         </li>
       )}
     </ol>
@@ -482,4 +493,23 @@ function LocationLink({ lat, lng }: { lat: number; lng: number }) {
       <MapPin className="size-3.5" /> Map
     </a>
   );
+}
+
+/**
+ * The end time to suggest when the admin ends a day: 6:00 PM, or later if
+ * their last job finished after that, but never in the future.
+ */
+function defaultEndTime(row: AttendanceRow) {
+  const [y, m, d] = row.date.split("-").map(Number);
+  let end = new Date(y, m - 1, d, 18, 0);
+  for (const e of row.events) {
+    if (e.kind !== "onsite" && e.kind !== "finished") continue;
+    const t = new Date(e.at);
+    t.setSeconds(0, 0);
+    if (t > end) end = new Date(t.getTime() + 60_000);
+  }
+  const now = new Date();
+  if (end > now) end = now;
+  const pad = (n: number) => n.toString().padStart(2, "0");
+  return `${pad(end.getHours())}:${pad(end.getMinutes())}`;
 }

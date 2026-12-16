@@ -369,20 +369,45 @@ export async function getAttendanceMonth(staffId: string, year: number, month: n
 }
 
 /**
- * Ends a day for a field staff member who forgot to go offline. Records the
- * time the admin did it and who did it; no location.
+ * The latest moment of work in a day: the last visit's finish (or start, if
+ * still onsite). The day can't end before this.
  */
-export async function markOffline(attendanceId: string): Promise<void> {
+export function lastActivity(a: Attendance): string | null {
+  const to = a.offlineAt ?? new Date().toISOString();
+  let last: string | null = null;
+  for (const l of db.workLogs) {
+    if (l.staffId !== a.staffId || l.startTime < a.onlineAt || l.startTime > to) continue;
+    const t = l.endTime ?? l.startTime;
+    if (!last || t > last) last = t;
+  }
+  return last;
+}
+
+/**
+ * Ends a day for a field staff member who forgot to. The admin gives the time
+ * they really stopped ("HH:MM", on the same day); the app also keeps who set
+ * it and when. No location.
+ */
+export async function markOffline(attendanceId: string, time: string): Promise<void> {
   await delay(300);
   const a = db.attendance.find((x) => x.id === attendanceId);
   if (!a) throw new Error("Attendance not found.");
-  if (a.offlineAt) throw new Error("Already offline.");
+  if (a.offlineAt) throw new Error("This day has already ended.");
   const onsite = db.workLogs.find((l) => l.staffId === a.staffId && l.endTime === null);
   if (onsite && a.date === todayKey()) {
     const t = db.tickets.find((x) => x.id === onsite.ticketId);
     throw new Error(`They're onsite on ${t?.ticketNo ?? "a job"}. Try again after the visit.`);
   }
-  a.offlineAt = new Date().toISOString();
+  const m = /^(\d{1,2}):(\d{2})$/.exec(time);
+  if (!m) throw new Error("Enter the time they stopped.");
+  const [y, mo, d] = a.date.split("-").map(Number);
+  const end = new Date(y, mo - 1, d, Number(m[1]), Number(m[2]));
+  if (end.getTime() > Date.now()) throw new Error("That time hasn't come yet.");
+  if (end.toISOString() <= a.onlineAt) throw new Error("That's before they started the day.");
+  const last = lastActivity(a);
+  if (last && end.toISOString() < last) throw new Error("That's before their last job finished.");
+  a.offlineAt = end.toISOString();
   a.offlineLocation = null;
   a.offlineBy = ME;
+  a.offlineSetAt = new Date().toISOString();
 }

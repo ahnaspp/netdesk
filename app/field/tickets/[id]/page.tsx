@@ -295,7 +295,7 @@ export default function JobDetailPage() {
                 href="/field"
                 className="flex min-h-12 w-full items-center justify-center rounded-xl border border-line font-semibold text-primary active:bg-surface-2"
               >
-                Go online to start work
+                Start your day to begin work
               </Link>
             )}
             {canStart && online && (
