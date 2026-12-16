@@ -1,0 +1,559 @@
+diff --git a/README.md b/README.md
+index a30dae4..c29d5ad 100644
+--- a/README.md
++++ b/README.md
+@@ -24,7 +24,7 @@ Open http://localhost:3000 and sign in with any 10-digit mobile number and any p
+ |---|---|
+ | Login (mock) | `/login` |
+ | **Field staff:** My jobs: Start your day (Start day) first, then today summary, onsite now, to do sorted by visit date, completed; each card tagged Complaint or Installation, with Go to location and Contact | `/field` |
+-| Job page: visit date, call, directions, mark onsite; save or update the customer's map location; add optical power; Finish work with items used (for both "Job completed" and "Needs another visit") | `/field/tickets/[id]` |
++| Job page: visit date, call, directions, mark onsite; save or update the customer's map location; add optical power; Finish work with items used (for both "Job completed" and "Needs another visit"); **Previous jobs** row under Optical power opens the customer's earlier completed jobs (date, complaint type or plan, last visit note, items, optical power, technician) | `/field/tickets/[id]`, `/field/tickets/[id]/history` |
+ | Profile | `/field/profile` |
+ | **Office:** Jobs, with Complaints, Installations and Enquiries tabs, search, status chips and area filter. Numbering: CMP-, INS-, ENQ- | `/office` |
+ | New: choose complaint, installation or enquiry; find or add the customer (landline ID optional); plan required for installations; enquiries get a follow-up date or are closed straight away | `/office/tickets/new` |
+diff --git a/app/field/tickets/[id]/history/page.tsx b/app/field/tickets/[id]/history/page.tsx
+new file mode 100644
+index 0000000..5f93aa3
+--- /dev/null
++++ b/app/field/tickets/[id]/history/page.tsx
+@@ -0,0 +1,37 @@
++"use client";
++
++import { useParams } from "next/navigation";
++import { useEffect, useState } from "react";
++import { getPastJobs, getTicket, type PastJob } from "@/lib/data/field";
++import { PageHeader } from "@/components/PageHeader";
++import { PastJobList } from "@/components/PastJobs";
++
++/** The customer's earlier completed jobs, opened from a field job page. */
++export default function PreviousJobsPage() {
++  const { id } = useParams<{ id: string }>();
++  const [jobs, setJobs] = useState<PastJob[] | null>(null);
++  const [customer, setCustomer] = useState<string | undefined>(undefined);
++
++  useEffect(() => {
++    Promise.all([getPastJobs(id), getTicket(id)]).then(([past, t]) => {
++      setJobs(past);
++      setCustomer(t?.customer.name);
++    });
++  }, [id]);
++
++  return (
++    <>
++      <PageHeader title="Previous jobs" subtitle={customer} backHref={`/field/tickets/${id}`} />
++      <div className="mx-auto max-w-3xl px-4 pt-4 pb-10 lg:px-6">
++        {jobs ? (
++          <PastJobList jobs={jobs} />
++        ) : (
++          <div className="space-y-3">
++            <div className="h-32 animate-pulse rounded-2xl border border-line bg-surface" />
++            <div className="h-32 animate-pulse rounded-2xl border border-line bg-surface" />
++          </div>
++        )}
++      </div>
++    </>
++  );
++}
+diff --git a/app/field/tickets/[id]/page.tsx b/app/field/tickets/[id]/page.tsx
+index 9e52827..b935aeb 100644
+--- a/app/field/tickets/[id]/page.tsx
++++ b/app/field/tickets/[id]/page.tsx
+@@ -3,11 +3,23 @@
+ import Link from "next/link";
+ import { useParams } from "next/navigation";
+ import { useCallback, useEffect, useState } from "react";
+-import { CheckCircle2, Gauge, MapPin, MapPinned, Navigation, Phone, RotateCcw, Square } from "lucide-react";
++import {
++  CheckCircle2,
++  ChevronRight,
++  Gauge,
++  History,
++  MapPin,
++  MapPinned,
++  Navigation,
++  Phone,
++  RotateCcw,
++  Square,
++} from "lucide-react";
+ import {
+   finishWork,
+   getActiveItems,
+   getMyAttendance,
++  getPastJobs,
+   getTicket,
+   startWork,
+   updateCustomerLocation,
+@@ -44,11 +56,13 @@ export default function JobDetailPage() {
+   const [notice, setNotice] = useState<string | null>(null);
+   const [open, setOpen] = useState<"finish" | "power" | "map" | null>(null);
+   const [online, setOnline] = useState(true);
++  const [pastCount, setPastCount] = useState<number | null>(null);
+ 
+   const load = useCallback(async () => {
+-    const [t, a] = await Promise.all([getTicket(id), getMyAttendance()]);
++    const [t, a, past] = await Promise.all([getTicket(id), getMyAttendance(), getPastJobs(id)]);
+     setTicket(t);
+     setOnline(a.state === "online");
++    setPastCount(past.length);
+   }, [id]);
+   useEffect(() => {
+     load();
+@@ -102,7 +116,9 @@ export default function JobDetailPage() {
+     return (
+       <>
+         <PageHeader title="Job not found" backHref="/field" />
+-        <p className="mx-auto max-w-3xl px-6 pt-8 text-muted">This job isn&rsquo;t assigned to you, or it no longer exists.</p>
++        <p className="mx-auto max-w-3xl px-6 pt-8 text-muted">
++          This job isn&rsquo;t assigned to you, or it no longer exists.
++        </p>
+       </>
+     );
+   }
+@@ -117,7 +133,10 @@ export default function JobDetailPage() {
+ 
+       <div className={`mx-auto max-w-3xl px-4 pt-4 lg:px-6 ${isOpen ? "pb-dock" : "pb-10"}`}>
+         {notice && (
+-          <p role="status" className="mb-4 flex items-center gap-2 rounded-xl bg-green-soft px-4 py-3 text-[15px] font-medium text-green">
++          <p
++            role="status"
++            className="mb-4 flex items-center gap-2 rounded-xl bg-green-soft px-4 py-3 text-[15px] font-medium text-green"
++          >
+             <CheckCircle2 className="size-5 shrink-0" /> {notice}
+           </p>
+         )}
+@@ -176,54 +195,75 @@ export default function JobDetailPage() {
+             )}
+           </div>
+ 
+-          {/* Field updates: customer location and optical power, while the job is open */}
+-          {isOpen && (
+-            <div className="-mx-4 -mb-4 mt-4 divide-y divide-line border-t border-line">
+-              <div className="flex items-center gap-3 px-4 py-2.5">
+-                <MapPinned className={`size-5 shrink-0 ${customer.location ? "text-green" : "text-muted"}`} />
+-                <span className="flex-1 text-[15px]">{customer.location ? "Location saved" : "No location"}</span>
+-                {customer.location ? (
++          {/* Field updates (location, optical power) while the job is open, and the customer's history */}
++          <div className="-mx-4 -mb-4 mt-4 divide-y divide-line border-t border-line">
++            {isOpen && (
++              <>
++                <div className="flex items-center gap-3 px-4 py-2.5">
++                  <MapPinned className={`size-5 shrink-0 ${customer.location ? "text-green" : "text-muted"}`} />
++                  <span className="flex-1 text-[15px]">{customer.location ? "Location saved" : "No location"}</span>
++                  {customer.location ? (
++                    <button
++                      type="button"
++                      onClick={() => {
++                        setError(null);
++                        setNotice(null);
++                        setOpen("map");
++                      }}
++                      className="min-h-10 rounded-lg px-3 font-semibold text-primary active:bg-primary-soft"
++                    >
++                      Update location
++                    </button>
++                  ) : (
++                    <Button
++                      variant="ghost"
++                      className="min-h-10 px-3"
++                      loading={busy === "location"}
++                      onClick={saveLocationHere}
++                    >
++                      Save location
++                    </Button>
++                  )}
++                </div>
++                <div className="flex items-center gap-3 px-4 py-2.5">
++                  <Gauge className="size-5 shrink-0 text-muted" />
++                  <span className="flex-1 text-[15px]">
++                    Optical power{" "}
++                    {ticket.opticalPower !== null ? (
++                      <span className="font-semibold tabular-nums">{formatOpticalPower(ticket.opticalPower)}</span>
++                    ) : (
++                      <span className="text-muted">not added</span>
++                    )}
++                  </span>
+                   <button
+                     type="button"
+                     onClick={() => {
+                       setError(null);
+                       setNotice(null);
+-                      setOpen("map");
++                      setOpen("power");
+                     }}
+                     className="min-h-10 rounded-lg px-3 font-semibold text-primary active:bg-primary-soft"
+                   >
+-                    Update location
++                    {ticket.opticalPower !== null ? "Update" : "Add"}
+                   </button>
+-                ) : (
+-                  <Button variant="ghost" className="min-h-10 px-3" loading={busy === "location"} onClick={saveLocationHere}>
+-                    Save location
+-                  </Button>
+-                )}
+-              </div>
+-              <div className="flex items-center gap-3 px-4 py-2.5">
+-                <Gauge className="size-5 shrink-0 text-muted" />
+-                <span className="flex-1 text-[15px]">
+-                  Optical power{" "}
+-                  {ticket.opticalPower !== null ? (
+-                    <span className="font-semibold tabular-nums">{formatOpticalPower(ticket.opticalPower)}</span>
+-                  ) : (
+-                    <span className="text-muted">not added</span>
+-                  )}
+-                </span>
+-                <button
+-                  type="button"
+-                  onClick={() => {
+-                    setError(null);
+-                    setNotice(null);
+-                    setOpen("power");
+-                  }}
+-                  className="min-h-10 rounded-lg px-3 font-semibold text-primary active:bg-primary-soft"
++                </div>
++              </>
++            )}
++            <div className="flex items-center gap-3 px-4 py-2.5">
++              <History className="size-5 shrink-0 text-muted" />
++              <span className="flex-1 text-[15px]">
++                Previous jobs <span className="text-muted">{pastCount === null ? "" : pastCount || "None"}</span>
++              </span>
++              {pastCount ? (
++                <Link
++                  href={`/field/tickets/${ticket.id}/history`}
++                  className="flex min-h-10 items-center gap-0.5 rounded-lg px-3 font-semibold text-primary active:bg-primary-soft"
+                 >
+-                  {ticket.opticalPower !== null ? "Update" : "Add"}
+-                </button>
+-              </div>
++                  View <ChevronRight className="size-4" />
++                </Link>
++              ) : null}
+             </div>
+-          )}
++          </div>
+         </Card>
+ 
+         {/* Job */}
+@@ -305,7 +345,9 @@ export default function JobDetailPage() {
+                 ) : (
+                   <>
+                     <MapPin className="size-5" /> Mark onsite
+-                    {ticket.status === "revisit" && <span className="font-normal opacity-80">(visit {ticket.workLogs.length + 1})</span>}
++                    {ticket.status === "revisit" && (
++                      <span className="font-normal opacity-80">(visit {ticket.workLogs.length + 1})</span>
++                    )}
+                   </>
+                 )}
+               </Button>
+@@ -403,7 +445,11 @@ function FinishWork({
+   items: Item[];
+   onClose: () => void;
+   busy: boolean;
+-  onConfirm: (outcome: "completed" | "revisit", note: string, rows: { itemId: string; quantity: number }[]) => Promise<void>;
++  onConfirm: (
++    outcome: "completed" | "revisit",
++    note: string,
++    rows: { itemId: string; quantity: number }[],
++  ) => Promise<void>;
+ }) {
+   const [outcome, setOutcome] = useState<"completed" | "revisit">("completed");
+   const [qty, setQty] = useState<ItemQuantities>({});
+@@ -426,7 +472,8 @@ function FinishWork({
+   const submit = async () => {
+     setError(null);
+     if (qtyError) return setError(qtyError);
+-    if (outcome === "completed" && !anyUsed && !noneUsed) return setError("Add the items used, or tick “No items used”.");
++    if (outcome === "completed" && !anyUsed && !noneUsed)
++      return setError("Add the items used, or tick “No items used”.");
+     if (outcome === "revisit" && !note.trim()) return setError("Add what's left to do.");
+     try {
+       await onConfirm(outcome, note, rows);
+@@ -512,8 +559,7 @@ function FinishWork({
+ 
+       <label className="mt-5 block">
+         <span className="px-1 text-[15px] font-semibold text-muted">
+-          Note{" "}
+-          <span className="font-normal">{outcome === "revisit" ? "(what's left to do)" : "(optional)"}</span>
++          Note <span className="font-normal">{outcome === "revisit" ? "(what's left to do)" : "(optional)"}</span>
+         </span>
+         <textarea
+           value={note}
+diff --git a/components/Attendance.tsx b/components/Attendance.tsx
+index d38ce89..2717c66 100644
+--- a/components/Attendance.tsx
++++ b/components/Attendance.tsx
+@@ -36,7 +36,7 @@ export function StartDay({ attendance, onDone }: { attendance: MyAttendance; onD
+       <h2 className="mt-4 text-xl font-semibold">Start your day</h2>
+       {area && (
+         <p className="mt-1 flex items-center justify-center gap-1.5 text-[15px] text-muted">
+-          <MapPin className="size-4" /> {area.name} area
++          <MapPin className="size-4" /> {area.name}
+         </p>
+       )}
+       {attendance.missedOffline && (
+@@ -108,7 +108,7 @@ export function OnlineBar({ attendance, onDone }: { attendance: MyAttendance; on
+             setError(null);
+             setOpen(true);
+           }}
+-          className="min-h-10 rounded-lg px-2 font-semibold text-ink active:bg-surface/50"
++          className="min-h-10 shrink-0 rounded-lg border border-green/50 bg-surface px-3.5 text-[15px] font-semibold text-green active:bg-green-soft"
+         >
+           End day
+         </button>
+diff --git a/components/PastJobs.tsx b/components/PastJobs.tsx
+new file mode 100644
+index 0000000..ffa2dbb
+--- /dev/null
++++ b/components/PastJobs.tsx
+@@ -0,0 +1,48 @@
++import { History } from "lucide-react";
++import type { PastJob } from "@/lib/data/field";
++import { formatOpticalPower, unitLabel } from "@/lib/format";
++import { TypeTag } from "@/components/StatusBadge";
++import { Card } from "@/components/ui";
++
++function closedOn(iso: string) {
++  const d = new Date(iso);
++  const sameYear = d.getFullYear() === new Date().getFullYear();
++  return d.toLocaleDateString(undefined, { day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) });
++}
++
++/** A customer's earlier completed jobs, newest first. */
++export function PastJobList({ jobs }: { jobs: PastJob[] }) {
++  if (jobs.length === 0) {
++    return (
++      <Card className="flex items-center gap-3 p-4 text-[15px] text-muted">
++        <History className="size-5 shrink-0" /> No previous jobs for this customer.
++      </Card>
++    );
++  }
++  return (
++    <div className="grid grid-cols-1 gap-3">
++      {jobs.map((j) => (
++        <Card key={j.id} className="min-w-0 p-4">
++          <div className="flex items-center justify-between gap-2">
++            <span className="flex min-w-0 items-center gap-2">
++              <span className="font-semibold tabular-nums">{j.ticketNo}</span>
++              <TypeTag type={j.type} />
++            </span>
++            <span className="shrink-0 text-sm text-muted">{closedOn(j.closedAt)}</span>
++          </div>
++          {j.title && <p className="mt-1 text-[15px] font-medium">{j.title}</p>}
++          {j.note && <p className="mt-1 text-[15px] leading-relaxed text-muted">{j.note}</p>}
++          <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted">
++            <span>
++              {j.items.length === 0
++                ? "No items"
++                : j.items.map((i) => `${i.name} ${i.quantity} ${unitLabel[i.unit]}`).join(", ")}
++            </span>
++            {j.opticalPower !== null && <span className="tabular-nums">{formatOpticalPower(j.opticalPower)}</span>}
++            {j.by && <span>{j.by}</span>}
++          </p>
++        </Card>
++      ))}
++    </div>
++  );
++}
+diff --git a/lib/data/field.ts b/lib/data/field.ts
+index ca664d5..0f29525 100644
+--- a/lib/data/field.ts
++++ b/lib/data/field.ts
+@@ -18,7 +18,7 @@ import {
+   todayKey,
+   type AttendanceState,
+ } from "@/lib/data/shared";
+-import type { Area, Attendance, GeoPoint, Item, LatLng, TicketDetail, TicketSummary, WorkLog } from "@/lib/types";
++import type { Area, Attendance, GeoPoint, Item, ItemUnit, LatLng, TicketDetail, TicketSummary, WorkLog } from "@/lib/types";
+ 
+ const ME = db.DEMO_USERS.field;
+ 
+@@ -222,3 +222,57 @@ export async function goOffline(location: GeoPoint): Promise<void> {
+   record.offlineLocation = location;
+   record.offlineBy = ME;
+ }
++
++/** A closed job for the same customer, shown on the field job page. */
++export type PastJob = {
++  id: string;
++  ticketNo: string;
++  type: "complaint" | "installation";
++  /** Complaint type, or plan for an installation. */
++  title: string | null;
++  closedAt: string;
++  by: string | null;
++  /** The note from the last visit, if any. */
++  note: string | null;
++  items: { name: string; quantity: number; unit: ItemUnit }[];
++  opticalPower: number | null;
++};
++
++/**
++ * The customer's earlier completed complaints and installations, newest first,
++ * so field staff know the history before a visit. Read-only, any technician.
++ */
++export async function getPastJobs(ticketId: string): Promise<PastJob[]> {
++  await delay(150);
++  const current = db.tickets.find((t) => t.id === ticketId && t.assignedTo === ME);
++  if (!current) return [];
++  return db.tickets
++    .filter((t) => t.customerId === current.customerId && t.id !== ticketId && t.type !== "enquiry" && t.status === "completed")
++    .sort((a, b) => (b.closedAt ?? "").localeCompare(a.closedAt ?? ""))
++    .map((t) => {
++      const lastLog = db.workLogs
++        .filter((l) => l.ticketId === t.id && l.endTime)
++        .sort((a, b) => b.startTime.localeCompare(a.startTime))[0];
++      const totals = new Map<string, number>();
++      for (const ti of db.ticketItems.filter((x) => x.ticketId === t.id)) {
++        totals.set(ti.itemId, (totals.get(ti.itemId) ?? 0) + ti.quantity);
++      }
++      return {
++        id: t.id,
++        ticketNo: t.ticketNo,
++        type: t.type as PastJob["type"],
++        title:
++          t.type === "complaint"
++            ? (db.issueTypes.find((i) => i.id === t.issueTypeId)?.name ?? null)
++            : (db.plans.find((p) => p.id === t.planId)?.name ?? null),
++        closedAt: t.closedAt!,
++        by: db.staff.find((s) => s.id === t.assignedTo)?.fullName ?? null,
++        note: lastLog?.note ?? null,
++        items: [...totals].map(([itemId, quantity]) => {
++          const item = db.items.find((i) => i.id === itemId);
++          return { name: item?.name ?? "Item", quantity, unit: item?.unit ?? ("nos" as ItemUnit) };
++        }),
++        opticalPower: t.opticalPower,
++      };
++    });
++}
+diff --git a/lib/data/mock-data.ts b/lib/data/mock-data.ts
+index 12158ac..96fc4e3 100644
+--- a/lib/data/mock-data.ts
++++ b/lib/data/mock-data.ts
+@@ -394,6 +394,63 @@ export const tickets: Ticket[] = [
+     closedAt: atHour(-1, 13, 5),
+     opticalPower: -17.8,
+   }),
++  // Older, closed jobs: customer history for Al Noor Traders and Rajeevan P.
++  ticket({
++    id: "t-1001",
++    ticketNo: "INS-1001",
++    type: "installation",
++    status: "completed",
++    customerId: "c-2",
++    planId: "plan-100",
++    description: "New connection for the shop.",
++    assignedTo: "staff-field-2",
++    visitDate: dayFromToday(-236),
++    createdAt: atHour(-238, 11, 0),
++    closedAt: atHour(-236, 15, 40),
++    opticalPower: -18.1,
++  }),
++  ticket({
++    id: "t-1002",
++    ticketNo: "INS-1002",
++    type: "installation",
++    status: "completed",
++    customerId: "c-1",
++    planId: "plan-50",
++    description: "New connection.",
++    assignedTo: "staff-field-1",
++    visitDate: dayFromToday(-198),
++    createdAt: atHour(-200, 10, 0),
++    closedAt: atHour(-198, 12, 30),
++    opticalPower: -19.0,
++  }),
++  ticket({
++    id: "t-1010",
++    ticketNo: "CMP-1001",
++    type: "complaint",
++    status: "completed",
++    customerId: "c-2",
++    issueTypeId: "issue-slow",
++    description: "Speed very low during the day.",
++    assignedTo: "staff-field-1",
++    visitDate: dayFromToday(-121),
++    createdAt: atHour(-122, 16, 10),
++    closedAt: atHour(-121, 11, 20),
++    opticalPower: -26.8,
++  }),
++  ticket({
++    id: "t-1011",
++    ticketNo: "CMP-1002",
++    type: "complaint",
++    status: "completed",
++    customerId: "c-2",
++    issueTypeId: "issue-no-signal",
++    description: "No internet. Drop cable damaged by road work.",
++    assignedTo: "staff-field-1",
++    visitDate: dayFromToday(-40),
++    createdAt: atHour(-40, 9, 15),
++    closedAt: atHour(-40, 12, 10),
++    opticalPower: -19.6,
++  }),
+   // Enquiries
+   ticket({
+     id: "t-1039",
+@@ -467,6 +524,50 @@ const point = (lat: number, lng: number): { lat: number; lng: number; accuracy:
+ });
+ 
+ export const workLogs: WorkLog[] = [
++  {
++    id: "wl-h1",
++    ticketId: "t-1001",
++    staffId: "staff-field-2",
++    startTime: atHour(-236, 13, 30),
++    start: point(11.23515, 76.05084),
++    endTime: atHour(-236, 15, 40),
++    end: point(11.23511, 76.0509),
++    outcome: "completed",
++    note: "ONT fixed near the billing counter.",
++  },
++  {
++    id: "wl-h2",
++    ticketId: "t-1002",
++    staffId: "staff-field-1",
++    startTime: atHour(-198, 10, 45),
++    start: point(11.23744, 76.05322),
++    endTime: atHour(-198, 12, 30),
++    end: point(11.23739, 76.05315),
++    outcome: "completed",
++    note: null,
++  },
++  {
++    id: "wl-h3",
++    ticketId: "t-1010",
++    staffId: "staff-field-1",
++    startTime: atHour(-121, 10, 30),
++    start: point(11.23515, 76.05084),
++    endTime: atHour(-121, 11, 20),
++    end: point(11.23511, 76.0509),
++    outcome: "completed",
++    note: "Dirty connector at the white box. Cleaned and re-spliced, signal back to normal.",
++  },
++  {
++    id: "wl-h4",
++    ticketId: "t-1011",
++    staffId: "staff-field-1",
++    startTime: atHour(-40, 10, 40),
++    start: point(11.23515, 76.05084),
++    endTime: atHour(-40, 12, 10),
++    end: point(11.23511, 76.0509),
++    outcome: "completed",
++    note: "Replaced 25 m of drop cable along the road side.",
++  },
+   {
+     // First visit to CMP-1007: nobody home, so it's a revisit.
+     id: "wl-6",
+@@ -532,6 +633,12 @@ export const ticketItems: TicketItem[] = [
+   { id: "ti-4", ticketId: "t-1037", itemId: "item-ont", quantity: 1 },
+   { id: "ti-5", ticketId: "t-1037", itemId: "item-white-box", quantity: 1 },
+   { id: "ti-6", ticketId: "t-1037", itemId: "item-cable", quantity: 60 },
++  { id: "ti-h1", ticketId: "t-1001", itemId: "item-ont", quantity: 1 },
++  { id: "ti-h2", ticketId: "t-1001", itemId: "item-white-box", quantity: 1 },
++  { id: "ti-h3", ticketId: "t-1001", itemId: "item-cable", quantity: 45 },
++  { id: "ti-h4", ticketId: "t-1002", itemId: "item-ont", quantity: 1 },
++  { id: "ti-h5", ticketId: "t-1002", itemId: "item-cable", quantity: 30 },
++  { id: "ti-h6", ticketId: "t-1011", itemId: "item-cable", quantity: 25 },
+ ];
+ 
+ const near = (lat: number, lng: number) => ({ lat, lng, accuracy: 15 });

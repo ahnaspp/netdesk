@@ -18,7 +18,7 @@ import {
   todayKey,
   type AttendanceState,
 } from "@/lib/data/shared";
-import type { Area, Attendance, GeoPoint, Item, LatLng, TicketDetail, TicketSummary, WorkLog } from "@/lib/types";
+import type { Area, Attendance, GeoPoint, Item, ItemUnit, LatLng, TicketDetail, TicketSummary, WorkLog } from "@/lib/types";
 
 const ME = db.DEMO_USERS.field;
 
@@ -221,4 +221,58 @@ export async function goOffline(location: GeoPoint): Promise<void> {
   record.offlineAt = new Date().toISOString();
   record.offlineLocation = location;
   record.offlineBy = ME;
+}
+
+/** A closed job for the same customer, shown on the field job page. */
+export type PastJob = {
+  id: string;
+  ticketNo: string;
+  type: "complaint" | "installation";
+  /** Complaint type, or plan for an installation. */
+  title: string | null;
+  closedAt: string;
+  by: string | null;
+  /** The note from the last visit, if any. */
+  note: string | null;
+  items: { name: string; quantity: number; unit: ItemUnit }[];
+  opticalPower: number | null;
+};
+
+/**
+ * The customer's earlier completed complaints and installations, newest first,
+ * so field staff know the history before a visit. Read-only, any technician.
+ */
+export async function getPastJobs(ticketId: string): Promise<PastJob[]> {
+  await delay(150);
+  const current = db.tickets.find((t) => t.id === ticketId && t.assignedTo === ME);
+  if (!current) return [];
+  return db.tickets
+    .filter((t) => t.customerId === current.customerId && t.id !== ticketId && t.type !== "enquiry" && t.status === "completed")
+    .sort((a, b) => (b.closedAt ?? "").localeCompare(a.closedAt ?? ""))
+    .map((t) => {
+      const lastLog = db.workLogs
+        .filter((l) => l.ticketId === t.id && l.endTime)
+        .sort((a, b) => b.startTime.localeCompare(a.startTime))[0];
+      const totals = new Map<string, number>();
+      for (const ti of db.ticketItems.filter((x) => x.ticketId === t.id)) {
+        totals.set(ti.itemId, (totals.get(ti.itemId) ?? 0) + ti.quantity);
+      }
+      return {
+        id: t.id,
+        ticketNo: t.ticketNo,
+        type: t.type as PastJob["type"],
+        title:
+          t.type === "complaint"
+            ? (db.issueTypes.find((i) => i.id === t.issueTypeId)?.name ?? null)
+            : (db.plans.find((p) => p.id === t.planId)?.name ?? null),
+        closedAt: t.closedAt!,
+        by: db.staff.find((s) => s.id === t.assignedTo)?.fullName ?? null,
+        note: lastLog?.note ?? null,
+        items: [...totals].map(([itemId, quantity]) => {
+          const item = db.items.find((i) => i.id === itemId);
+          return { name: item?.name ?? "Item", quantity, unit: item?.unit ?? ("nos" as ItemUnit) };
+        }),
+        opticalPower: t.opticalPower,
+      };
+    });
 }

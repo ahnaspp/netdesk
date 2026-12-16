@@ -3,11 +3,23 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { CheckCircle2, Gauge, MapPin, MapPinned, Navigation, Phone, RotateCcw, Square } from "lucide-react";
+import {
+  CheckCircle2,
+  ChevronRight,
+  Gauge,
+  History,
+  MapPin,
+  MapPinned,
+  Navigation,
+  Phone,
+  RotateCcw,
+  Square,
+} from "lucide-react";
 import {
   finishWork,
   getActiveItems,
   getMyAttendance,
+  getPastJobs,
   getTicket,
   startWork,
   updateCustomerLocation,
@@ -44,11 +56,13 @@ export default function JobDetailPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [open, setOpen] = useState<"finish" | "power" | "map" | null>(null);
   const [online, setOnline] = useState(true);
+  const [pastCount, setPastCount] = useState<number | null>(null);
 
   const load = useCallback(async () => {
-    const [t, a] = await Promise.all([getTicket(id), getMyAttendance()]);
+    const [t, a, past] = await Promise.all([getTicket(id), getMyAttendance(), getPastJobs(id)]);
     setTicket(t);
     setOnline(a.state === "online");
+    setPastCount(past.length);
   }, [id]);
   useEffect(() => {
     load();
@@ -102,7 +116,9 @@ export default function JobDetailPage() {
     return (
       <>
         <PageHeader title="Job not found" backHref="/field" />
-        <p className="mx-auto max-w-3xl px-6 pt-8 text-muted">This job isn&rsquo;t assigned to you, or it no longer exists.</p>
+        <p className="mx-auto max-w-3xl px-6 pt-8 text-muted">
+          This job isn&rsquo;t assigned to you, or it no longer exists.
+        </p>
       </>
     );
   }
@@ -117,7 +133,10 @@ export default function JobDetailPage() {
 
       <div className={`mx-auto max-w-3xl px-4 pt-4 lg:px-6 ${isOpen ? "pb-dock" : "pb-10"}`}>
         {notice && (
-          <p role="status" className="mb-4 flex items-center gap-2 rounded-xl bg-green-soft px-4 py-3 text-[15px] font-medium text-green">
+          <p
+            role="status"
+            className="mb-4 flex items-center gap-2 rounded-xl bg-green-soft px-4 py-3 text-[15px] font-medium text-green"
+          >
             <CheckCircle2 className="size-5 shrink-0" /> {notice}
           </p>
         )}
@@ -176,54 +195,75 @@ export default function JobDetailPage() {
             )}
           </div>
 
-          {/* Field updates: customer location and optical power, while the job is open */}
-          {isOpen && (
-            <div className="-mx-4 -mb-4 mt-4 divide-y divide-line border-t border-line">
-              <div className="flex items-center gap-3 px-4 py-2.5">
-                <MapPinned className={`size-5 shrink-0 ${customer.location ? "text-green" : "text-muted"}`} />
-                <span className="flex-1 text-[15px]">{customer.location ? "Location saved" : "No location"}</span>
-                {customer.location ? (
+          {/* Field updates (location, optical power) while the job is open, and the customer's history */}
+          <div className="-mx-4 -mb-4 mt-4 divide-y divide-line border-t border-line">
+            {isOpen && (
+              <>
+                <div className="flex items-center gap-3 px-4 py-2.5">
+                  <MapPinned className={`size-5 shrink-0 ${customer.location ? "text-green" : "text-muted"}`} />
+                  <span className="flex-1 text-[15px]">{customer.location ? "Location saved" : "No location"}</span>
+                  {customer.location ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError(null);
+                        setNotice(null);
+                        setOpen("map");
+                      }}
+                      className="min-h-10 rounded-lg px-3 font-semibold text-primary active:bg-primary-soft"
+                    >
+                      Update location
+                    </button>
+                  ) : (
+                    <Button
+                      variant="ghost"
+                      className="min-h-10 px-3"
+                      loading={busy === "location"}
+                      onClick={saveLocationHere}
+                    >
+                      Save location
+                    </Button>
+                  )}
+                </div>
+                <div className="flex items-center gap-3 px-4 py-2.5">
+                  <Gauge className="size-5 shrink-0 text-muted" />
+                  <span className="flex-1 text-[15px]">
+                    Optical power{" "}
+                    {ticket.opticalPower !== null ? (
+                      <span className="font-semibold tabular-nums">{formatOpticalPower(ticket.opticalPower)}</span>
+                    ) : (
+                      <span className="text-muted">not added</span>
+                    )}
+                  </span>
                   <button
                     type="button"
                     onClick={() => {
                       setError(null);
                       setNotice(null);
-                      setOpen("map");
+                      setOpen("power");
                     }}
                     className="min-h-10 rounded-lg px-3 font-semibold text-primary active:bg-primary-soft"
                   >
-                    Update location
+                    {ticket.opticalPower !== null ? "Update" : "Add"}
                   </button>
-                ) : (
-                  <Button variant="ghost" className="min-h-10 px-3" loading={busy === "location"} onClick={saveLocationHere}>
-                    Save location
-                  </Button>
-                )}
-              </div>
-              <div className="flex items-center gap-3 px-4 py-2.5">
-                <Gauge className="size-5 shrink-0 text-muted" />
-                <span className="flex-1 text-[15px]">
-                  Optical power{" "}
-                  {ticket.opticalPower !== null ? (
-                    <span className="font-semibold tabular-nums">{formatOpticalPower(ticket.opticalPower)}</span>
-                  ) : (
-                    <span className="text-muted">not added</span>
-                  )}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setError(null);
-                    setNotice(null);
-                    setOpen("power");
-                  }}
-                  className="min-h-10 rounded-lg px-3 font-semibold text-primary active:bg-primary-soft"
+                </div>
+              </>
+            )}
+            <div className="flex items-center gap-3 px-4 py-2.5">
+              <History className="size-5 shrink-0 text-muted" />
+              <span className="flex-1 text-[15px]">
+                Previous jobs <span className="text-muted">{pastCount === null ? "" : pastCount || "None"}</span>
+              </span>
+              {pastCount ? (
+                <Link
+                  href={`/field/tickets/${ticket.id}/history`}
+                  className="flex min-h-10 items-center gap-0.5 rounded-lg px-3 font-semibold text-primary active:bg-primary-soft"
                 >
-                  {ticket.opticalPower !== null ? "Update" : "Add"}
-                </button>
-              </div>
+                  View <ChevronRight className="size-4" />
+                </Link>
+              ) : null}
             </div>
-          )}
+          </div>
         </Card>
 
         {/* Job */}
@@ -305,7 +345,9 @@ export default function JobDetailPage() {
                 ) : (
                   <>
                     <MapPin className="size-5" /> Mark onsite
-                    {ticket.status === "revisit" && <span className="font-normal opacity-80">(visit {ticket.workLogs.length + 1})</span>}
+                    {ticket.status === "revisit" && (
+                      <span className="font-normal opacity-80">(visit {ticket.workLogs.length + 1})</span>
+                    )}
                   </>
                 )}
               </Button>
@@ -403,7 +445,11 @@ function FinishWork({
   items: Item[];
   onClose: () => void;
   busy: boolean;
-  onConfirm: (outcome: "completed" | "revisit", note: string, rows: { itemId: string; quantity: number }[]) => Promise<void>;
+  onConfirm: (
+    outcome: "completed" | "revisit",
+    note: string,
+    rows: { itemId: string; quantity: number }[],
+  ) => Promise<void>;
 }) {
   const [outcome, setOutcome] = useState<"completed" | "revisit">("completed");
   const [qty, setQty] = useState<ItemQuantities>({});
@@ -426,7 +472,8 @@ function FinishWork({
   const submit = async () => {
     setError(null);
     if (qtyError) return setError(qtyError);
-    if (outcome === "completed" && !anyUsed && !noneUsed) return setError("Add the items used, or tick “No items used”.");
+    if (outcome === "completed" && !anyUsed && !noneUsed)
+      return setError("Add the items used, or tick “No items used”.");
     if (outcome === "revisit" && !note.trim()) return setError("Add what's left to do.");
     try {
       await onConfirm(outcome, note, rows);
@@ -512,8 +559,7 @@ function FinishWork({
 
       <label className="mt-5 block">
         <span className="px-1 text-[15px] font-semibold text-muted">
-          Note{" "}
-          <span className="font-normal">{outcome === "revisit" ? "(what's left to do)" : "(optional)"}</span>
+          Note <span className="font-normal">{outcome === "revisit" ? "(what's left to do)" : "(optional)"}</span>
         </span>
         <textarea
           value={note}

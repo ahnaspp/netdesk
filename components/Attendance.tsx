@@ -36,7 +36,7 @@ export function StartDay({ attendance, onDone }: { attendance: MyAttendance; onD
       <h2 className="mt-4 text-xl font-semibold">Start your day</h2>
       {area && (
         <p className="mt-1 flex items-center justify-center gap-1.5 text-[15px] text-muted">
-          <MapPin className="size-4" /> {area.name} area
+          <MapPin className="size-4" /> {area.name}
         </p>
       )}
       {attendance.missedOffline && (
@@ -108,7 +108,7 @@ export function OnlineBar({ attendance, onDone }: { attendance: MyAttendance; on
             setError(null);
             setOpen(true);
           }}
-          className="min-h-10 rounded-lg px-2 font-semibold text-ink active:bg-surface/50"
+          className="min-h-10 shrink-0 rounded-lg border border-green/50 bg-surface px-3.5 text-[15px] font-semibold text-green active:bg-green-soft"
         >
           End day
         </button>

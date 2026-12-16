@@ -24,7 +24,7 @@ Open http://localhost:3000 and sign in with any 10-digit mobile number and any p
 |---|---|
 | Login (mock) | `/login` |
 | **Field staff:** My jobs: Start your day (Start day) first, then today summary, onsite now, to do sorted by visit date, completed; each card tagged Complaint or Installation, with Go to location and Contact | `/field` |
-| Job page: visit date, call, directions, mark onsite; save or update the customer's map location; add optical power; Finish work with items used (for both "Job completed" and "Needs another visit") | `/field/tickets/[id]` |
+| Job page: visit date, call, directions, mark onsite; save or update the customer's map location; add optical power; Finish work with items used (for both "Job completed" and "Needs another visit"); **Previous jobs** row under Optical power opens the customer's earlier completed jobs (date, complaint type or plan, last visit note, items, optical power, technician) | `/field/tickets/[id]`, `/field/tickets/[id]/history` |
 | Profile | `/field/profile` |
 | **Office:** Jobs, with Complaints, Installations and Enquiries tabs, search, status chips and area filter. Numbering: CMP-, INS-, ENQ- | `/office` |
 | New: choose complaint, installation or enquiry; find or add the customer (landline ID optional); plan required for installations; enquiries get a follow-up date or are closed straight away | `/office/tickets/new` |
