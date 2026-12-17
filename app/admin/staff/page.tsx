@@ -129,10 +129,11 @@ export default function StaffListPage() {
                           </span>
                         )}
                       </p>
-                      {s.role === "field_staff" && s.isActive && (
+                      {s.role !== "admin" && s.isActive && (
                         <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
                           <AttendanceChip attendance={s.attendance} />
-                          {s.openTickets === 1 ? "1 open job" : `${s.openTickets} open jobs`}
+                          {s.role === "field_staff" &&
+                            (s.openTickets === 1 ? "1 open job" : `${s.openTickets} open jobs`)}
                         </p>
                       )}
                     </div>
@@ -168,7 +169,7 @@ export default function StaffListPage() {
                         <td className="px-4 py-3 text-muted">{s.areaName ?? "–"}</td>
                         <td className="px-4 py-3 tabular-nums">{s.phone}</td>
                         <td className="px-4 py-3">
-                          {s.role === "field_staff" && s.isActive ? (
+                          {s.role !== "admin" && s.isActive ? (
                             <AttendanceChip attendance={s.attendance} />
                           ) : (
                             <span className="text-muted">–</span>

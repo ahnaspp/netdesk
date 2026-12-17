@@ -650,7 +650,8 @@ const near = (lat: number, lng: number) => ({ lat, lng, accuracy: 15 });
  */
 function history(
   staffId: string,
-  at: [number, number],
+  /** Where they start and end; null for office staff (no location). */
+  at: [number, number] | null,
   absent: number[],
   byAdmin: number[] = [],
   to = -1,
@@ -667,7 +668,7 @@ function history(
         staffId,
         date: dayFromToday(d),
         onlineAt: atHour(d, 8, 47),
-        onlineLocation: near(at[0] + 0.0004, at[1] - 0.0003),
+        onlineLocation: at && near(at[0] + 0.0004, at[1] - 0.0003),
         offlineAt: null,
         offlineLocation: null,
         offlineBy: null,
@@ -680,9 +681,9 @@ function history(
       staffId,
       date: dayFromToday(d),
       onlineAt: atHour(d, 8, 40 + ((k * 7) % 25)),
-      onlineLocation: near(at[0] + 0.0004, at[1] - 0.0003),
+      onlineLocation: at && near(at[0] + 0.0004, at[1] - 0.0003),
       offlineAt: admin ? atHour(d, 18, 0) : atHour(d, 17, 50 + ((k * 11) % 40)),
-      offlineLocation: admin ? null : near(at[0] - 0.0005, at[1] + 0.0006),
+      offlineLocation: admin || !at ? null : near(at[0] - 0.0005, at[1] + 0.0006),
       offlineBy: admin ? "staff-admin" : staffId,
       offlineSetAt: admin ? atHour(d + 1, 9, 30) : null,
     });
@@ -690,10 +691,12 @@ function history(
   return rows;
 }
 
+// Rahul (office) hasn't started today, so the office demo opens on Start your day.
 // Arun hasn't started today and forgot to go offline yesterday (so the demo
 // shows "Start your day" with the reminder). Deepa is online. Joseph also
 // forgot yesterday, for the admin to close.
 export const attendance: Attendance[] = [
+  ...history("staff-office-1", null, [-6, -18, -29], [-12]),
   ...history("staff-field-1", [11.2324, 76.0531], [-8, -15, -27, -36], [-5], -1, [-1]),
   ...history("staff-field-2", [11.2324, 76.0531], [-3, -10, -20, -21, -33]),
   ...history("staff-field-3", [11.2449, 75.9681], [-6, -13, -30], [-17]),

@@ -55,7 +55,7 @@ const row = (id: string): StaffRow => {
     ...p,
     openTickets: openTicketsFor(id).length,
     workingNow: db.workLogs.some((l) => l.staffId === id && l.endTime === null),
-    attendance: p.role === "field_staff" ? attendanceOf(id) : null,
+    attendance: p.role === "admin" ? null : attendanceOf(id),
   };
 };
 

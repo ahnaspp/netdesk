@@ -26,7 +26,8 @@ export interface Attendance {
   /** The working day, YYYY-MM-DD. */
   date: string;
   onlineAt: string;
-  onlineLocation: GeoPoint;
+  /** Null for office staff, whose location isn't recorded. */
+  onlineLocation: GeoPoint | null;
   offlineAt: string | null;
   offlineLocation: GeoPoint | null;
   /** Who ended the day: the staff member, or an admin when they forgot. */

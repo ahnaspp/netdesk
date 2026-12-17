@@ -6,7 +6,19 @@
 // office user here; with Supabase it comes from the signed-in user.
 
 import * as db from "@/lib/data/mock-data";
-import { addTicketItems, attendanceState, delay, detail, newId, profile, summarise, type StaffProfile } from "@/lib/data/shared";
+import {
+  addTicketItems,
+  attendanceState,
+  delay,
+  detail,
+  myAttendance,
+  newId,
+  profile,
+  summarise,
+  todayKey,
+  type MyAttendance,
+  type StaffProfile,
+} from "@/lib/data/shared";
 import type {
   Area,
   Customer,
@@ -393,4 +405,40 @@ export async function cancelTicket(id: string): Promise<void> {
   t.status = "cancelled";
   t.closedAt = new Date().toISOString();
   t.followUpDate = null;
+}
+
+// Attendance ----------------------------------------------------------------
+// Office staff start and end their day too, once a day, with no location.
+
+const OFFICE_ME = db.DEMO_USERS.office;
+
+export async function getMyOfficeAttendance(): Promise<MyAttendance> {
+  await delay(150);
+  return myAttendance(OFFICE_ME, null);
+}
+
+export async function startOfficeDay(): Promise<void> {
+  await delay(300);
+  const { state } = attendanceState(OFFICE_ME);
+  if (state === "online") throw new Error("Your day has already started.");
+  if (state === "ended") throw new Error("Your day has ended. Start again tomorrow.");
+  db.attendance.push({
+    id: newId("att"),
+    staffId: OFFICE_ME,
+    date: todayKey(),
+    onlineAt: new Date().toISOString(),
+    onlineLocation: null,
+    offlineAt: null,
+    offlineLocation: null,
+    offlineBy: null,
+    offlineSetAt: null,
+  });
+}
+
+export async function endOfficeDay(): Promise<void> {
+  await delay(300);
+  const { state, record } = attendanceState(OFFICE_ME);
+  if (state !== "online" || !record) throw new Error("Your day hasn't started.");
+  record.offlineAt = new Date().toISOString();
+  record.offlineBy = OFFICE_ME;
 }

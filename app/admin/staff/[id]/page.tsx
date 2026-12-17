@@ -74,6 +74,22 @@ export default function EditStaffPage() {
   }
 
   const first = staff.fullName.split(" ")[0];
+  // Field staff: Jobs, Attendance, Details. Office staff: Attendance, Details. Admins: Details only.
+  const tabs = (
+    staff.role === "field_staff"
+      ? [
+          ["tickets", "Jobs"],
+          ["attendance", "Attendance"],
+          ["details", "Details"],
+        ]
+      : staff.role === "office_staff"
+        ? [
+            ["attendance", "Attendance"],
+            ["details", "Details"],
+          ]
+        : [["details", "Details"]]
+  ) as [typeof tab, string][];
+  const shown = tabs.some(([k]) => k === tab) ? tab : tabs[0][0];
 
   return (
     <>
@@ -103,25 +119,22 @@ export default function EditStaffPage() {
           </div>
         </div>
 
-        {staff.role === "field_staff" && (
-          <div className="mb-4 grid grid-cols-3 border-b border-line" role="tablist">
-            {(
-              [
-                ["tickets", "Jobs"],
-                ["attendance", "Attendance"],
-                ["details", "Details"],
-              ] as const
-            ).map(([key, label]) => (
+        {tabs.length > 1 && (
+          <div
+            className={`mb-4 grid border-b border-line ${tabs.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}
+            role="tablist"
+          >
+            {tabs.map(([key, label]) => (
               <button
                 key={key}
                 role="tab"
-                aria-selected={tab === key}
+                aria-selected={shown === key}
                 onClick={() => {
                   setTab(key);
                   setNotice(null);
                 }}
                 className={`-mb-px min-h-12 border-b-2 text-[15px] font-semibold ${
-                  tab === key ? "border-primary text-primary" : "border-transparent text-muted"
+                  shown === key ? "border-primary text-primary" : "border-transparent text-muted"
                 }`}
               >
                 {label}
@@ -130,9 +143,9 @@ export default function EditStaffPage() {
           </div>
         )}
 
-        {staff.role === "field_staff" && tab === "tickets" ? (
+        {shown === "tickets" ? (
           <StaffTickets staffId={staff.id} firstName={first} />
-        ) : staff.role === "field_staff" && tab === "attendance" ? (
+        ) : shown === "attendance" ? (
           <StaffAttendance
             staffId={staff.id}
             firstName={first}

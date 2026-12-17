@@ -73,6 +73,8 @@ interface Props {
   canCreate?: boolean;
   /** Show the filter by field staff (admin). */
   staffFilter?: boolean;
+  /** Shown above the tabs, such as the office staff day bar. */
+  top?: React.ReactNode;
 }
 
 /**
@@ -88,7 +90,7 @@ export function TicketListView(props: Props) {
   );
 }
 
-function TicketList({ basePath, canCreate, staffFilter }: Props) {
+function TicketList({ basePath, canCreate, staffFilter, top }: Props) {
   const router = useRouter();
   const params = useSearchParams();
   const today = dateKeyFromToday(0);
@@ -228,6 +230,7 @@ function TicketList({ basePath, canCreate, staffFilter }: Props) {
       />
 
       <div className="mx-auto max-w-6xl px-4 pt-4 lg:px-6">
+        {top && <div className="mb-4 lg:max-w-xl">{top}</div>}
         <div className="grid grid-cols-3 rounded-xl bg-surface-2 p-1 lg:max-w-xl" role="tablist" aria-label="Job type">
           {TABS.map((t) => (
             <button

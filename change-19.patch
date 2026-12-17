@@ -1,0 +1,603 @@
+diff --git a/README.md b/README.md
+index c29d5ad..543c8e6 100644
+--- a/README.md
++++ b/README.md
+@@ -85,6 +85,8 @@ Attendance uses the words **Start day** and **End day** (not online/offline, whi
+ 
+ Ending the day is blocked while they are onsite on a job. The admin sees attendance on the staff page, Attendance tab: a month calendar with a dot for each day (worked, absent, day not ended, ended by admin, working now), Sundays in red, and the month's totals. Absent days count from the day the account was added; today isn't absent until it's over. Tap the month name to jump to any month (from the month the account was added). Tapping a day shows its card: where they started, where they marked onsite and finished each job, and where they ended, with times. **View map** shows the day's points in order on one map. The app records these points only; it doesn't track the phone continuously in between.
+ 
++**Office staff** also start and end their day, once a day, with no location and no range check. Until they start (and after they end) their day, the office screens show Start your day or Day ended instead; Profile stays open so they can sign out. The Jobs list shows a "Day started" bar with End day. The admin sees their attendance on the staff page (Attendance and Details tabs), the same calendar without the map.
++
+ If someone forgets to end their day, their next Start your day screen says so and asks them to get the admin to end it. The admin opens their staff page, Attendance tab, taps that day and taps **End day**, then enters the time they really stopped: the date is that day, the time starts at 6:00 PM (later if their last job finished after 6, or now if that's earlier). It can't be before they started, before their last job finished, or in the future. The day card shows "Ended, set by …"; the app also keeps when the admin set it.
+ 
+ The range check runs in the browser in this prototype. With Supabase, do it again in a database function so it can't be skipped.
+diff --git a/app/admin/staff/[id]/page.tsx b/app/admin/staff/[id]/page.tsx
+index d217f1e..18d4c40 100644
+--- a/app/admin/staff/[id]/page.tsx
++++ b/app/admin/staff/[id]/page.tsx
+@@ -74,6 +74,22 @@ export default function EditStaffPage() {
+   }
+ 
+   const first = staff.fullName.split(" ")[0];
++  // Field staff: Jobs, Attendance, Details. Office staff: Attendance, Details. Admins: Details only.
++  const tabs = (
++    staff.role === "field_staff"
++      ? [
++          ["tickets", "Jobs"],
++          ["attendance", "Attendance"],
++          ["details", "Details"],
++        ]
++      : staff.role === "office_staff"
++        ? [
++            ["attendance", "Attendance"],
++            ["details", "Details"],
++          ]
++        : [["details", "Details"]]
++  ) as [typeof tab, string][];
++  const shown = tabs.some(([k]) => k === tab) ? tab : tabs[0][0];
+ 
+   return (
+     <>
+@@ -103,25 +119,22 @@ export default function EditStaffPage() {
+           </div>
+         </div>
+ 
+-        {staff.role === "field_staff" && (
+-          <div className="mb-4 grid grid-cols-3 border-b border-line" role="tablist">
+-            {(
+-              [
+-                ["tickets", "Jobs"],
+-                ["attendance", "Attendance"],
+-                ["details", "Details"],
+-              ] as const
+-            ).map(([key, label]) => (
++        {tabs.length > 1 && (
++          <div
++            className={`mb-4 grid border-b border-line ${tabs.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}
++            role="tablist"
++          >
++            {tabs.map(([key, label]) => (
+               <button
+                 key={key}
+                 role="tab"
+-                aria-selected={tab === key}
++                aria-selected={shown === key}
+                 onClick={() => {
+                   setTab(key);
+                   setNotice(null);
+                 }}
+                 className={`-mb-px min-h-12 border-b-2 text-[15px] font-semibold ${
+-                  tab === key ? "border-primary text-primary" : "border-transparent text-muted"
++                  shown === key ? "border-primary text-primary" : "border-transparent text-muted"
+                 }`}
+               >
+                 {label}
+@@ -130,9 +143,9 @@ export default function EditStaffPage() {
+           </div>
+         )}
+ 
+-        {staff.role === "field_staff" && tab === "tickets" ? (
++        {shown === "tickets" ? (
+           <StaffTickets staffId={staff.id} firstName={first} />
+-        ) : staff.role === "field_staff" && tab === "attendance" ? (
++        ) : shown === "attendance" ? (
+           <StaffAttendance
+             staffId={staff.id}
+             firstName={first}
+diff --git a/app/admin/staff/page.tsx b/app/admin/staff/page.tsx
+index 8ed6b37..7f48b6b 100644
+--- a/app/admin/staff/page.tsx
++++ b/app/admin/staff/page.tsx
+@@ -129,10 +129,11 @@ export default function StaffListPage() {
+                           </span>
+                         )}
+                       </p>
+-                      {s.role === "field_staff" && s.isActive && (
++                      {s.role !== "admin" && s.isActive && (
+                         <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
+                           <AttendanceChip attendance={s.attendance} />
+-                          {s.openTickets === 1 ? "1 open job" : `${s.openTickets} open jobs`}
++                          {s.role === "field_staff" &&
++                            (s.openTickets === 1 ? "1 open job" : `${s.openTickets} open jobs`)}
+                         </p>
+                       )}
+                     </div>
+@@ -168,7 +169,7 @@ export default function StaffListPage() {
+                         <td className="px-4 py-3 text-muted">{s.areaName ?? "–"}</td>
+                         <td className="px-4 py-3 tabular-nums">{s.phone}</td>
+                         <td className="px-4 py-3">
+-                          {s.role === "field_staff" && s.isActive ? (
++                          {s.role !== "admin" && s.isActive ? (
+                             <AttendanceChip attendance={s.attendance} />
+                           ) : (
+                             <span className="text-muted">–</span>
+diff --git a/app/office/layout.tsx b/app/office/layout.tsx
+index 88ac987..5628f69 100644
+--- a/app/office/layout.tsx
++++ b/app/office/layout.tsx
+@@ -1,6 +1,11 @@
+ import { AppShell } from "@/components/AppShell";
++import { OfficeDay } from "@/components/OfficeDay";
+ 
+ // Later: check the Supabase session here and allow office_staff and admin.
+ export default function OfficeLayout({ children }: { children: React.ReactNode }) {
+-  return <AppShell section="office">{children}</AppShell>;
++  return (
++    <AppShell section="office">
++      <OfficeDay>{children}</OfficeDay>
++    </AppShell>
++  );
+ }
+diff --git a/app/office/page.tsx b/app/office/page.tsx
+index 46fbed0..cbe901a 100644
+--- a/app/office/page.tsx
++++ b/app/office/page.tsx
+@@ -1,5 +1,6 @@
+ import { TicketListView } from "@/components/TicketListView";
++import { OfficeDayBar } from "@/components/OfficeDay";
+ 
+ export default function OfficeTicketsPage() {
+-  return <TicketListView basePath="/office/tickets" canCreate />;
++  return <TicketListView basePath="/office/tickets" canCreate top={<OfficeDayBar />} />;
+ }
+diff --git a/components/Attendance.tsx b/components/Attendance.tsx
+index 2717c66..b0d8cc9 100644
+--- a/components/Attendance.tsx
++++ b/components/Attendance.tsx
+@@ -3,13 +3,25 @@
+ import { useState } from "react";
+ import { CircleCheck, MapPin, Power } from "lucide-react";
+ import { goOffline, goOnline, type MyAttendance } from "@/lib/data/field";
++import { endOfficeDay, startOfficeDay } from "@/lib/data/office";
+ import { getCurrentLocation } from "@/lib/geo";
+ import { dateKeyFromToday, formatTime, formatVisitDate } from "@/lib/format";
+ import { BottomSheet } from "@/components/BottomSheet";
+ import { Button, ErrorNote } from "@/components/ui";
+ 
+-/** Shown until field staff start their day. Jobs stay hidden until then. */
+-export function StartDay({ attendance, onDone }: { attendance: MyAttendance; onDone: () => void }) {
++/** Field staff record their location and must be in range; office staff don't. */
++type Mode = "field" | "office";
++
++/** Shown until staff start their day. Their work stays hidden until then. */
++export function StartDay({
++  attendance,
++  onDone,
++  mode = "field",
++}: {
++  attendance: MyAttendance;
++  onDone: () => void;
++  mode?: Mode;
++}) {
+   const [busy, setBusy] = useState(false);
+   const [error, setError] = useState<string | null>(null);
+   const area = attendance.area;
+@@ -18,8 +30,8 @@ export function StartDay({ attendance, onDone }: { attendance: MyAttendance; onD
+     setError(null);
+     setBusy(true);
+     try {
+-      const at = await getCurrentLocation();
+-      await goOnline(at);
++      if (mode === "office") await startOfficeDay();
++      else await goOnline(await getCurrentLocation());
+       onDone();
+     } catch (e) {
+       setError((e as Error).message);
+@@ -52,7 +64,7 @@ export function StartDay({ attendance, onDone }: { attendance: MyAttendance; onD
+         </div>
+       )}
+       <Button className="mt-5 w-full text-[17px]" variant="success" loading={busy} onClick={start}>
+-        {busy ? "Getting your location…" : "Start day"}
++        {busy ? (mode === "field" ? "Getting your location…" : "Starting…") : "Start day"}
+       </Button>
+     </section>
+   );
+@@ -74,8 +86,16 @@ export function DayEnded({ attendance }: { attendance: MyAttendance }) {
+   );
+ }
+ 
+-/** "Day started 8:55 AM" with End day, at the top of My jobs. */
+-export function OnlineBar({ attendance, onDone }: { attendance: MyAttendance; onDone: () => void }) {
++/** "Day started 8:55 AM" with End day, at the top of My jobs (field) or Jobs (office). */
++export function OnlineBar({
++  attendance,
++  onDone,
++  mode = "field",
++}: {
++  attendance: MyAttendance;
++  onDone: () => void;
++  mode?: Mode;
++}) {
+   const [open, setOpen] = useState(false);
+   const [busy, setBusy] = useState(false);
+   const [error, setError] = useState<string | null>(null);
+@@ -84,8 +104,8 @@ export function OnlineBar({ attendance, onDone }: { attendance: MyAttendance; on
+     setError(null);
+     setBusy(true);
+     try {
+-      const at = await getCurrentLocation();
+-      await goOffline(at);
++      if (mode === "office") await endOfficeDay();
++      else await goOffline(await getCurrentLocation());
+       setOpen(false);
+       onDone();
+     } catch (e) {
+@@ -126,7 +146,7 @@ export function OnlineBar({ attendance, onDone }: { attendance: MyAttendance; on
+             Cancel
+           </Button>
+           <Button variant="danger" loading={busy} onClick={end}>
+-            {busy ? "Locating…" : "End day"}
++            {busy ? (mode === "field" ? "Locating…" : "Ending…") : "End day"}
+           </Button>
+         </div>
+       </BottomSheet>
+diff --git a/components/OfficeDay.tsx b/components/OfficeDay.tsx
+new file mode 100644
+index 0000000..5945c22
+--- /dev/null
++++ b/components/OfficeDay.tsx
+@@ -0,0 +1,58 @@
++"use client";
++
++import { createContext, useCallback, useContext, useEffect, useState } from "react";
++import { usePathname } from "next/navigation";
++import { getMyOfficeAttendance } from "@/lib/data/office";
++import { getCurrentUser, type MyAttendance } from "@/lib/data/shared";
++import { DayEnded, OnlineBar, StartDay } from "@/components/Attendance";
++import { PageHeader } from "@/components/PageHeader";
++
++const DayContext = createContext<{ attendance: MyAttendance; reload: () => void } | null>(null);
++
++/**
++ * Office staff attendance. Until they start their day (and after they end
++ * it), the office screens are replaced by Start your day or Day ended.
++ * Profile stays open so they can still sign out.
++ */
++export function OfficeDay({ children }: { children: React.ReactNode }) {
++  const pathname = usePathname();
++  const [attendance, setAttendance] = useState<MyAttendance | null>(null);
++  const [firstName, setFirstName] = useState<string | null>(null);
++
++  const reload = useCallback(async () => setAttendance(await getMyOfficeAttendance()), []);
++  useEffect(() => {
++    reload();
++    getCurrentUser("office").then((u) => setFirstName(u.fullName.split(" ")[0]));
++  }, [reload]);
++
++  if (pathname.startsWith("/office/profile")) return <>{children}</>;
++
++  if (!attendance || attendance.state !== "online") {
++    return (
++      <>
++        <PageHeader
++          title={firstName ? `Hello, ${firstName}` : "Hello"}
++          subtitle={new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "short" })}
++        />
++        <div className="mx-auto max-w-3xl px-4 pt-4 lg:px-6">
++          {!attendance ? (
++            <div className="h-48 animate-pulse rounded-3xl border border-line bg-surface" />
++          ) : attendance.state === "not_started" ? (
++            <StartDay attendance={attendance} onDone={reload} mode="office" />
++          ) : (
++            <DayEnded attendance={attendance} />
++          )}
++        </div>
++      </>
++    );
++  }
++
++  return <DayContext.Provider value={{ attendance, reload }}>{children}</DayContext.Provider>;
++}
++
++/** "Day started 9:05 AM" with End day, at the top of the office Jobs list. */
++export function OfficeDayBar() {
++  const day = useContext(DayContext);
++  if (!day) return null;
++  return <OnlineBar attendance={day.attendance} onDone={day.reload} mode="office" />;
++}
+diff --git a/components/StaffAttendance.tsx b/components/StaffAttendance.tsx
+index 535d0f8..2b36967 100644
+--- a/components/StaffAttendance.tsx
++++ b/components/StaffAttendance.tsx
+@@ -287,23 +287,29 @@ export function StaffAttendance({
+ 
+             <Timeline row={record} />
+ 
+-            <div className={`mt-3 grid gap-2 ${record.offlineAt ? "grid-cols-1" : "grid-cols-2"}`}>
+-              <Button variant="secondary" onClick={() => setMapDay(record)}>
+-                <MapIcon className="size-5 text-primary" /> View map
+-              </Button>
+-              {!record.offlineAt && (
+-                <Button
+-                  variant="secondary"
+-                  onClick={() => {
+-                    setError(null);
+-                    setEndTime(defaultEndTime(record));
+-                    setEnding(record);
+-                  }}
+-                >
+-                  End day
+-                </Button>
+-              )}
+-            </div>
++            {(record.onlineLocation || !record.offlineAt) && (
++              <div
++                className={`mt-3 grid gap-2 ${!record.offlineAt && record.onlineLocation ? "grid-cols-2" : "grid-cols-1"}`}
++              >
++                {record.onlineLocation && (
++                  <Button variant="secondary" onClick={() => setMapDay(record)}>
++                    <MapIcon className="size-5 text-primary" /> View map
++                  </Button>
++                )}
++                {!record.offlineAt && (
++                  <Button
++                    variant="secondary"
++                    onClick={() => {
++                      setError(null);
++                      setEndTime(defaultEndTime(record));
++                      setEnding(record);
++                    }}
++                  >
++                    End day
++                  </Button>
++                )}
++              </div>
++            )}
+           </>
+         ) : (
+           <div className="py-2 text-center">
+@@ -462,9 +468,7 @@ function Timeline({ row }: { row: AttendanceRow }) {
+               )}
+             </span>
+             <span className="flex shrink-0 flex-col items-end">
+-              <span className="text-[15px] tabular-nums">
+-                {formatTime(e.at)}
+-              </span>
++              <span className="text-[15px] tabular-nums">{formatTime(e.at)}</span>
+               {e.location && <LocationLink lat={e.location.lat} lng={e.location.lng} />}
+             </span>
+           </li>
+diff --git a/components/TicketListView.tsx b/components/TicketListView.tsx
+index e951560..c1141c3 100644
+--- a/components/TicketListView.tsx
++++ b/components/TicketListView.tsx
+@@ -73,6 +73,8 @@ interface Props {
+   canCreate?: boolean;
+   /** Show the filter by field staff (admin). */
+   staffFilter?: boolean;
++  /** Shown above the tabs, such as the office staff day bar. */
++  top?: React.ReactNode;
+ }
+ 
+ /**
+@@ -88,7 +90,7 @@ export function TicketListView(props: Props) {
+   );
+ }
+ 
+-function TicketList({ basePath, canCreate, staffFilter }: Props) {
++function TicketList({ basePath, canCreate, staffFilter, top }: Props) {
+   const router = useRouter();
+   const params = useSearchParams();
+   const today = dateKeyFromToday(0);
+@@ -228,6 +230,7 @@ function TicketList({ basePath, canCreate, staffFilter }: Props) {
+       />
+ 
+       <div className="mx-auto max-w-6xl px-4 pt-4 lg:px-6">
++        {top && <div className="mb-4 lg:max-w-xl">{top}</div>}
+         <div className="grid grid-cols-3 rounded-xl bg-surface-2 p-1 lg:max-w-xl" role="tablist" aria-label="Job type">
+           {TABS.map((t) => (
+             <button
+diff --git a/lib/data/admin.ts b/lib/data/admin.ts
+index 9651ce4..619dae3 100644
+--- a/lib/data/admin.ts
++++ b/lib/data/admin.ts
+@@ -55,7 +55,7 @@ const row = (id: string): StaffRow => {
+     ...p,
+     openTickets: openTicketsFor(id).length,
+     workingNow: db.workLogs.some((l) => l.staffId === id && l.endTime === null),
+-    attendance: p.role === "field_staff" ? attendanceOf(id) : null,
++    attendance: p.role === "admin" ? null : attendanceOf(id),
+   };
+ };
+ 
+diff --git a/lib/data/field.ts b/lib/data/field.ts
+index 0f29525..be6e9d7 100644
+--- a/lib/data/field.ts
++++ b/lib/data/field.ts
+@@ -16,9 +16,10 @@ import {
+   normaliseOpticalPower,
+   summarise,
+   todayKey,
+-  type AttendanceState,
++  myAttendance,
++  type MyAttendance,
+ } from "@/lib/data/shared";
+-import type { Area, Attendance, GeoPoint, Item, ItemUnit, LatLng, TicketDetail, TicketSummary, WorkLog } from "@/lib/types";
++import type { GeoPoint, Item, ItemUnit, LatLng, TicketDetail, TicketSummary, WorkLog } from "@/lib/types";
+ 
+ const ME = db.DEMO_USERS.field;
+ 
+@@ -156,28 +157,12 @@ export async function getTodaySummary(): Promise<TodaySummary> {
+ 
+ // Attendance ----------------------------------------------------------------
+ 
+-export interface MyAttendance {
+-  state: AttendanceState;
+-  record: Attendance | null;
+-  /** The staff member's area (exchange) and its range. */
+-  area: Area | null;
+-  /** The latest earlier day they didn't go offline, until the admin closes it. */
+-  missedOffline: string | null;
+-}
++export type { MyAttendance } from "@/lib/data/shared";
+ 
+ export async function getMyAttendance(): Promise<MyAttendance> {
+   await delay(150);
+   const me = db.staff.find((s) => s.id === ME)!;
+-  // The latest earlier day left open, if any: they forgot to end it.
+-  const today = todayKey();
+-  const missed = db.attendance
+-    .filter((a) => a.staffId === ME && !a.offlineAt && a.date < today)
+-    .sort((a, b) => b.date.localeCompare(a.date))[0];
+-  return {
+-    ...attendanceState(ME),
+-    area: db.areas.find((a) => a.id === me.areaId) ?? null,
+-    missedOffline: missed?.date ?? null,
+-  };
++  return myAttendance(ME, db.areas.find((a) => a.id === me.areaId) ?? null);
+ }
+ 
+ const myArea = () => {
+diff --git a/lib/data/mock-data.ts b/lib/data/mock-data.ts
+index 96fc4e3..30b7d5d 100644
+--- a/lib/data/mock-data.ts
++++ b/lib/data/mock-data.ts
+@@ -650,7 +650,8 @@ const near = (lat: number, lng: number) => ({ lat, lng, accuracy: 15 });
+  */
+ function history(
+   staffId: string,
+-  at: [number, number],
++  /** Where they start and end; null for office staff (no location). */
++  at: [number, number] | null,
+   absent: number[],
+   byAdmin: number[] = [],
+   to = -1,
+@@ -667,7 +668,7 @@ function history(
+         staffId,
+         date: dayFromToday(d),
+         onlineAt: atHour(d, 8, 47),
+-        onlineLocation: near(at[0] + 0.0004, at[1] - 0.0003),
++        onlineLocation: at && near(at[0] + 0.0004, at[1] - 0.0003),
+         offlineAt: null,
+         offlineLocation: null,
+         offlineBy: null,
+@@ -680,9 +681,9 @@ function history(
+       staffId,
+       date: dayFromToday(d),
+       onlineAt: atHour(d, 8, 40 + ((k * 7) % 25)),
+-      onlineLocation: near(at[0] + 0.0004, at[1] - 0.0003),
++      onlineLocation: at && near(at[0] + 0.0004, at[1] - 0.0003),
+       offlineAt: admin ? atHour(d, 18, 0) : atHour(d, 17, 50 + ((k * 11) % 40)),
+-      offlineLocation: admin ? null : near(at[0] - 0.0005, at[1] + 0.0006),
++      offlineLocation: admin || !at ? null : near(at[0] - 0.0005, at[1] + 0.0006),
+       offlineBy: admin ? "staff-admin" : staffId,
+       offlineSetAt: admin ? atHour(d + 1, 9, 30) : null,
+     });
+@@ -690,10 +691,12 @@ function history(
+   return rows;
+ }
+ 
++// Rahul (office) hasn't started today, so the office demo opens on Start your day.
+ // Arun hasn't started today and forgot to go offline yesterday (so the demo
+ // shows "Start your day" with the reminder). Deepa is online. Joseph also
+ // forgot yesterday, for the admin to close.
+ export const attendance: Attendance[] = [
++  ...history("staff-office-1", null, [-6, -18, -29], [-12]),
+   ...history("staff-field-1", [11.2324, 76.0531], [-8, -15, -27, -36], [-5], -1, [-1]),
+   ...history("staff-field-2", [11.2324, 76.0531], [-3, -10, -20, -21, -33]),
+   ...history("staff-field-3", [11.2449, 75.9681], [-6, -13, -30], [-17]),
+diff --git a/lib/data/office.ts b/lib/data/office.ts
+index 8239cae..7a05396 100644
+--- a/lib/data/office.ts
++++ b/lib/data/office.ts
+@@ -6,7 +6,19 @@
+ // office user here; with Supabase it comes from the signed-in user.
+ 
+ import * as db from "@/lib/data/mock-data";
+-import { addTicketItems, attendanceState, delay, detail, newId, profile, summarise, type StaffProfile } from "@/lib/data/shared";
++import {
++  addTicketItems,
++  attendanceState,
++  delay,
++  detail,
++  myAttendance,
++  newId,
++  profile,
++  summarise,
++  todayKey,
++  type MyAttendance,
++  type StaffProfile,
++} from "@/lib/data/shared";
+ import type {
+   Area,
+   Customer,
+@@ -394,3 +406,39 @@ export async function cancelTicket(id: string): Promise<void> {
+   t.closedAt = new Date().toISOString();
+   t.followUpDate = null;
+ }
++
++// Attendance ----------------------------------------------------------------
++// Office staff start and end their day too, once a day, with no location.
++
++const OFFICE_ME = db.DEMO_USERS.office;
++
++export async function getMyOfficeAttendance(): Promise<MyAttendance> {
++  await delay(150);
++  return myAttendance(OFFICE_ME, null);
++}
++
++export async function startOfficeDay(): Promise<void> {
++  await delay(300);
++  const { state } = attendanceState(OFFICE_ME);
++  if (state === "online") throw new Error("Your day has already started.");
++  if (state === "ended") throw new Error("Your day has ended. Start again tomorrow.");
++  db.attendance.push({
++    id: newId("att"),
++    staffId: OFFICE_ME,
++    date: todayKey(),
++    onlineAt: new Date().toISOString(),
++    onlineLocation: null,
++    offlineAt: null,
++    offlineLocation: null,
++    offlineBy: null,
++    offlineSetAt: null,
++  });
++}
++
++export async function endOfficeDay(): Promise<void> {
++  await delay(300);
++  const { state, record } = attendanceState(OFFICE_ME);
++  if (state !== "online" || !record) throw new Error("Your day hasn't started.");
++  record.offlineAt = new Date().toISOString();
++  record.offlineBy = OFFICE_ME;
++}
+diff --git a/lib/data/shared.ts b/lib/data/shared.ts
+index 098d15b..f33dd15 100644
+--- a/lib/data/shared.ts
++++ b/lib/data/shared.ts
+@@ -119,3 +119,21 @@ export function attendanceState(staffId: string): { state: AttendanceState; reco
+   if (!rec) return { state: "not_started", record: null };
+   return { state: rec.offlineAt ? "ended" : "online", record: rec };
+ }
++
++/** The signed-in staff member's attendance today, for Start your day and the day bar. */
++export interface MyAttendance {
++  state: AttendanceState;
++  record: Attendance | null;
++  /** Field staff: their area (exchange). Null for office staff. */
++  area: Area | null;
++  /** The latest earlier day they didn't end, until the admin ends it. */
++  missedOffline: string | null;
++}
++
++export function myAttendance(staffId: string, area: Area | null): MyAttendance {
++  const today = todayKey();
++  const missed = db.attendance
++    .filter((a) => a.staffId === staffId && !a.offlineAt && a.date < today)
++    .sort((a, b) => b.date.localeCompare(a.date))[0];
++  return { ...attendanceState(staffId), area, missedOffline: missed?.date ?? null };
++}
+diff --git a/lib/types.ts b/lib/types.ts
+index cd1d9fc..efb773d 100644
+--- a/lib/types.ts
++++ b/lib/types.ts
+@@ -26,7 +26,8 @@ export interface Attendance {
+   /** The working day, YYYY-MM-DD. */
+   date: string;
+   onlineAt: string;
+-  onlineLocation: GeoPoint;
++  /** Null for office staff, whose location isn't recorded. */
++  onlineLocation: GeoPoint | null;
+   offlineAt: string | null;
+   offlineLocation: GeoPoint | null;
+   /** Who ended the day: the staff member, or an admin when they forgot. */

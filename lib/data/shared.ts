@@ -119,3 +119,21 @@ export function attendanceState(staffId: string): { state: AttendanceState; reco
   if (!rec) return { state: "not_started", record: null };
   return { state: rec.offlineAt ? "ended" : "online", record: rec };
 }
+
+/** The signed-in staff member's attendance today, for Start your day and the day bar. */
+export interface MyAttendance {
+  state: AttendanceState;
+  record: Attendance | null;
+  /** Field staff: their area (exchange). Null for office staff. */
+  area: Area | null;
+  /** The latest earlier day they didn't end, until the admin ends it. */
+  missedOffline: string | null;
+}
+
+export function myAttendance(staffId: string, area: Area | null): MyAttendance {
+  const today = todayKey();
+  const missed = db.attendance
+    .filter((a) => a.staffId === staffId && !a.offlineAt && a.date < today)
+    .sort((a, b) => b.date.localeCompare(a.date))[0];
+  return { ...attendanceState(staffId), area, missedOffline: missed?.date ?? null };
+}

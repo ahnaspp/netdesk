@@ -3,13 +3,25 @@
 import { useState } from "react";
 import { CircleCheck, MapPin, Power } from "lucide-react";
 import { goOffline, goOnline, type MyAttendance } from "@/lib/data/field";
+import { endOfficeDay, startOfficeDay } from "@/lib/data/office";
 import { getCurrentLocation } from "@/lib/geo";
 import { dateKeyFromToday, formatTime, formatVisitDate } from "@/lib/format";
 import { BottomSheet } from "@/components/BottomSheet";
 import { Button, ErrorNote } from "@/components/ui";
 
-/** Shown until field staff start their day. Jobs stay hidden until then. */
-export function StartDay({ attendance, onDone }: { attendance: MyAttendance; onDone: () => void }) {
+/** Field staff record their location and must be in range; office staff don't. */
+type Mode = "field" | "office";
+
+/** Shown until staff start their day. Their work stays hidden until then. */
+export function StartDay({
+  attendance,
+  onDone,
+  mode = "field",
+}: {
+  attendance: MyAttendance;
+  onDone: () => void;
+  mode?: Mode;
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const area = attendance.area;
@@ -18,8 +30,8 @@ export function StartDay({ attendance, onDone }: { attendance: MyAttendance; onD
     setError(null);
     setBusy(true);
     try {
-      const at = await getCurrentLocation();
-      await goOnline(at);
+      if (mode === "office") await startOfficeDay();
+      else await goOnline(await getCurrentLocation());
       onDone();
     } catch (e) {
       setError((e as Error).message);
@@ -52,7 +64,7 @@ export function StartDay({ attendance, onDone }: { attendance: MyAttendance; onD
         </div>
       )}
       <Button className="mt-5 w-full text-[17px]" variant="success" loading={busy} onClick={start}>
-        {busy ? "Getting your location…" : "Start day"}
+        {busy ? (mode === "field" ? "Getting your location…" : "Starting…") : "Start day"}
       </Button>
     </section>
   );
@@ -74,8 +86,16 @@ export function DayEnded({ attendance }: { attendance: MyAttendance }) {
   );
 }
 
-/** "Day started 8:55 AM" with End day, at the top of My jobs. */
-export function OnlineBar({ attendance, onDone }: { attendance: MyAttendance; onDone: () => void }) {
+/** "Day started 8:55 AM" with End day, at the top of My jobs (field) or Jobs (office). */
+export function OnlineBar({
+  attendance,
+  onDone,
+  mode = "field",
+}: {
+  attendance: MyAttendance;
+  onDone: () => void;
+  mode?: Mode;
+}) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -84,8 +104,8 @@ export function OnlineBar({ attendance, onDone }: { attendance: MyAttendance; on
     setError(null);
     setBusy(true);
     try {
-      const at = await getCurrentLocation();
-      await goOffline(at);
+      if (mode === "office") await endOfficeDay();
+      else await goOffline(await getCurrentLocation());
       setOpen(false);
       onDone();
     } catch (e) {
@@ -126,7 +146,7 @@ export function OnlineBar({ attendance, onDone }: { attendance: MyAttendance; on
             Cancel
           </Button>
           <Button variant="danger" loading={busy} onClick={end}>
-            {busy ? "Locating…" : "End day"}
+            {busy ? (mode === "field" ? "Locating…" : "Ending…") : "End day"}
           </Button>
         </div>
       </BottomSheet>

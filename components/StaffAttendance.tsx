@@ -287,23 +287,29 @@ export function StaffAttendance({
 
             <Timeline row={record} />
 
-            <div className={`mt-3 grid gap-2 ${record.offlineAt ? "grid-cols-1" : "grid-cols-2"}`}>
-              <Button variant="secondary" onClick={() => setMapDay(record)}>
-                <MapIcon className="size-5 text-primary" /> View map
-              </Button>
-              {!record.offlineAt && (
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    setError(null);
-                    setEndTime(defaultEndTime(record));
-                    setEnding(record);
-                  }}
-                >
-                  End day
-                </Button>
-              )}
-            </div>
+            {(record.onlineLocation || !record.offlineAt) && (
+              <div
+                className={`mt-3 grid gap-2 ${!record.offlineAt && record.onlineLocation ? "grid-cols-2" : "grid-cols-1"}`}
+              >
+                {record.onlineLocation && (
+                  <Button variant="secondary" onClick={() => setMapDay(record)}>
+                    <MapIcon className="size-5 text-primary" /> View map
+                  </Button>
+                )}
+                {!record.offlineAt && (
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      setError(null);
+                      setEndTime(defaultEndTime(record));
+                      setEnding(record);
+                    }}
+                  >
+                    End day
+                  </Button>
+                )}
+              </div>
+            )}
           </>
         ) : (
           <div className="py-2 text-center">
@@ -462,9 +468,7 @@ function Timeline({ row }: { row: AttendanceRow }) {
               )}
             </span>
             <span className="flex shrink-0 flex-col items-end">
-              <span className="text-[15px] tabular-nums">
-                {formatTime(e.at)}
-              </span>
+              <span className="text-[15px] tabular-nums">{formatTime(e.at)}</span>
               {e.location && <LocationLink lat={e.location.lat} lng={e.location.lng} />}
             </span>
           </li>
