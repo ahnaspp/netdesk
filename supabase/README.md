@@ -1,0 +1,38 @@
+# NetDesk database (Supabase)
+
+| File | What it is | Run |
+|---|---|---|
+| `migrations/0001_init.sql` | Tables, security rules and functions | Once, first |
+| `seed.sql` | Areas (with exchange locations), plans, items, complaint types | Once, second |
+| `first-admin.sql` | Links the first admin's sign-in to a staff record | Once, third (after editing) |
+
+Later changes to the database will come as new files, `migrations/0002_….sql` and so on. Run them in order. Never re-run a file that has already been run.
+
+## One-time setup
+
+1. **Create the project.** On supabase.com, click **New project**.
+   - Region: **South Asia (Mumbai)**.
+   - Save the database password somewhere safe.
+2. **Run the schema.** Go to **SQL Editor** → **New query**, paste all of `migrations/0001_init.sql`, and click **Run**. It should say "Success. No rows returned".
+3. **Run the settings.** In a new query, paste `seed.sql` and click **Run**.
+4. **Turn off public sign-ups**, so only admins can create accounts. Go to **Authentication** → **Sign In / Providers**:
+   - Under **Email**, turn off **Allow new users to sign up**.
+   - Also turn off **Confirm email**.
+5. **Create the first admin's sign-in.** Go to **Authentication** → **Users** → **Add user** → **Create new user**.
+   - Email: `<their mobile>@netdesk.app`, for example `9847000001@netdesk.app`.
+   - Password: at least 8 characters.
+   - Tick **Auto Confirm User**.
+6. **Make them an admin.** Open `first-admin.sql`, put in the same mobile number (twice) and their name, then run it in the SQL Editor.
+
+## How it works
+
+- Staff sign in with their **mobile number and password**. The app turns the mobile number into a hidden email (`9847000001@netdesk.app`), so no SMS service is needed.
+- **Reading data:** row level security decides what each role can see.
+  - **Office staff and admins** see all customers and jobs.
+  - **Field staff** see only their own jobs, the customers on them, and those customers' completed history.
+  - **Attendance:** each person sees their own; admins see everyone's.
+- **Changing jobs, visits and attendance:** this only goes through the database functions (`start_day`, `start_work`, `finish_work`, `create_job`, `assign_job` and so on). They check every rule: area range, one start a day, no ending the day while onsite, items or "No items used", and the rest. The app can't skip these checks.
+- **Settings and customers** are written directly, with triggers checking the rules, such as a unique landline ID and that a landline ID can't be changed.
+- **One device per user.** After signing in, the app calls `claim_session()`, which makes that device the only signed-in one. An older device's requests return no data and can't change anything, and its app signs out with "You signed in on another device." Deactivated staff are cut off the same way.
+- **"Today"** is always India time.
+- **Creating staff and changing passwords** happens on the server with the secret **service role key**. That key must never be in the browser, in the repository, or pasted anywhere public.
