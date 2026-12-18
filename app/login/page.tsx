@@ -1,16 +1,17 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { checkSession, HOME, REASON_TEXT, signIn, type SignOutReason } from "@/lib/auth";
+import { supabaseEnabled } from "@/lib/supabase/config";
 import { Eye, EyeOff } from "lucide-react";
 import { APP_NAME } from "@/lib/config";
 import { Button, ErrorNote } from "@/components/ui";
 
-// Mock login: any 10-digit mobile number and password works; pick which demo
-// role to open. Later this calls
-//   supabase.auth.signInWithPassword({ phone: "+91" + mobile, password })
-// and redirects by the role stored in the user's profile, so the demo picker
-// goes away. No SMS is sent: staff accounts are created already confirmed.
+// With Supabase: signs in with mobile number and password, makes this the only
+// signed-in device, and opens the user's section. Already signed in: goes
+// straight there. Without Supabase (sample data): any 10-digit number and
+// password works, and a demo picker chooses the section.
 export default function LoginPage() {
   const router = useRouter();
   const [mobile, setMobile] = useState("");
@@ -20,6 +21,20 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [demoRole, setDemoRole] = useState<"field" | "office" | "admin">("field");
+  // Why they were signed out, e.g. "You signed in on another device."
+  const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!supabaseEnabled) return;
+    const reason = new URLSearchParams(window.location.search).get("reason") as SignOutReason | null;
+    if (reason && REASON_TEXT[reason]) {
+      setNotice(REASON_TEXT[reason]);
+      return;
+    }
+    checkSession().then(({ reason: r, role }) => {
+      if (!r && role) router.replace(HOME[role]);
+    });
+  }, [router]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -27,8 +42,17 @@ export default function LoginPage() {
     if (mobile.replace(/\D/g, "").length !== 10) return setError("Enter your 10-digit mobile number.");
     if (!password) return setError("Enter your password.");
     setLoading(true);
-    await new Promise((r) => setTimeout(r, 400));
-    router.replace(`/${demoRole}`);
+    if (!supabaseEnabled) {
+      await new Promise((r) => setTimeout(r, 400));
+      router.replace(`/${demoRole}`);
+      return;
+    }
+    try {
+      router.replace(await signIn(mobile.replace(/\D/g, ""), password));
+    } catch (err) {
+      setError((err as Error).message);
+      setLoading(false);
+    }
   };
 
   return (
@@ -38,6 +62,12 @@ export default function LoginPage() {
           {APP_NAME.slice(0, 1)}
         </span>
         <h1 className="mt-6 text-3xl font-semibold tracking-tight">Sign in to {APP_NAME}</h1>
+
+        {notice && (
+          <p className="mt-6 rounded-xl bg-amber-soft px-4 py-3 text-[15px] font-medium text-amber-ink" role="status">
+            {notice}
+          </p>
+        )}
 
         <form onSubmit={submit} className="mt-8 space-y-4" noValidate>
           <label className="block">
@@ -73,7 +103,11 @@ export default function LoginPage() {
             </span>
           </label>
           <div className="-mt-1 text-right">
-            <button type="button" onClick={() => setForgotOpen((v) => !v)} className="min-h-10 text-[15px] font-semibold text-primary">
+            <button
+              type="button"
+              onClick={() => setForgotOpen((v) => !v)}
+              className="min-h-10 text-[15px] font-semibold text-primary"
+            >
               Forgot password?
             </button>
             {forgotOpen && (
@@ -82,30 +116,32 @@ export default function LoginPage() {
               </p>
             )}
           </div>
-          <fieldset className="rounded-xl border border-dashed border-line p-3">
-            <legend className="px-1 text-sm text-muted">Demo only: open the app as</legend>
-            <div className="grid grid-cols-3 gap-1">
-              {(
-                [
-                  ["field", "Field staff"],
-                  ["office", "Office staff"],
-                  ["admin", "Admin"],
-                ] as const
-              ).map(([k, label]) => (
-                <button
-                  key={k}
-                  type="button"
-                  aria-pressed={demoRole === k}
-                  onClick={() => setDemoRole(k)}
-                  className={`min-h-11 rounded-lg text-[15px] font-semibold ${
-                    demoRole === k ? "bg-primary-soft text-primary" : "text-muted"
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </fieldset>
+          {!supabaseEnabled && (
+            <fieldset className="rounded-xl border border-dashed border-line p-3">
+              <legend className="px-1 text-sm text-muted">Demo only: open the app as</legend>
+              <div className="grid grid-cols-3 gap-1">
+                {(
+                  [
+                    ["field", "Field staff"],
+                    ["office", "Office staff"],
+                    ["admin", "Admin"],
+                  ] as const
+                ).map(([k, label]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    aria-pressed={demoRole === k}
+                    onClick={() => setDemoRole(k)}
+                    className={`min-h-11 rounded-lg text-[15px] font-semibold ${
+                      demoRole === k ? "bg-primary-soft text-primary" : "text-muted"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+          )}
           {error && <ErrorNote>{error}</ErrorNote>}
           <Button type="submit" className="w-full text-[17px]" loading={loading}>
             Sign in

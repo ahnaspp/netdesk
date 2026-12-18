@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { signOut } from "@/lib/auth";
+import { supabaseEnabled } from "@/lib/supabase/config";
 import { LogOut } from "lucide-react";
 import { getCurrentUser, type StaffProfile } from "@/lib/data/shared";
 import type { Section } from "@/components/AppShell";
@@ -11,6 +13,7 @@ import { initials, roleLabel } from "@/lib/format";
 
 
 export function ProfileView({ section }: { section: Section }) {
+  const router = useRouter();
   const [me, setMe] = useState<StaffProfile | null>(null);
 
   useEffect(() => {
@@ -46,12 +49,16 @@ export function ProfileView({ section }: { section: Section }) {
                 </div>
               ))}
             </Card>
-            <Link
-              href="/login"
-              className="mt-6 flex min-h-12 items-center justify-center gap-2 rounded-xl border border-line bg-surface font-semibold text-red active:bg-surface-2"
+            <button
+              type="button"
+              onClick={async () => {
+                if (supabaseEnabled) await signOut();
+                router.replace("/login");
+              }}
+              className="mt-6 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-line bg-surface font-semibold text-red active:bg-surface-2"
             >
               <LogOut className="size-5" /> Sign out
-            </Link>
+            </button>
           </>
         )}
       </div>

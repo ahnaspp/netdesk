@@ -3,6 +3,7 @@
 | File | What it is | Run |
 |---|---|---|
 | `migrations/0001_init.sql` | Tables, security rules and functions | Once, first |
+| `migrations/0002_grants.sql` | Lets the app use the tables (newer Supabase projects need this) | Once, after 0001 |
 | `seed.sql` | Areas (with exchange locations), plans, items, complaint types | Once, second |
 | `first-admin.sql` | Links the first admin's sign-in to a staff record | Once, third (after editing) |
 
@@ -13,7 +14,7 @@ Later changes to the database will come as new files, `migrations/0002_….sql` 
 1. **Create the project.** On supabase.com, click **New project**.
    - Region: **South Asia (Mumbai)**.
    - Save the database password somewhere safe.
-2. **Run the schema.** Go to **SQL Editor** → **New query**, paste all of `migrations/0001_init.sql`, and click **Run**. It should say "Success. No rows returned".
+2. **Run the schema.** Go to **SQL Editor** → **New query**, paste all of `migrations/0001_init.sql`, and click **Run**. It should say "Success. No rows returned". Do the same with `migrations/0002_grants.sql`.
 3. **Run the settings.** In a new query, paste `seed.sql` and click **Run**.
 4. **Turn off public sign-ups**, so only admins can create accounts. Go to **Authentication** → **Sign In / Providers**:
    - Under **Email**, turn off **Allow new users to sign up**.
@@ -23,6 +24,18 @@ Later changes to the database will come as new files, `migrations/0002_….sql` 
    - Password: at least 8 characters.
    - Tick **Auto Confirm User**.
 6. **Make them an admin.** Open `first-admin.sql`, put in the same mobile number (twice) and their name, then run it in the SQL Editor.
+
+## Connect the app
+
+1. In Supabase, open **Project Settings** → **API Keys** (or **API**). Copy:
+   - the **Project URL** (on the Data API or General page, e.g. `https://abcd.supabase.co`)
+   - the **Publishable key** (`sb_publishable_…`), or the legacy **anon** key
+   - the **Secret key** (`sb_secret_…`), or the legacy **service_role** key. Keep this one private.
+2. On your laptop, copy `.env.local.example` to `.env.local` in the project folder and fill in the three values. `.env.local` is never committed.
+3. Restart `npm run dev`.
+4. **Vercel:** go to the project → **Settings** → **Environment Variables**, add the same three, then **Redeploy**.
+
+Without `.env.local`, the app runs on the built-in sample data, as before.
 
 ## How it works
 

@@ -2,6 +2,9 @@
 // Supabase is connected, these joins become `select` queries with relations.
 
 import * as db from "@/lib/data/mock-data";
+import { STAFF_COLUMNS, toStaff } from "@/lib/data/live/map";
+import { must, supabase } from "@/lib/supabase/client";
+import { supabaseEnabled } from "@/lib/supabase/config";
 import type { Area, Attendance, GeoPoint, LatLng, Staff, TicketDetail, TicketSummary } from "@/lib/types";
 
 export const delay = (ms = 250) => new Promise((r) => setTimeout(r, ms));
@@ -60,8 +63,17 @@ export function profile(staffId: string): StaffProfile {
   return { ...s, areaName: db.areas.find((a) => a.id === s.areaId)?.name ?? null };
 }
 
-/** Signed-in user for a section. Later: read from the Supabase session. */
+/**
+ * The signed-in user. With Supabase, from the session; with sample data, the
+ * demo user for the section being viewed.
+ */
 export async function getCurrentUser(section: keyof typeof db.DEMO_USERS): Promise<StaffProfile> {
+  if (supabaseEnabled) {
+    const sb = supabase();
+    const { data } = await sb.auth.getClaims();
+    const row = await must(sb.from("staff").select(STAFF_COLUMNS).eq("id", data?.claims?.sub ?? "").single());
+    return toStaff(row);
+  }
   await delay(50);
   return profile(db.DEMO_USERS[section]);
 }

@@ -1,0 +1,1343 @@
+diff --git a/.env.local.example b/.env.local.example
+new file mode 100644
+index 0000000..67dfad7
+--- /dev/null
++++ b/.env.local.example
+@@ -0,0 +1,8 @@
++# Copy this file to .env.local and fill in the values from Supabase:
++# Project Settings → API (or "API Keys"). Never commit .env.local.
++
++NEXT_PUBLIC_SUPABASE_URL=https://your-project-ref.supabase.co
++NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
++
++# Secret key: server only. Never share it or put it in client code.
++SUPABASE_SECRET_KEY=sb_secret_...
+diff --git a/app/admin/staff/[id]/page.tsx b/app/admin/staff/[id]/page.tsx
+index 18d4c40..d0f8f65 100644
+--- a/app/admin/staff/[id]/page.tsx
++++ b/app/admin/staff/[id]/page.tsx
+@@ -4,7 +4,7 @@ import { useParams } from "next/navigation";
+ import { useCallback, useEffect, useState } from "react";
+ import { CheckCircle2, KeyRound, UserCheck, UserX } from "lucide-react";
+ import { getStaff, resetPassword, setStaffActive, updateStaff, type StaffRow } from "@/lib/data/admin";
+-import { DEMO_USERS } from "@/lib/data/mock-data";
++import { getCurrentUser } from "@/lib/data/shared";
+ import { roleLabel } from "@/lib/format";
+ import { PageHeader } from "@/components/PageHeader";
+ import { StaffForm, PasswordField, generatePassword } from "@/components/StaffForm";
+@@ -24,8 +24,12 @@ export default function EditStaffPage() {
+   const [error, setError] = useState<string | null>(null);
+   // Field staff open on their tickets; everyone else only has details.
+   const [tab, setTab] = useState<"tickets" | "attendance" | "details">("tickets");
+-  // Later this comes from the Supabase session.
+-  const isMe = id === DEMO_USERS.admin;
++  // The signed-in admin, who can't deactivate themselves or drop their admin role.
++  const [myId, setMyId] = useState<string | null>(null);
++  useEffect(() => {
++    getCurrentUser("admin").then((u) => setMyId(u.id));
++  }, []);
++  const isMe = id === myId;
+ 
+   const load = useCallback(async () => setStaff(await getStaff(id)), [id]);
+   useEffect(() => {
+diff --git a/app/admin/staff/actions.ts b/app/admin/staff/actions.ts
+new file mode 100644
+index 0000000..9bba705
+--- /dev/null
++++ b/app/admin/staff/actions.ts
+@@ -0,0 +1,125 @@
++"use server";
++
++// Staff sign-ins (Supabase mode). These need the secret key, so they run on
++// the server, and only after checking the caller is a signed-in admin on
++// their current device. They return { error } instead of throwing, so the
++// message reaches the screen.
++
++import { adminSupabase } from "@/lib/supabase/admin";
++import { phoneToEmail } from "@/lib/supabase/config";
++import { serverSupabase } from "@/lib/supabase/server";
++import type { Role } from "@/lib/types";
++
++type Result<T = null> = { ok: true; data: T } | { ok: false; error: string };
++
++export interface StaffActionInput {
++  fullName: string;
++  email: string;
++  phone: string;
++  role: Role;
++  areaId: string | null;
++}
++
++const clean = (s: string) => s.trim().replace(/\s+/g, " ");
++const normalisePhone = (p: string) => p.replace(/\D/g, "").slice(-10);
++
++/** The signed-in admin's id, or null if the caller isn't an admin. */
++async function callerAdmin(): Promise<string | null> {
++  const sb = await serverSupabase();
++  const { data: isAdmin } = await sb.rpc("is_admin");
++  if (!isAdmin) return null;
++  const { data } = await sb.auth.getClaims();
++  return (data?.claims?.sub as string) ?? null;
++}
++
++function check(input: StaffActionInput): string | null {
++  if (!clean(input.fullName)) return "Enter the staff member's name.";
++  if (normalisePhone(input.phone).length !== 10) return "Enter a 10-digit mobile number.";
++  const email = input.email.trim().toLowerCase();
++  if (email && !/^\S+@\S+\.\S+$/.test(email)) return "Enter a valid email address, or leave it empty.";
++  if (!["admin", "office_staff", "field_staff"].includes(input.role)) return "Choose a role.";
++  if (input.role === "field_staff" && !input.areaId) return "Choose the area this field staff covers.";
++  return null;
++}
++
++function friendly(message: string): string {
++  if (/already been registered|already registered|email_exists|duplicate key.*phone/i.test(message)) {
++    return "Another staff member already uses this mobile number.";
++  }
++  if (/duplicate key.*email/i.test(message)) return "Another staff member already uses this email.";
++  return "Couldn't save. Try again.";
++}
++
++const row = (input: StaffActionInput) => ({
++  full_name: clean(input.fullName),
++  phone: normalisePhone(input.phone),
++  email: input.email.trim().toLowerCase() || null,
++  role: input.role,
++  area_id: input.role === "field_staff" ? input.areaId : null,
++});
++
++export async function createStaffAction(input: StaffActionInput, password: string): Promise<Result<string>> {
++  if (!(await callerAdmin())) return { ok: false, error: "Only admins can add staff." };
++  const problem = check(input);
++  if (problem) return { ok: false, error: problem };
++  if (password.length < 8) return { ok: false, error: "The password needs at least 8 characters." };
++
++  const admin = adminSupabase();
++  const values = row(input);
++  const { data, error } = await admin.auth.admin.createUser({
++    email: phoneToEmail(values.phone),
++    password,
++    email_confirm: true,
++  });
++  if (error || !data.user) return { ok: false, error: friendly(error?.message ?? "") };
++
++  const { error: insertError } = await admin.from("staff").insert({ id: data.user.id, ...values });
++  if (insertError) {
++    await admin.auth.admin.deleteUser(data.user.id);
++    return { ok: false, error: friendly(insertError.message) };
++  }
++  return { ok: true, data: data.user.id };
++}
++
++export async function updateStaffAction(id: string, input: StaffActionInput): Promise<Result> {
++  const me = await callerAdmin();
++  if (!me) return { ok: false, error: "Only admins can edit staff." };
++  const problem = check(input);
++  if (problem) return { ok: false, error: problem };
++  if (id === me && input.role !== "admin") return { ok: false, error: "You can't remove your own admin role." };
++
++  const admin = adminSupabase();
++  const { data: current } = await admin.from("staff").select("phone, role").eq("id", id).single();
++  if (!current) return { ok: false, error: "Staff member not found." };
++  if (current.role === "field_staff" && input.role !== "field_staff") {
++    const { count } = await admin
++      .from("jobs")
++      .select("id", { count: "exact", head: true })
++      .eq("assigned_to", id)
++      .in("status", ["assigned", "in_progress", "revisit"]);
++    if (count) return { ok: false, error: "This person still has open jobs. Reassign them before changing the role." };
++  }
++
++  const values = row(input);
++  if (values.phone !== current.phone) {
++    // The mobile number is their sign-in, so change the login too.
++    const { error } = await admin.auth.admin.updateUserById(id, { email: phoneToEmail(values.phone), email_confirm: true });
++    if (error) return { ok: false, error: friendly(error.message) };
++  }
++  const { error } = await admin.from("staff").update(values).eq("id", id);
++  if (error) {
++    if (values.phone !== current.phone) {
++      await admin.auth.admin.updateUserById(id, { email: phoneToEmail(current.phone), email_confirm: true });
++    }
++    return { ok: false, error: friendly(error.message) };
++  }
++  return { ok: true, data: null };
++}
++
++export async function resetPasswordAction(id: string, password: string): Promise<Result> {
++  if (!(await callerAdmin())) return { ok: false, error: "Only admins can change passwords." };
++  if (password.length < 8) return { ok: false, error: "The password needs at least 8 characters." };
++  const { error } = await adminSupabase().auth.admin.updateUserById(id, { password });
++  if (error) return { ok: false, error: "Couldn't change the password. Try again." };
++  return { ok: true, data: null };
++}
+diff --git a/app/login/page.tsx b/app/login/page.tsx
+index 36665ea..5299820 100644
+--- a/app/login/page.tsx
++++ b/app/login/page.tsx
+@@ -1,16 +1,17 @@
+ "use client";
+ 
+ import { useRouter } from "next/navigation";
+-import { useState } from "react";
++import { useEffect, useState } from "react";
++import { checkSession, HOME, REASON_TEXT, signIn, type SignOutReason } from "@/lib/auth";
++import { supabaseEnabled } from "@/lib/supabase/config";
+ import { Eye, EyeOff } from "lucide-react";
+ import { APP_NAME } from "@/lib/config";
+ import { Button, ErrorNote } from "@/components/ui";
+ 
+-// Mock login: any 10-digit mobile number and password works; pick which demo
+-// role to open. Later this calls
+-//   supabase.auth.signInWithPassword({ phone: "+91" + mobile, password })
+-// and redirects by the role stored in the user's profile, so the demo picker
+-// goes away. No SMS is sent: staff accounts are created already confirmed.
++// With Supabase: signs in with mobile number and password, makes this the only
++// signed-in device, and opens the user's section. Already signed in: goes
++// straight there. Without Supabase (sample data): any 10-digit number and
++// password works, and a demo picker chooses the section.
+ export default function LoginPage() {
+   const router = useRouter();
+   const [mobile, setMobile] = useState("");
+@@ -20,6 +21,20 @@ export default function LoginPage() {
+   const [loading, setLoading] = useState(false);
+   const [error, setError] = useState<string | null>(null);
+   const [demoRole, setDemoRole] = useState<"field" | "office" | "admin">("field");
++  // Why they were signed out, e.g. "You signed in on another device."
++  const [notice, setNotice] = useState<string | null>(null);
++
++  useEffect(() => {
++    if (!supabaseEnabled) return;
++    const reason = new URLSearchParams(window.location.search).get("reason") as SignOutReason | null;
++    if (reason && REASON_TEXT[reason]) {
++      setNotice(REASON_TEXT[reason]);
++      return;
++    }
++    checkSession().then(({ reason: r, role }) => {
++      if (!r && role) router.replace(HOME[role]);
++    });
++  }, [router]);
+ 
+   const submit = async (e: React.FormEvent) => {
+     e.preventDefault();
+@@ -27,8 +42,17 @@ export default function LoginPage() {
+     if (mobile.replace(/\D/g, "").length !== 10) return setError("Enter your 10-digit mobile number.");
+     if (!password) return setError("Enter your password.");
+     setLoading(true);
+-    await new Promise((r) => setTimeout(r, 400));
+-    router.replace(`/${demoRole}`);
++    if (!supabaseEnabled) {
++      await new Promise((r) => setTimeout(r, 400));
++      router.replace(`/${demoRole}`);
++      return;
++    }
++    try {
++      router.replace(await signIn(mobile.replace(/\D/g, ""), password));
++    } catch (err) {
++      setError((err as Error).message);
++      setLoading(false);
++    }
+   };
+ 
+   return (
+@@ -39,6 +63,12 @@ export default function LoginPage() {
+         </span>
+         <h1 className="mt-6 text-3xl font-semibold tracking-tight">Sign in to {APP_NAME}</h1>
+ 
++        {notice && (
++          <p className="mt-6 rounded-xl bg-amber-soft px-4 py-3 text-[15px] font-medium text-amber-ink" role="status">
++            {notice}
++          </p>
++        )}
++
+         <form onSubmit={submit} className="mt-8 space-y-4" noValidate>
+           <label className="block">
+             <span className="text-[15px] font-medium">Mobile number</span>
+@@ -73,7 +103,11 @@ export default function LoginPage() {
+             </span>
+           </label>
+           <div className="-mt-1 text-right">
+-            <button type="button" onClick={() => setForgotOpen((v) => !v)} className="min-h-10 text-[15px] font-semibold text-primary">
++            <button
++              type="button"
++              onClick={() => setForgotOpen((v) => !v)}
++              className="min-h-10 text-[15px] font-semibold text-primary"
++            >
+               Forgot password?
+             </button>
+             {forgotOpen && (
+@@ -82,30 +116,32 @@ export default function LoginPage() {
+               </p>
+             )}
+           </div>
+-          <fieldset className="rounded-xl border border-dashed border-line p-3">
+-            <legend className="px-1 text-sm text-muted">Demo only: open the app as</legend>
+-            <div className="grid grid-cols-3 gap-1">
+-              {(
+-                [
+-                  ["field", "Field staff"],
+-                  ["office", "Office staff"],
+-                  ["admin", "Admin"],
+-                ] as const
+-              ).map(([k, label]) => (
+-                <button
+-                  key={k}
+-                  type="button"
+-                  aria-pressed={demoRole === k}
+-                  onClick={() => setDemoRole(k)}
+-                  className={`min-h-11 rounded-lg text-[15px] font-semibold ${
+-                    demoRole === k ? "bg-primary-soft text-primary" : "text-muted"
+-                  }`}
+-                >
+-                  {label}
+-                </button>
+-              ))}
+-            </div>
+-          </fieldset>
++          {!supabaseEnabled && (
++            <fieldset className="rounded-xl border border-dashed border-line p-3">
++              <legend className="px-1 text-sm text-muted">Demo only: open the app as</legend>
++              <div className="grid grid-cols-3 gap-1">
++                {(
++                  [
++                    ["field", "Field staff"],
++                    ["office", "Office staff"],
++                    ["admin", "Admin"],
++                  ] as const
++                ).map(([k, label]) => (
++                  <button
++                    key={k}
++                    type="button"
++                    aria-pressed={demoRole === k}
++                    onClick={() => setDemoRole(k)}
++                    className={`min-h-11 rounded-lg text-[15px] font-semibold ${
++                      demoRole === k ? "bg-primary-soft text-primary" : "text-muted"
++                    }`}
++                  >
++                    {label}
++                  </button>
++                ))}
++              </div>
++            </fieldset>
++          )}
+           {error && <ErrorNote>{error}</ErrorNote>}
+           <Button type="submit" className="w-full text-[17px]" loading={loading}>
+             Sign in
+diff --git a/app/page.tsx b/app/page.tsx
+index 1e37e71..34bc53d 100644
+--- a/app/page.tsx
++++ b/app/page.tsx
+@@ -1,7 +1,6 @@
+ import { redirect } from "next/navigation";
+ 
+-// Later this will check the Supabase session and send each role to its own
+-// section. For now everyone starts at the login screen.
++// The login screen sends signed-in users on to their own section.
+ export default function Home() {
+   redirect("/login");
+ }
+diff --git a/components/AppShell.tsx b/components/AppShell.tsx
+index 60d2b53..ebab03e 100644
+--- a/components/AppShell.tsx
++++ b/components/AppShell.tsx
+@@ -7,6 +7,7 @@ import { BookUser, BriefcaseBusiness, ClipboardList, Settings2, SquarePen, UserR
+ import { APP_NAME } from "@/lib/config";
+ import { listTickets } from "@/lib/data/office";
+ import { dateKeyFromToday } from "@/lib/format";
++import { SessionGuard } from "@/components/SessionGuard";
+ 
+ export type Section = "field" | "office" | "admin";
+ 
+@@ -58,6 +59,14 @@ async function loadBadges(section: Section): Promise<Record<string, number>> {
+ const isDetailRoute = (path: string) => /^\/field\/tickets\/[^/]+/.test(path);
+ 
+ export function AppShell({ section, children }: { section: Section; children: React.ReactNode }) {
++  return (
++    <SessionGuard section={section}>
++      <Shell section={section}>{children}</Shell>
++    </SessionGuard>
++  );
++}
++
++function Shell({ section, children }: { section: Section; children: React.ReactNode }) {
+   const pathname = usePathname();
+   const items = NAV[section];
+   const [badges, setBadges] = useState<Record<string, number>>({});
+diff --git a/components/ProfileView.tsx b/components/ProfileView.tsx
+index 4d9ccba..46aceb8 100644
+--- a/components/ProfileView.tsx
++++ b/components/ProfileView.tsx
+@@ -1,7 +1,9 @@
+ "use client";
+ 
+ import { useEffect, useState } from "react";
+-import Link from "next/link";
++import { useRouter } from "next/navigation";
++import { signOut } from "@/lib/auth";
++import { supabaseEnabled } from "@/lib/supabase/config";
+ import { LogOut } from "lucide-react";
+ import { getCurrentUser, type StaffProfile } from "@/lib/data/shared";
+ import type { Section } from "@/components/AppShell";
+@@ -11,6 +13,7 @@ import { initials, roleLabel } from "@/lib/format";
+ 
+ 
+ export function ProfileView({ section }: { section: Section }) {
++  const router = useRouter();
+   const [me, setMe] = useState<StaffProfile | null>(null);
+ 
+   useEffect(() => {
+@@ -46,12 +49,16 @@ export function ProfileView({ section }: { section: Section }) {
+                 </div>
+               ))}
+             </Card>
+-            <Link
+-              href="/login"
+-              className="mt-6 flex min-h-12 items-center justify-center gap-2 rounded-xl border border-line bg-surface font-semibold text-red active:bg-surface-2"
++            <button
++              type="button"
++              onClick={async () => {
++                if (supabaseEnabled) await signOut();
++                router.replace("/login");
++              }}
++              className="mt-6 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-line bg-surface font-semibold text-red active:bg-surface-2"
+             >
+               <LogOut className="size-5" /> Sign out
+-            </Link>
++            </button>
+           </>
+         )}
+       </div>
+diff --git a/components/SessionGuard.tsx b/components/SessionGuard.tsx
+new file mode 100644
+index 0000000..f2f2bd5
+--- /dev/null
++++ b/components/SessionGuard.tsx
+@@ -0,0 +1,61 @@
++"use client";
++
++import { usePathname, useRouter } from "next/navigation";
++import { useCallback, useEffect, useState } from "react";
++import { checkSession, HOME, signOut } from "@/lib/auth";
++import { supabaseEnabled } from "@/lib/supabase/config";
++import type { Role } from "@/lib/types";
++
++const SECTION_ROLE: Record<string, Role> = { field: "field_staff", office: "office_staff", admin: "admin" };
++
++/**
++ * Supabase mode only. Keeps a section to its role, and signs this device out
++ * when the account is used on another device or deactivated. Checks on open,
++ * whenever the app comes back to the screen, and every minute.
++ */
++export function SessionGuard({ section, children }: { section: string; children: React.ReactNode }) {
++  const router = useRouter();
++  const pathname = usePathname();
++  const [ok, setOk] = useState(!supabaseEnabled);
++
++  const check = useCallback(async () => {
++    const { reason, role } = await checkSession();
++    if (reason) {
++      if (reason !== "signed_out") await signOut();
++      router.replace(reason === "signed_out" ? "/login" : `/login?reason=${reason}`);
++      return;
++    }
++    if (role && role !== SECTION_ROLE[section]) {
++      router.replace(HOME[role]);
++      return;
++    }
++    setOk(true);
++  }, [router, section]);
++
++  useEffect(() => {
++    if (!supabaseEnabled) return;
++    check();
++    const onShow = () => document.visibilityState === "visible" && check();
++    document.addEventListener("visibilitychange", onShow);
++    const timer = setInterval(check, 60_000);
++    return () => {
++      document.removeEventListener("visibilitychange", onShow);
++      clearInterval(timer);
++    };
++  }, [check]);
++
++  // Re-check on every screen change too (cheap, and catches a switch quickly).
++  useEffect(() => {
++    if (supabaseEnabled && ok) check();
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++  }, [pathname]);
++
++  if (!ok) {
++    return (
++      <div className="grid min-h-dvh place-items-center">
++        <span className="size-8 animate-spin rounded-full border-4 border-line border-t-primary" aria-label="Loading" />
++      </div>
++    );
++  }
++  return <>{children}</>;
++}
+diff --git a/components/StaffForm.tsx b/components/StaffForm.tsx
+index 1195a48..9f2ee23 100644
+--- a/components/StaffForm.tsx
++++ b/components/StaffForm.tsx
+@@ -2,7 +2,7 @@
+ 
+ import { useEffect, useState } from "react";
+ import { Copy, RefreshCw } from "lucide-react";
+-import { getAreas } from "@/lib/data/office";
++import { listAreas } from "@/lib/data/admin";
+ import type { StaffInput } from "@/lib/data/admin";
+ import { roleLabel } from "@/lib/format";
+ import type { Area, Role } from "@/lib/types";
+@@ -92,7 +92,7 @@ export function StaffForm({
+   const [error, setError] = useState<string | null>(null);
+ 
+   useEffect(() => {
+-    getAreas().then(setAreas);
++    listAreas().then(setAreas);
+     if (withPassword) setPassword(generatePassword());
+   }, [withPassword]);
+ 
+diff --git a/lib/auth.ts b/lib/auth.ts
+new file mode 100644
+index 0000000..e4d3093
+--- /dev/null
++++ b/lib/auth.ts
+@@ -0,0 +1,57 @@
++// Sign-in, sign-out and the one-device check (Supabase mode only).
++
++import { must, supabase } from "@/lib/supabase/client";
++import { phoneToEmail } from "@/lib/supabase/config";
++import type { Role } from "@/lib/types";
++
++export const HOME: Record<Role, string> = { admin: "/admin", office_staff: "/office", field_staff: "/field" };
++
++/** Why the login screen was opened, shown as a message there. */
++export type SignOutReason = "replaced" | "inactive" | "not_staff";
++
++export const REASON_TEXT: Record<SignOutReason, string> = {
++  replaced: "You signed in on another device.",
++  inactive: "Your account is deactivated. Contact your admin.",
++  not_staff: "This account isn't set up. Contact your admin.",
++};
++
++/**
++ * Signs in with mobile number and password, makes this the only signed-in
++ * device, and returns the user's home page.
++ */
++export async function signIn(mobile: string, password: string): Promise<string> {
++  const sb = supabase();
++  const { data, error } = await sb.auth.signInWithPassword({ email: phoneToEmail(mobile), password });
++  if (error || !data.user) {
++    if (error && /fetch|network/i.test(error.message)) throw new Error("Can't reach the server. Check your internet and try again.");
++    throw new Error("Wrong mobile number or password.");
++  }
++  const status = await must(sb.rpc("claim_session"));
++  if (status !== "ok") {
++    await sb.auth.signOut({ scope: "local" });
++    throw new Error(REASON_TEXT[status as SignOutReason] ?? REASON_TEXT.not_staff);
++  }
++  // Sign out every other device too (they're already cut off by claim_session).
++  await sb.auth.signOut({ scope: "others" });
++  const { role } = await must(sb.from("staff").select("role").eq("id", data.user.id).single());
++  return HOME[role as Role];
++}
++
++export async function signOut(): Promise<void> {
++  await supabase().auth.signOut({ scope: "local" });
++}
++
++/**
++ * Is this device still allowed in? Returns null when it is, or the reason
++ * it's been signed out. A network error counts as allowed (try again later).
++ */
++export async function checkSession(): Promise<{ reason: SignOutReason | "signed_out" | null; role: Role | null }> {
++  const sb = supabase();
++  const { data: claims } = await sb.auth.getClaims();
++  if (!claims?.claims?.sub) return { reason: "signed_out", role: null };
++  const { data: status, error } = await sb.rpc("session_status");
++  if (error) return { reason: null, role: null };
++  if (status !== "ok") return { reason: status as SignOutReason, role: null };
++  const { data: me } = await sb.from("staff").select("role").eq("id", claims.claims.sub).single();
++  return { reason: null, role: (me?.role as Role) ?? null };
++}
+diff --git a/lib/data/admin.ts b/lib/data/admin.ts
+index 619dae3..96abdd8 100644
+--- a/lib/data/admin.ts
++++ b/lib/data/admin.ts
+@@ -1,12 +1,13 @@
+ // Data access for the admin screens. Same rule as the other files in
+ // lib/data: pages only call these functions.
+ //
+-// IMPORTANT for the Supabase version: creating, deactivating and resetting
+-// passwords for staff must run on the server (a Route Handler or Server
+-// Action) with the service role key and supabase.auth.admin.* functions.
+-// Never call those from the browser, and never expose the service role key.
++// With Supabase set up, staff and settings come from lib/data/live/admin.ts.
++// Creating sign-ins and changing passwords run as server actions with the
++// secret key (app/admin/staff/actions.ts); the key never reaches the browser.
+ 
+ import * as db from "@/lib/data/mock-data";
++import * as live from "@/lib/data/live/admin";
++import { supabaseEnabled } from "@/lib/supabase/config";
+ import { attendanceState, delay, newId, profile, summarise, todayKey, type StaffProfile } from "@/lib/data/shared";
+ import type { Area, Attendance, IssueType, Item, ItemUnit, LatLng, Plan, Role, TicketSummary } from "@/lib/types";
+ 
+@@ -82,6 +83,7 @@ function validateStaff(input: StaffInput, editingId?: string) {
+ // Staff ---------------------------------------------------------------------
+ 
+ export async function listStaff(): Promise<StaffRow[]> {
++  if (supabaseEnabled) return live.listStaff();
+   await delay();
+   return db.staff
+     .map((s) => row(s.id))
+@@ -89,18 +91,15 @@ export async function listStaff(): Promise<StaffRow[]> {
+ }
+ 
+ export async function getStaff(id: string): Promise<StaffRow | null> {
++  if (supabaseEnabled) return live.getStaff(id);
+   await delay(150);
+   const s = db.staff.find((x) => x.id === id);
+   return s ? row(s.id) : null;
+ }
+ 
+-/**
+- * Creates a staff login. In the Supabase version this calls a server route
+- * that runs auth.admin.createUser({ phone: "+91" + phone, password,
+- * phone_confirm: true }) so they can sign in with mobile number and password
+- * without any SMS, then inserts the profiles row with the role and area.
+- */
++/** Creates a staff sign-in (mobile number and password) and their staff record. */
+ export async function createStaff(input: StaffInput & { password: string }): Promise<string> {
++  if (supabaseEnabled) return live.createStaff(input);
+   await delay(400);
+   validateStaff(input);
+   if (input.password.length < 8) throw new Error("The password needs at least 8 characters.");
+@@ -119,6 +118,7 @@ export async function createStaff(input: StaffInput & { password: string }): Pro
+ }
+ 
+ export async function updateStaff(id: string, input: StaffInput): Promise<void> {
++  if (supabaseEnabled) return live.updateStaff(id, input);
+   await delay(300);
+   const s = db.staff.find((x) => x.id === id);
+   if (!s) throw new Error("Staff member not found.");
+@@ -139,9 +139,9 @@ export async function updateStaff(id: string, input: StaffInput): Promise<void>
+ /**
+  * Deactivating stops the person from signing in but keeps their name on old
+  * tickets and visits. Tickets they haven't started go back to Unassigned.
+- * Supabase version: auth.admin.updateUserById(id, { ban_duration: "876000h" }).
+  */
+ export async function setStaffActive(id: string, active: boolean): Promise<{ unassigned: number }> {
++  if (supabaseEnabled) return live.setStaffActive(id, active);
+   await delay(300);
+   const s = db.staff.find((x) => x.id === id);
+   if (!s) throw new Error("Staff member not found.");
+@@ -162,8 +162,9 @@ export async function setStaffActive(id: string, active: boolean): Promise<{ una
+   return { unassigned };
+ }
+ 
+-/** Supabase version: a server route that calls auth.admin.updateUserById(id, { password }). */
++/** Sets a new password for a staff member. */
+ export async function resetPassword(id: string, password: string): Promise<void> {
++  if (supabaseEnabled) return live.resetPassword(id, password);
+   await delay(300);
+   if (!db.staff.some((x) => x.id === id)) throw new Error("Staff member not found.");
+   if (password.length < 8) throw new Error("The password needs at least 8 characters.");
+@@ -187,6 +188,7 @@ export async function getStaffTickets(staffId: string): Promise<TicketSummary[]>
+ export type AreaRow = Area & { customers: number; fieldStaff: number };
+ 
+ export async function listAreas(): Promise<AreaRow[]> {
++  if (supabaseEnabled) return live.listAreas();
+   await delay(150);
+   return db.areas
+     .map((a) => ({
+@@ -201,6 +203,7 @@ export async function saveArea(
+   id: string | null,
+   input: { name: string; exchange: LatLng | null; rangeKm: number },
+ ): Promise<void> {
++  if (supabaseEnabled) return live.saveArea(id, input);
+   await delay(250);
+   if (!clean(input.name)) throw new Error("Enter the area name.");
+   if (db.areas.some((a) => sameName(a.name, input.name) && a.id !== id)) throw new Error("This area already exists.");
+@@ -214,6 +217,7 @@ export async function saveArea(
+ 
+ /** Areas can only be deleted while no customer or staff member uses them. */
+ export async function deleteArea(id: string): Promise<void> {
++  if (supabaseEnabled) return live.deleteArea(id);
+   await delay(250);
+   if (db.customers.some((c) => c.areaId === id) || db.staff.some((s) => s.areaId === id)) {
+     throw new Error("Customers or staff are linked to this area, so it can't be deleted. Rename it instead.");
+@@ -225,6 +229,7 @@ export async function deleteArea(id: string): Promise<void> {
+ // Items ---------------------------------------------------------------------
+ 
+ export async function listItems(): Promise<Item[]> {
++  if (supabaseEnabled) return live.listItems();
+   await delay(150);
+   return [...db.items].sort((a, b) => Number(b.isActive) - Number(a.isActive));
+ }
+@@ -233,6 +238,7 @@ export async function saveItem(
+   id: string | null,
+   input: { name: string; unit: ItemUnit; isActive: boolean },
+ ): Promise<void> {
++  if (supabaseEnabled) return live.saveItem(id, input);
+   await delay(250);
+   if (!clean(input.name)) throw new Error("Enter the item name.");
+   if (db.items.some((i) => sameName(i.name, input.name) && i.id !== id)) throw new Error("This item already exists.");
+@@ -249,11 +255,13 @@ export async function saveItem(
+ // Complaint types -----------------------------------------------------------
+ 
+ export async function listIssueTypes(): Promise<IssueType[]> {
++  if (supabaseEnabled) return live.listIssueTypes();
+   await delay(150);
+   return [...db.issueTypes].sort((a, b) => Number(b.isActive) - Number(a.isActive));
+ }
+ 
+ export async function saveIssueType(id: string | null, input: { name: string; isActive: boolean }): Promise<void> {
++  if (supabaseEnabled) return live.saveIssueType(id, input);
+   await delay(250);
+   if (!clean(input.name)) throw new Error("Enter the complaint type.");
+   if (db.issueTypes.some((i) => sameName(i.name, input.name) && i.id !== id)) {
+@@ -266,11 +274,13 @@ export async function saveIssueType(id: string | null, input: { name: string; is
+ // Plans ---------------------------------------------------------------------
+ 
+ export async function listPlans(): Promise<Plan[]> {
++  if (supabaseEnabled) return live.listPlans();
+   await delay(150);
+   return [...db.plans].sort((a, b) => Number(b.isActive) - Number(a.isActive));
+ }
+ 
+ export async function savePlan(id: string | null, input: { name: string; isActive: boolean }): Promise<void> {
++  if (supabaseEnabled) return live.savePlan(id, input);
+   await delay(250);
+   if (!clean(input.name)) throw new Error("Enter the plan name.");
+   if (db.plans.some((p) => sameName(p.name, input.name) && p.id !== id)) throw new Error("This plan already exists.");
+diff --git a/lib/data/live/admin.ts b/lib/data/live/admin.ts
+new file mode 100644
+index 0000000..add4609
+--- /dev/null
++++ b/lib/data/live/admin.ts
+@@ -0,0 +1,151 @@
++// Admin data with Supabase: staff and settings. Same functions and results as
++// the sample-data versions in lib/data/admin.ts, which call these when
++// Supabase is set up.
++
++import { createStaffAction, resetPasswordAction, updateStaffAction } from "@/app/admin/staff/actions";
++import type { AreaRow, AttendanceStatus, StaffInput, StaffRow } from "@/lib/data/admin";
++import { STAFF_COLUMNS, toArea, toIssueType, toItem, toPlan, toStaff } from "@/lib/data/live/map";
++import { toDateKey } from "@/lib/format";
++import { must, supabase } from "@/lib/supabase/client";
++import type { IssueType, Item, ItemUnit, LatLng, Plan } from "@/lib/types";
++
++const OPEN = ["assigned", "in_progress", "revisit"];
++const clean = (s: string) => s.trim().replace(/\s+/g, " ");
++
++// Staff ---------------------------------------------------------------------
++
++export async function listStaff(): Promise<StaffRow[]> {
++  const sb = supabase();
++  const today = toDateKey(new Date());
++  const [staff, jobs, onsite, days] = await Promise.all([
++    must(sb.from("staff").select(STAFF_COLUMNS)),
++    must(sb.from("jobs").select("assigned_to").in("status", OPEN).not("assigned_to", "is", null)),
++    must(sb.from("work_logs").select("staff_id").is("end_time", null)),
++    must(sb.from("attendance").select("staff_id, date, online_at, offline_at").or(`date.eq.${today},offline_at.is.null`)),
++  ]);
++  return staff
++    .map((r) => {
++      const s = toStaff(r);
++      const mine = days.filter((d) => d.staff_id === s.id);
++      const todayRec = mine.find((d) => d.date === today);
++      let status: AttendanceStatus = "not_started";
++      if (todayRec && !todayRec.offline_at) status = "online";
++      else if (mine.some((d) => d.date < today && !d.offline_at)) status = "forgot";
++      else if (todayRec) status = "ended";
++      return {
++        ...s,
++        openTickets: jobs.filter((j) => j.assigned_to === s.id).length,
++        workingNow: onsite.some((w) => w.staff_id === s.id),
++        attendance:
++          s.role === "admin" ? null : { status, onlineAt: status === "online" ? todayRec!.online_at : null },
++      };
++    })
++    .sort((a, b) => Number(b.isActive) - Number(a.isActive) || a.fullName.localeCompare(b.fullName));
++}
++
++export async function getStaff(id: string): Promise<StaffRow | null> {
++  return (await listStaff()).find((s) => s.id === id) ?? null;
++}
++
++export async function createStaff(input: StaffInput & { password: string }): Promise<string> {
++  const { password, ...rest } = input;
++  const r = await createStaffAction(rest, password);
++  if (!r.ok) throw new Error(r.error);
++  return r.data;
++}
++
++export async function updateStaff(id: string, input: StaffInput): Promise<void> {
++  const r = await updateStaffAction(id, input);
++  if (!r.ok) throw new Error(r.error);
++}
++
++export async function resetPassword(id: string, password: string): Promise<void> {
++  const r = await resetPasswordAction(id, password);
++  if (!r.ok) throw new Error(r.error);
++}
++
++export async function setStaffActive(id: string, active: boolean): Promise<{ unassigned: number }> {
++  const moved = await must(supabase().rpc("set_staff_active", { p_staff_id: id, p_active: active }));
++  return { unassigned: Number(moved) || 0 };
++}
++
++// Areas ---------------------------------------------------------------------
++
++export async function listAreas(): Promise<AreaRow[]> {
++  const sb = supabase();
++  const [areas, customers, staff] = await Promise.all([
++    must(sb.from("areas").select("*").order("name")),
++    must(sb.from("customers").select("area_id")),
++    must(sb.from("staff").select("area_id").eq("is_active", true)),
++  ]);
++  return areas.map((r) => ({
++    ...toArea(r),
++    customers: customers.filter((c) => c.area_id === r.id).length,
++    fieldStaff: staff.filter((s) => s.area_id === r.id).length,
++  }));
++}
++
++export async function saveArea(id: string | null, input: { name: string; exchange: LatLng | null; rangeKm: number }) {
++  if (!clean(input.name)) throw new Error("Enter the area name.");
++  if (!Number.isFinite(input.rangeKm) || input.rangeKm < 1 || input.rangeKm > 50) {
++    throw new Error("Enter a range between 1 and 50 km.");
++  }
++  const values = {
++    name: clean(input.name),
++    exchange_lat: input.exchange?.lat ?? null,
++    exchange_lng: input.exchange?.lng ?? null,
++    range_km: input.rangeKm,
++  };
++  const sb = supabase();
++  await must(id ? sb.from("areas").update(values).eq("id", id) : sb.from("areas").insert(values));
++}
++
++export async function deleteArea(id: string): Promise<void> {
++  await must(supabase().from("areas").delete().eq("id", id));
++}
++
++// Items, complaint types, plans ---------------------------------------------
++
++const byActive = <T extends { isActive: boolean; name: string }>(list: T[]) =>
++  list.sort((a, b) => Number(b.isActive) - Number(a.isActive) || a.name.localeCompare(b.name));
++
++export async function listItems(): Promise<Item[]> {
++  return byActive((await must(supabase().from("items").select("*"))).map(toItem));
++}
++
++export async function saveItem(id: string | null, input: { name: string; unit: ItemUnit; isActive: boolean }) {
++  if (!clean(input.name)) throw new Error("Enter the item name.");
++  const sb = supabase();
++  const values = { name: clean(input.name), unit: input.unit };
++  await must(
++    id ? sb.from("items").update({ ...values, is_active: input.isActive }).eq("id", id) : sb.from("items").insert(values),
++  );
++}
++
++export async function listIssueTypes(): Promise<IssueType[]> {
++  return byActive((await must(supabase().from("issue_types").select("*"))).map(toIssueType));
++}
++
++export async function saveIssueType(id: string | null, input: { name: string; isActive: boolean }) {
++  if (!clean(input.name)) throw new Error("Enter the complaint type.");
++  const sb = supabase();
++  await must(
++    id
++      ? sb.from("issue_types").update({ name: clean(input.name), is_active: input.isActive }).eq("id", id)
++      : sb.from("issue_types").insert({ name: clean(input.name) }),
++  );
++}
++
++export async function listPlans(): Promise<Plan[]> {
++  return byActive((await must(supabase().from("plans").select("*"))).map(toPlan));
++}
++
++export async function savePlan(id: string | null, input: { name: string; isActive: boolean }) {
++  if (!clean(input.name)) throw new Error("Enter the plan name.");
++  const sb = supabase();
++  await must(
++    id
++      ? sb.from("plans").update({ name: clean(input.name), is_active: input.isActive }).eq("id", id)
++      : sb.from("plans").insert({ name: clean(input.name) }),
++  );
++}
+diff --git a/lib/data/live/map.ts b/lib/data/live/map.ts
+new file mode 100644
+index 0000000..e950e8e
+--- /dev/null
++++ b/lib/data/live/map.ts
+@@ -0,0 +1,36 @@
++// Converts database rows (snake_case) into the app's types (camelCase).
++
++import type { StaffProfile } from "@/lib/data/shared";
++import type { Area, IssueType, Item, Plan } from "@/lib/types";
++
++/* eslint-disable @typescript-eslint/no-explicit-any */
++type Row = Record<string, any>;
++
++export const STAFF_COLUMNS = "id, full_name, phone, email, role, area_id, is_active, created_at, areas(name)";
++
++export function toStaff(r: Row): StaffProfile {
++  return {
++    id: r.id,
++    fullName: r.full_name,
++    phone: r.phone,
++    email: r.email,
++    role: r.role,
++    areaId: r.area_id,
++    isActive: r.is_active,
++    createdAt: r.created_at,
++    areaName: r.areas?.name ?? null,
++  };
++}
++
++export function toArea(r: Row): Area {
++  return {
++    id: r.id,
++    name: r.name,
++    exchange: r.exchange_lat === null ? null : { lat: r.exchange_lat, lng: r.exchange_lng },
++    rangeKm: Number(r.range_km),
++  };
++}
++
++export const toPlan = (r: Row): Plan => ({ id: r.id, name: r.name, isActive: r.is_active });
++export const toItem = (r: Row): Item => ({ id: r.id, name: r.name, unit: r.unit, isActive: r.is_active });
++export const toIssueType = (r: Row): IssueType => ({ id: r.id, name: r.name, isActive: r.is_active });
+diff --git a/lib/data/shared.ts b/lib/data/shared.ts
+index f33dd15..d5e66f3 100644
+--- a/lib/data/shared.ts
++++ b/lib/data/shared.ts
+@@ -2,6 +2,9 @@
+ // Supabase is connected, these joins become `select` queries with relations.
+ 
+ import * as db from "@/lib/data/mock-data";
++import { STAFF_COLUMNS, toStaff } from "@/lib/data/live/map";
++import { must, supabase } from "@/lib/supabase/client";
++import { supabaseEnabled } from "@/lib/supabase/config";
+ import type { Area, Attendance, GeoPoint, LatLng, Staff, TicketDetail, TicketSummary } from "@/lib/types";
+ 
+ export const delay = (ms = 250) => new Promise((r) => setTimeout(r, ms));
+@@ -60,8 +63,17 @@ export function profile(staffId: string): StaffProfile {
+   return { ...s, areaName: db.areas.find((a) => a.id === s.areaId)?.name ?? null };
+ }
+ 
+-/** Signed-in user for a section. Later: read from the Supabase session. */
++/**
++ * The signed-in user. With Supabase, from the session; with sample data, the
++ * demo user for the section being viewed.
++ */
+ export async function getCurrentUser(section: keyof typeof db.DEMO_USERS): Promise<StaffProfile> {
++  if (supabaseEnabled) {
++    const sb = supabase();
++    const { data } = await sb.auth.getClaims();
++    const row = await must(sb.from("staff").select(STAFF_COLUMNS).eq("id", data?.claims?.sub ?? "").single());
++    return toStaff(row);
++  }
+   await delay(50);
+   return profile(db.DEMO_USERS[section]);
+ }
+diff --git a/lib/supabase/admin.ts b/lib/supabase/admin.ts
+new file mode 100644
+index 0000000..14e240b
+--- /dev/null
++++ b/lib/supabase/admin.ts
+@@ -0,0 +1,14 @@
++import "server-only";
++import { createClient } from "@supabase/supabase-js";
++import { SUPABASE_URL } from "@/lib/supabase/config";
++
++/**
++ * Supabase with the secret key: bypasses all security rules. Only for server
++ * actions that create sign-ins or change passwords, after checking the caller
++ * is an admin. Never import this from a client component.
++ */
++export function adminSupabase() {
++  const key = process.env.SUPABASE_SECRET_KEY;
++  if (!key) throw new Error("SUPABASE_SECRET_KEY isn't set on the server.");
++  return createClient(SUPABASE_URL, key, { auth: { persistSession: false, autoRefreshToken: false } });
++}
+diff --git a/lib/supabase/client.ts b/lib/supabase/client.ts
+new file mode 100644
+index 0000000..6734394
+--- /dev/null
++++ b/lib/supabase/client.ts
+@@ -0,0 +1,21 @@
++import { createBrowserClient } from "@supabase/ssr";
++import type { SupabaseClient } from "@supabase/supabase-js";
++import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "@/lib/supabase/config";
++
++let client: SupabaseClient | null = null;
++
++/** The browser's Supabase client (signed in as the current user). */
++export function supabase(): SupabaseClient {
++  if (!client) client = createBrowserClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
++  return client;
++}
++
++/**
++ * Runs a query and returns its data, or throws its error message. Database
++ * functions raise short, user-facing messages, so they're shown as they are.
++ */
++export async function must<T>(q: PromiseLike<{ data: T; error: { message: string } | null }>): Promise<NonNullable<T>> {
++  const { data, error } = await q;
++  if (error) throw new Error(error.message);
++  return data as NonNullable<T>;
++}
+diff --git a/lib/supabase/config.ts b/lib/supabase/config.ts
+new file mode 100644
+index 0000000..1a599e5
+--- /dev/null
++++ b/lib/supabase/config.ts
+@@ -0,0 +1,19 @@
++// Supabase connection settings. When they're missing (no .env.local), the app
++// runs on the built-in sample data, as before.
++//
++// .env.local (and Vercel → Settings → Environment Variables):
++//   NEXT_PUBLIC_SUPABASE_URL              Project URL
++//   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY  Publishable key (or the legacy "anon" key)
++//   SUPABASE_SECRET_KEY                   Secret key (or the legacy "service_role" key). Server only!
++
++export const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
++export const SUPABASE_PUBLISHABLE_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "";
++
++/** True when the app talks to Supabase; false runs on sample data. */
++export const supabaseEnabled = Boolean(SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY);
++
++/**
++ * Staff sign in with mobile number and password. Behind the scenes each
++ * account is an email login "<mobile>@netdesk.app", so no SMS is needed.
++ */
++export const phoneToEmail = (phone: string) => `${phone}@netdesk.app`;
+diff --git a/lib/supabase/server.ts b/lib/supabase/server.ts
+new file mode 100644
+index 0000000..41ed8bd
+--- /dev/null
++++ b/lib/supabase/server.ts
+@@ -0,0 +1,21 @@
++import "server-only";
++import { createServerClient } from "@supabase/ssr";
++import { cookies } from "next/headers";
++import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "@/lib/supabase/config";
++
++/** Supabase client for server actions, signed in as the user making the request. */
++export async function serverSupabase() {
++  const store = await cookies();
++  return createServerClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
++    cookies: {
++      getAll: () => store.getAll(),
++      setAll: (list) => {
++        try {
++          list.forEach(({ name, value, options }) => store.set(name, value, options));
++        } catch {
++          // Called from a server component: the proxy refreshes cookies instead.
++        }
++      },
++    },
++  });
++}
+diff --git a/package-lock.json b/package-lock.json
+index 4bb8b2f..8732d66 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -8,11 +8,14 @@
+       "name": "netdesk",
+       "version": "0.1.0",
+       "dependencies": {
++        "@supabase/ssr": "^0.12.7",
++        "@supabase/supabase-js": "^2.120.1",
+         "leaflet": "1.9.4",
+         "lucide-react": "1.69.0",
+         "next": "16.4.6",
+         "react": "19.2.9",
+-        "react-dom": "19.2.9"
++        "react-dom": "19.2.9",
++        "server-only": "^0.0.1"
+       },
+       "devDependencies": {
+         "@tailwindcss/postcss": "4.3.5",
+@@ -732,6 +735,140 @@
+         "node": ">= 10"
+       }
+     },
++    "node_modules/@supabase/auth-js": {
++      "version": "2.120.1",
++      "resolved": "https://registry.npmjs.org/@supabase/auth-js/-/auth-js-2.120.1.tgz",
++      "integrity": "sha512-2JxJ/DYBORUZIJEaYjjsMqQ9Z8lwD0sok/r9ytrbr6LQ4P2KwQ7mwFYaBrFzX5hdxNu3Lj6ifBNg3ZhfIej/oQ==",
++      "license": "MIT",
++      "dependencies": {
++        "tslib": "2.8.1"
++      },
++      "engines": {
++        "node": ">=22.0.0"
++      }
++    },
++    "node_modules/@supabase/auth-js/node_modules/tslib": {
++      "version": "2.8.1",
++      "resolved": "https://registry.npmjs.org/tslib/-/tslib-2.8.1.tgz",
++      "integrity": "sha512-oJFu94HQb+KVduSUQL7wnpmqnfmLsOA/nAh6b6EH0wCEoK0/mPeXU6c3wKDV83MkOuHPRHtSXKKU99IBazS/2w==",
++      "license": "0BSD"
++    },
++    "node_modules/@supabase/functions-js": {
++      "version": "2.120.1",
++      "resolved": "https://registry.npmjs.org/@supabase/functions-js/-/functions-js-2.120.1.tgz",
++      "integrity": "sha512-2kbHzFA9u3ej7ftMuwgUwF2vpvS9cv7TbkCOyg2wc9YV5GBNK1+TEgJLUBEYzG5ngK2eDrvCLw1t7JqeamTJTA==",
++      "license": "MIT",
++      "dependencies": {
++        "tslib": "2.8.1"
++      },
++      "engines": {
++        "node": ">=22.0.0"
++      }
++    },
++    "node_modules/@supabase/functions-js/node_modules/tslib": {
++      "version": "2.8.1",
++      "resolved": "https://registry.npmjs.org/tslib/-/tslib-2.8.1.tgz",
++      "integrity": "sha512-oJFu94HQb+KVduSUQL7wnpmqnfmLsOA/nAh6b6EH0wCEoK0/mPeXU6c3wKDV83MkOuHPRHtSXKKU99IBazS/2w==",
++      "license": "0BSD"
++    },
++    "node_modules/@supabase/phoenix": {
++      "version": "0.4.5",
++      "resolved": "https://registry.npmjs.org/@supabase/phoenix/-/phoenix-0.4.5.tgz",
++      "integrity": "sha512-aAn9H9ovVyeApKy11OWOrrOGq8DV68yWeH4ud2lN9fzn4aO8Zb5GLL9m1pUg9nLqIcT+ZDfAcsZe0E/nqdv2lw==",
++      "license": "MIT"
++    },
++    "node_modules/@supabase/postgrest-js": {
++      "version": "2.120.1",
++      "resolved": "https://registry.npmjs.org/@supabase/postgrest-js/-/postgrest-js-2.120.1.tgz",
++      "integrity": "sha512-gNnww2GGW1afU7EYnsKjtXaVJCQmQ6Rx759JtuBxRcvEpCU4YLGWzk4TBIVI69VxmHkPrJXlPmTzdc/iYwb/fQ==",
++      "license": "MIT",
++      "dependencies": {
++        "tslib": "2.8.1"
++      },
++      "engines": {
++        "node": ">=22.0.0"
++      }
++    },
++    "node_modules/@supabase/postgrest-js/node_modules/tslib": {
++      "version": "2.8.1",
++      "resolved": "https://registry.npmjs.org/tslib/-/tslib-2.8.1.tgz",
++      "integrity": "sha512-oJFu94HQb+KVduSUQL7wnpmqnfmLsOA/nAh6b6EH0wCEoK0/mPeXU6c3wKDV83MkOuHPRHtSXKKU99IBazS/2w==",
++      "license": "0BSD"
++    },
++    "node_modules/@supabase/realtime-js": {
++      "version": "2.120.1",
++      "resolved": "https://registry.npmjs.org/@supabase/realtime-js/-/realtime-js-2.120.1.tgz",
++      "integrity": "sha512-88ffnjW7wk6Slv/d6YlRQyhXT9RWvUF39DOz/fbrkc7MVe6ZYnqXlYlaA3KMpPeLoAj7suRkqDL8Oth4EZ+f0w==",
++      "license": "MIT",
++      "dependencies": {
++        "@supabase/phoenix": "0.4.5",
++        "tslib": "2.8.1"
++      },
++      "engines": {
++        "node": ">=22.0.0"
++      }
++    },
++    "node_modules/@supabase/realtime-js/node_modules/tslib": {
++      "version": "2.8.1",
++      "resolved": "https://registry.npmjs.org/tslib/-/tslib-2.8.1.tgz",
++      "integrity": "sha512-oJFu94HQb+KVduSUQL7wnpmqnfmLsOA/nAh6b6EH0wCEoK0/mPeXU6c3wKDV83MkOuHPRHtSXKKU99IBazS/2w==",
++      "license": "0BSD"
++    },
++    "node_modules/@supabase/ssr": {
++      "version": "0.12.7",
++      "resolved": "https://registry.npmjs.org/@supabase/ssr/-/ssr-0.12.7.tgz",
++      "integrity": "sha512-wiBtEie1KkRJi9RrZWY3R2imRhX1JY7qMyUCH2z9AUk15gQebNEplM+urbCKamdxaTJLXUU6LlpkJsaxhojCEg==",
++      "license": "MIT",
++      "dependencies": {
++        "cookie": "^1.0.2"
++      },
++      "peerDependencies": {
++        "@supabase/supabase-js": "^2.114.0"
++      }
++    },
++    "node_modules/@supabase/storage-js": {
++      "version": "2.120.1",
++      "resolved": "https://registry.npmjs.org/@supabase/storage-js/-/storage-js-2.120.1.tgz",
++      "integrity": "sha512-4b/uT6Unn563SSbgwgZEPyEjpPaEQWZpcsk6eqIpQB5D7arN2k1472rfIQ5Qj/SkWvX+dqpqoC8W8x9d7NAf9A==",
++      "license": "MIT",
++      "dependencies": {
++        "iceberg-js": "^0.8.1",
++        "tslib": "2.8.1"
++      },
++      "engines": {
++        "node": ">=22.0.0"
++      }
++    },
++    "node_modules/@supabase/storage-js/node_modules/tslib": {
++      "version": "2.8.1",
++      "resolved": "https://registry.npmjs.org/tslib/-/tslib-2.8.1.tgz",
++      "integrity": "sha512-oJFu94HQb+KVduSUQL7wnpmqnfmLsOA/nAh6b6EH0wCEoK0/mPeXU6c3wKDV83MkOuHPRHtSXKKU99IBazS/2w==",
++      "license": "0BSD"
++    },
++    "node_modules/@supabase/supabase-js": {
++      "version": "2.120.1",
++      "resolved": "https://registry.npmjs.org/@supabase/supabase-js/-/supabase-js-2.120.1.tgz",
++      "integrity": "sha512-l1a9R/CWyEzjoxhEiYOr80RnX2znPHOZBJetxDjOV/CqJx+O0KPLXY9plsahFL7rs0OgNYQB4gOfijDAL7x9QQ==",
++      "license": "MIT",
++      "dependencies": {
++        "@supabase/auth-js": "2.120.1",
++        "@supabase/functions-js": "2.120.1",
++        "@supabase/postgrest-js": "2.120.1",
++        "@supabase/realtime-js": "2.120.1",
++        "@supabase/storage-js": "2.120.1"
++      },
++      "engines": {
++        "node": ">=22.0.0"
++      },
++      "peerDependencies": {
++        "@opentelemetry/api": ">=1.0.0"
++      },
++      "peerDependenciesMeta": {
++        "@opentelemetry/api": {
++          "optional": true
++        }
++      }
++    },
+     "node_modules/@swc/helpers": {
+       "version": "0.5.23",
+       "resolved": "https://registry.npmjs.org/@swc/helpers/-/helpers-0.5.23.tgz",
+@@ -1163,6 +1300,19 @@
+       "integrity": "sha512-IV3Ou0jSMzZrd3pZ48nLkT9DA7Ag1pnPzaiQhpW7c3RbcqqzvzzVu+L8gfqMp/8IM2MQtSiqaCxrrcfu8I8rMA==",
+       "license": "MIT"
+     },
++    "node_modules/cookie": {
++      "version": "1.1.1",
++      "resolved": "https://registry.npmjs.org/cookie/-/cookie-1.1.1.tgz",
++      "integrity": "sha512-ei8Aos7ja0weRpFzJnEA9UHJ/7XQmqglbRwnf2ATjcB9Wq874VKH9kfjjirM6UhU2/E5fFYadylyhFldcqSidQ==",
++      "license": "MIT",
++      "engines": {
++        "node": ">=18"
++      },
++      "funding": {
++        "type": "opencollective",
++        "url": "https://opencollective.com/express"
++      }
++    },
+     "node_modules/csstype": {
+       "version": "3.2.4",
+       "resolved": "https://registry.npmjs.org/csstype/-/csstype-3.2.4.tgz",
+@@ -1201,6 +1351,15 @@
+       "dev": true,
+       "license": "BlueOak-1.0.0"
+     },
++    "node_modules/iceberg-js": {
++      "version": "0.8.1",
++      "resolved": "https://registry.npmjs.org/iceberg-js/-/iceberg-js-0.8.1.tgz",
++      "integrity": "sha512-1dhVQZXhcHje7798IVM+xoo/1ZdVfzOMIc8/rgVSijRK38EDqOJoGula9N/8ZI5RD8QTxNQtK/Gozpr+qUqRRA==",
++      "license": "MIT",
++      "engines": {
++        "node": ">=20.0.0"
++      }
++    },
+     "node_modules/jiti": {
+       "version": "2.7.0",
+       "resolved": "https://registry.npmjs.org/jiti/-/jiti-2.7.0.tgz",
+@@ -1677,6 +1836,12 @@
+         "node": ">=10"
+       }
+     },
++    "node_modules/server-only": {
++      "version": "0.0.1",
++      "resolved": "https://registry.npmjs.org/server-only/-/server-only-0.0.1.tgz",
++      "integrity": "sha512-qepMx2JxAa5jjfzxG79yPPq+8BuFToHd1hm7kI+Z4zAq1ftQiP7HcxMhDDItrbtwVeLg/cY2JnKnrcFkmiswNA==",
++      "license": "MIT"
++    },
+     "node_modules/sharp": {
+       "version": "0.35.6",
+       "resolved": "https://registry.npmjs.org/sharp/-/sharp-0.35.6.tgz",
+diff --git a/package.json b/package.json
+index bae1298..31cc4c6 100644
+--- a/package.json
++++ b/package.json
+@@ -9,11 +9,14 @@
+     "lint": "tsc --noEmit"
+   },
+   "dependencies": {
++    "@supabase/ssr": "^0.12.7",
++    "@supabase/supabase-js": "^2.120.1",
+     "leaflet": "1.9.4",
+     "lucide-react": "1.69.0",
+     "next": "16.4.6",
+     "react": "19.2.9",
+-    "react-dom": "19.2.9"
++    "react-dom": "19.2.9",
++    "server-only": "^0.0.1"
+   },
+   "devDependencies": {
+     "@tailwindcss/postcss": "4.3.5",
+diff --git a/proxy.ts b/proxy.ts
+new file mode 100644
+index 0000000..18a982a
+--- /dev/null
++++ b/proxy.ts
+@@ -0,0 +1,42 @@
++import { createServerClient } from "@supabase/ssr";
++import { NextResponse, type NextRequest } from "next/server";
++import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, supabaseEnabled } from "@/lib/supabase/config";
++
++/**
++ * Runs before each page: keeps the Supabase sign-in fresh and sends signed-out
++ * visitors to /login. Which section a user may open (field, office, admin) is
++ * checked in the app shell, and every read and write is checked again by the
++ * database's security rules.
++ */
++export async function proxy(request: NextRequest) {
++  if (!supabaseEnabled) return NextResponse.next();
++
++  let response = NextResponse.next({ request });
++  const supabase = createServerClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
++    cookies: {
++      getAll: () => request.cookies.getAll(),
++      setAll: (list) => {
++        list.forEach(({ name, value }) => request.cookies.set(name, value));
++        response = NextResponse.next({ request });
++        list.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
++      },
++    },
++  });
++
++  const { data } = await supabase.auth.getClaims();
++  const signedIn = Boolean(data?.claims?.sub);
++  const path = request.nextUrl.pathname;
++
++  if (!signedIn && path !== "/login") {
++    const url = request.nextUrl.clone();
++    url.pathname = "/login";
++    url.search = "";
++    return NextResponse.redirect(url);
++  }
++  return response;
++}
++
++export const config = {
++  // Everything except Next.js files, icons and the web manifest.
++  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon|apple-icon|manifest.webmanifest|.*\\.(?:png|svg|ico|webmanifest)$).*)"],
++};
+diff --git a/supabase/README.md b/supabase/README.md
+index 5a5843d..34aa399 100644
+--- a/supabase/README.md
++++ b/supabase/README.md
+@@ -24,6 +24,18 @@ Later changes to the database will come as new files, `migrations/0002_….sql`
+    - Tick **Auto Confirm User**.
+ 6. **Make them an admin.** Open `first-admin.sql`, put in the same mobile number (twice) and their name, then run it in the SQL Editor.
+ 
++## Connect the app
++
++1. In Supabase, open **Project Settings** → **API Keys** (or **API**). Copy:
++   - the **Project URL** (on the Data API or General page, e.g. `https://abcd.supabase.co`)
++   - the **Publishable key** (`sb_publishable_…`), or the legacy **anon** key
++   - the **Secret key** (`sb_secret_…`), or the legacy **service_role** key. Keep this one private.
++2. On your laptop, copy `.env.local.example` to `.env.local` in the project folder and fill in the three values. `.env.local` is never committed.
++3. Restart `npm run dev`.
++4. **Vercel:** go to the project → **Settings** → **Environment Variables**, add the same three, then **Redeploy**.
++
++Without `.env.local`, the app runs on the built-in sample data, as before.
++
+ ## How it works
+ 
+ - Staff sign in with their **mobile number and password**. The app turns the mobile number into a hidden email (`9847000001@netdesk.app`), so no SMS service is needed.

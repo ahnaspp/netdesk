@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Copy, RefreshCw } from "lucide-react";
-import { getAreas } from "@/lib/data/office";
+import { listAreas } from "@/lib/data/admin";
 import type { StaffInput } from "@/lib/data/admin";
 import { roleLabel } from "@/lib/format";
 import type { Area, Role } from "@/lib/types";
@@ -92,7 +92,7 @@ export function StaffForm({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    getAreas().then(setAreas);
+    listAreas().then(setAreas);
     if (withPassword) setPassword(generatePassword());
   }, [withPassword]);
 

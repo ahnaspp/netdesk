@@ -7,6 +7,7 @@ import { BookUser, BriefcaseBusiness, ClipboardList, Settings2, SquarePen, UserR
 import { APP_NAME } from "@/lib/config";
 import { listTickets } from "@/lib/data/office";
 import { dateKeyFromToday } from "@/lib/format";
+import { SessionGuard } from "@/components/SessionGuard";
 
 export type Section = "field" | "office" | "admin";
 
@@ -58,6 +59,14 @@ async function loadBadges(section: Section): Promise<Record<string, number>> {
 const isDetailRoute = (path: string) => /^\/field\/tickets\/[^/]+/.test(path);
 
 export function AppShell({ section, children }: { section: Section; children: React.ReactNode }) {
+  return (
+    <SessionGuard section={section}>
+      <Shell section={section}>{children}</Shell>
+    </SessionGuard>
+  );
+}
+
+function Shell({ section, children }: { section: Section; children: React.ReactNode }) {
   const pathname = usePathname();
   const items = NAV[section];
   const [badges, setBadges] = useState<Record<string, number>>({});

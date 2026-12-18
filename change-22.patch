@@ -1,0 +1,50 @@
+diff --git a/supabase/README.md b/supabase/README.md
+index 34aa399..e93185d 100644
+--- a/supabase/README.md
++++ b/supabase/README.md
+@@ -3,6 +3,7 @@
+ | File | What it is | Run |
+ |---|---|---|
+ | `migrations/0001_init.sql` | Tables, security rules and functions | Once, first |
++| `migrations/0002_grants.sql` | Lets the app use the tables (newer Supabase projects need this) | Once, after 0001 |
+ | `seed.sql` | Areas (with exchange locations), plans, items, complaint types | Once, second |
+ | `first-admin.sql` | Links the first admin's sign-in to a staff record | Once, third (after editing) |
+ 
+@@ -13,7 +14,7 @@ Later changes to the database will come as new files, `migrations/0002_….sql`
+ 1. **Create the project.** On supabase.com, click **New project**.
+    - Region: **South Asia (Mumbai)**.
+    - Save the database password somewhere safe.
+-2. **Run the schema.** Go to **SQL Editor** → **New query**, paste all of `migrations/0001_init.sql`, and click **Run**. It should say "Success. No rows returned".
++2. **Run the schema.** Go to **SQL Editor** → **New query**, paste all of `migrations/0001_init.sql`, and click **Run**. It should say "Success. No rows returned". Do the same with `migrations/0002_grants.sql`.
+ 3. **Run the settings.** In a new query, paste `seed.sql` and click **Run**.
+ 4. **Turn off public sign-ups**, so only admins can create accounts. Go to **Authentication** → **Sign In / Providers**:
+    - Under **Email**, turn off **Allow new users to sign up**.
+diff --git a/supabase/migrations/0002_grants.sql b/supabase/migrations/0002_grants.sql
+new file mode 100644
+index 0000000..b418390
+--- /dev/null
++++ b/supabase/migrations/0002_grants.sql
+@@ -0,0 +1,23 @@
++-- NetDesk: table access for the app. Run once, after 0001_init.sql.
++--
++-- Newer Supabase projects don't give signed-in users access to new tables
++-- automatically, so the app got "permission denied for table staff". This
++-- grants exactly what the app needs. Row level security (in 0001) still
++-- decides which rows each person can see or change.
++
++grant usage on schema public to authenticated, service_role;
++
++-- Signed-in staff: read everything (RLS filters rows) ...
++grant select on all tables in schema public to authenticated;
++-- ... and write directly only to settings and customers. Jobs, visits and
++-- attendance change only through the functions in 0001.
++grant insert, update, delete on areas, plans, items, issue_types, customers to authenticated;
++
++-- The server (secret key), used to create staff sign-ins.
++grant all on all tables in schema public to service_role;
++grant execute on all functions in schema public to service_role;
++
++-- Functions: signed-in users may call them (internal helpers excluded).
++grant execute on all functions in schema public to authenticated;
++revoke execute on function add_job_items(uuid, jsonb) from authenticated;
++revoke execute on function check_in_area(uuid, double precision, double precision, double precision) from authenticated;

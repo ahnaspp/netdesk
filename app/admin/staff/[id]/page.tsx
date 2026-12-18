@@ -4,7 +4,7 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, KeyRound, UserCheck, UserX } from "lucide-react";
 import { getStaff, resetPassword, setStaffActive, updateStaff, type StaffRow } from "@/lib/data/admin";
-import { DEMO_USERS } from "@/lib/data/mock-data";
+import { getCurrentUser } from "@/lib/data/shared";
 import { roleLabel } from "@/lib/format";
 import { PageHeader } from "@/components/PageHeader";
 import { StaffForm, PasswordField, generatePassword } from "@/components/StaffForm";
@@ -24,8 +24,12 @@ export default function EditStaffPage() {
   const [error, setError] = useState<string | null>(null);
   // Field staff open on their tickets; everyone else only has details.
   const [tab, setTab] = useState<"tickets" | "attendance" | "details">("tickets");
-  // Later this comes from the Supabase session.
-  const isMe = id === DEMO_USERS.admin;
+  // The signed-in admin, who can't deactivate themselves or drop their admin role.
+  const [myId, setMyId] = useState<string | null>(null);
+  useEffect(() => {
+    getCurrentUser("admin").then((u) => setMyId(u.id));
+  }, []);
+  const isMe = id === myId;
 
   const load = useCallback(async () => setStaff(await getStaff(id)), [id]);
   useEffect(() => {

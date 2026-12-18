@@ -1,12 +1,13 @@
 // Data access for the admin screens. Same rule as the other files in
 // lib/data: pages only call these functions.
 //
-// IMPORTANT for the Supabase version: creating, deactivating and resetting
-// passwords for staff must run on the server (a Route Handler or Server
-// Action) with the service role key and supabase.auth.admin.* functions.
-// Never call those from the browser, and never expose the service role key.
+// With Supabase set up, staff and settings come from lib/data/live/admin.ts.
+// Creating sign-ins and changing passwords run as server actions with the
+// secret key (app/admin/staff/actions.ts); the key never reaches the browser.
 
 import * as db from "@/lib/data/mock-data";
+import * as live from "@/lib/data/live/admin";
+import { supabaseEnabled } from "@/lib/supabase/config";
 import { attendanceState, delay, newId, profile, summarise, todayKey, type StaffProfile } from "@/lib/data/shared";
 import type { Area, Attendance, IssueType, Item, ItemUnit, LatLng, Plan, Role, TicketSummary } from "@/lib/types";
 
@@ -82,6 +83,7 @@ function validateStaff(input: StaffInput, editingId?: string) {
 // Staff ---------------------------------------------------------------------
 
 export async function listStaff(): Promise<StaffRow[]> {
+  if (supabaseEnabled) return live.listStaff();
   await delay();
   return db.staff
     .map((s) => row(s.id))
@@ -89,18 +91,15 @@ export async function listStaff(): Promise<StaffRow[]> {
 }
 
 export async function getStaff(id: string): Promise<StaffRow | null> {
+  if (supabaseEnabled) return live.getStaff(id);
   await delay(150);
   const s = db.staff.find((x) => x.id === id);
   return s ? row(s.id) : null;
 }
 
-/**
- * Creates a staff login. In the Supabase version this calls a server route
- * that runs auth.admin.createUser({ phone: "+91" + phone, password,
- * phone_confirm: true }) so they can sign in with mobile number and password
- * without any SMS, then inserts the profiles row with the role and area.
- */
+/** Creates a staff sign-in (mobile number and password) and their staff record. */
 export async function createStaff(input: StaffInput & { password: string }): Promise<string> {
+  if (supabaseEnabled) return live.createStaff(input);
   await delay(400);
   validateStaff(input);
   if (input.password.length < 8) throw new Error("The password needs at least 8 characters.");
@@ -119,6 +118,7 @@ export async function createStaff(input: StaffInput & { password: string }): Pro
 }
 
 export async function updateStaff(id: string, input: StaffInput): Promise<void> {
+  if (supabaseEnabled) return live.updateStaff(id, input);
   await delay(300);
   const s = db.staff.find((x) => x.id === id);
   if (!s) throw new Error("Staff member not found.");
@@ -139,9 +139,9 @@ export async function updateStaff(id: string, input: StaffInput): Promise<void> 
 /**
  * Deactivating stops the person from signing in but keeps their name on old
  * tickets and visits. Tickets they haven't started go back to Unassigned.
- * Supabase version: auth.admin.updateUserById(id, { ban_duration: "876000h" }).
  */
 export async function setStaffActive(id: string, active: boolean): Promise<{ unassigned: number }> {
+  if (supabaseEnabled) return live.setStaffActive(id, active);
   await delay(300);
   const s = db.staff.find((x) => x.id === id);
   if (!s) throw new Error("Staff member not found.");
@@ -162,8 +162,9 @@ export async function setStaffActive(id: string, active: boolean): Promise<{ una
   return { unassigned };
 }
 
-/** Supabase version: a server route that calls auth.admin.updateUserById(id, { password }). */
+/** Sets a new password for a staff member. */
 export async function resetPassword(id: string, password: string): Promise<void> {
+  if (supabaseEnabled) return live.resetPassword(id, password);
   await delay(300);
   if (!db.staff.some((x) => x.id === id)) throw new Error("Staff member not found.");
   if (password.length < 8) throw new Error("The password needs at least 8 characters.");
@@ -187,6 +188,7 @@ export async function getStaffTickets(staffId: string): Promise<TicketSummary[]>
 export type AreaRow = Area & { customers: number; fieldStaff: number };
 
 export async function listAreas(): Promise<AreaRow[]> {
+  if (supabaseEnabled) return live.listAreas();
   await delay(150);
   return db.areas
     .map((a) => ({
@@ -201,6 +203,7 @@ export async function saveArea(
   id: string | null,
   input: { name: string; exchange: LatLng | null; rangeKm: number },
 ): Promise<void> {
+  if (supabaseEnabled) return live.saveArea(id, input);
   await delay(250);
   if (!clean(input.name)) throw new Error("Enter the area name.");
   if (db.areas.some((a) => sameName(a.name, input.name) && a.id !== id)) throw new Error("This area already exists.");
@@ -214,6 +217,7 @@ export async function saveArea(
 
 /** Areas can only be deleted while no customer or staff member uses them. */
 export async function deleteArea(id: string): Promise<void> {
+  if (supabaseEnabled) return live.deleteArea(id);
   await delay(250);
   if (db.customers.some((c) => c.areaId === id) || db.staff.some((s) => s.areaId === id)) {
     throw new Error("Customers or staff are linked to this area, so it can't be deleted. Rename it instead.");
@@ -225,6 +229,7 @@ export async function deleteArea(id: string): Promise<void> {
 // Items ---------------------------------------------------------------------
 
 export async function listItems(): Promise<Item[]> {
+  if (supabaseEnabled) return live.listItems();
   await delay(150);
   return [...db.items].sort((a, b) => Number(b.isActive) - Number(a.isActive));
 }
@@ -233,6 +238,7 @@ export async function saveItem(
   id: string | null,
   input: { name: string; unit: ItemUnit; isActive: boolean },
 ): Promise<void> {
+  if (supabaseEnabled) return live.saveItem(id, input);
   await delay(250);
   if (!clean(input.name)) throw new Error("Enter the item name.");
   if (db.items.some((i) => sameName(i.name, input.name) && i.id !== id)) throw new Error("This item already exists.");
@@ -249,11 +255,13 @@ export async function saveItem(
 // Complaint types -----------------------------------------------------------
 
 export async function listIssueTypes(): Promise<IssueType[]> {
+  if (supabaseEnabled) return live.listIssueTypes();
   await delay(150);
   return [...db.issueTypes].sort((a, b) => Number(b.isActive) - Number(a.isActive));
 }
 
 export async function saveIssueType(id: string | null, input: { name: string; isActive: boolean }): Promise<void> {
+  if (supabaseEnabled) return live.saveIssueType(id, input);
   await delay(250);
   if (!clean(input.name)) throw new Error("Enter the complaint type.");
   if (db.issueTypes.some((i) => sameName(i.name, input.name) && i.id !== id)) {
@@ -266,11 +274,13 @@ export async function saveIssueType(id: string | null, input: { name: string; is
 // Plans ---------------------------------------------------------------------
 
 export async function listPlans(): Promise<Plan[]> {
+  if (supabaseEnabled) return live.listPlans();
   await delay(150);
   return [...db.plans].sort((a, b) => Number(b.isActive) - Number(a.isActive));
 }
 
 export async function savePlan(id: string | null, input: { name: string; isActive: boolean }): Promise<void> {
+  if (supabaseEnabled) return live.savePlan(id, input);
   await delay(250);
   if (!clean(input.name)) throw new Error("Enter the plan name.");
   if (db.plans.some((p) => sameName(p.name, input.name) && p.id !== id)) throw new Error("This plan already exists.");
