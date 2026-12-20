@@ -347,19 +347,27 @@ const toRow = (a: Attendance): AttendanceRow => ({
  * isn't absent until it's over.
  */
 export async function getAttendanceMonth(staffId: string, year: number, month: number): Promise<AttendanceMonth> {
+  if (supabaseEnabled) return live.getAttendanceMonth(staffId, year, month);
   await delay(200);
-  const today = todayKey();
   const person = db.staff.find((s) => s.id === staffId);
+  const prefix = `${year}-${String(month).padStart(2, "0")}-`;
+  const rows = db.attendance.filter((a) => a.staffId === staffId && a.date.startsWith(prefix)).map(toRow);
+  return buildMonth(rows, person?.createdAt ?? new Date().toISOString(), year, month);
+}
+
+/**
+ * Lays out a month from its attendance records: a status for each day, and
+ * the totals. Shared by the sample-data and Supabase versions.
+ */
+export function buildMonth(rows: AttendanceRow[], createdAt: string, year: number, month: number): AttendanceMonth {
+  const today = todayKey();
   const pad = (n: number) => n.toString().padStart(2, "0");
-  const added = person ? new Date(person.createdAt) : new Date();
+  const added = new Date(createdAt);
   const startKey = `${added.getFullYear()}-${pad(added.getMonth() + 1)}-${pad(added.getDate())}`;
   const count = new Date(year, month, 0).getDate();
-
-  const records: Record<string, AttendanceRow> = {};
   const prefix = `${year}-${pad(month)}-`;
-  for (const a of db.attendance) {
-    if (a.staffId === staffId && a.date.startsWith(prefix)) records[a.date] = toRow(a);
-  }
+  const records: Record<string, AttendanceRow> = {};
+  for (const r of rows) records[r.date] = r;
 
   const stats = { worked: 0, absent: 0, missedOffline: 0 };
   const days = Array.from({ length: count }, (_, i) => {
@@ -400,6 +408,7 @@ export function lastActivity(a: Attendance): string | null {
  * it and when. No location.
  */
 export async function markOffline(attendanceId: string, time: string): Promise<void> {
+  if (supabaseEnabled) return live.markOffline(attendanceId, time);
   await delay(300);
   const a = db.attendance.find((x) => x.id === attendanceId);
   if (!a) throw new Error("Attendance not found.");

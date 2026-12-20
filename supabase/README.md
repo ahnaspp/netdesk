@@ -37,7 +37,7 @@ Later changes to the database will come as new files, `migrations/0002_….sql` 
 
 Without `.env.local`, the app runs on the built-in sample data, as before.
 
-**What uses Supabase so far:** sign-in, staff, settings, customers, jobs and enquiries (office and admin screens), and office staff attendance. Still on sample data: the field staff screens and the admin attendance calendar.
+With `.env.local` set, **everything** uses Supabase: sign-in, staff, settings, customers, jobs and enquiries, field staff visits, and attendance.
 
 ## How it works
 

@@ -3,8 +3,28 @@
 // Supabase is set up.
 
 import { createStaffAction, resetPasswordAction, updateStaffAction } from "@/app/admin/staff/actions";
-import type { AreaRow, AttendanceStatus, StaffInput, StaffRow } from "@/lib/data/admin";
-import { JOB_SELECT, STAFF_COLUMNS, toArea, toIssueType, toItem, toPlan, toStaff, toSummary } from "@/lib/data/live/map";
+import {
+  buildMonth,
+  type AreaRow,
+  type AttendanceMonth,
+  type AttendanceRow,
+  type AttendanceStatus,
+  type DayEvent,
+  type StaffInput,
+  type StaffRow,
+} from "@/lib/data/admin";
+import { toAttendance } from "@/lib/data/live/office";
+import {
+  JOB_SELECT,
+  STAFF_COLUMNS,
+  toArea,
+  toIssueType,
+  toItem,
+  toPlan,
+  toStaff,
+  toSummary,
+  toWorkLog,
+} from "@/lib/data/live/map";
 import { toDateKey } from "@/lib/format";
 import { must, supabase } from "@/lib/supabase/client";
 import type { IssueType, Item, ItemUnit, LatLng, Plan, TicketSummary } from "@/lib/types";
@@ -21,7 +41,9 @@ export async function listStaff(): Promise<StaffRow[]> {
     must(sb.from("staff").select(STAFF_COLUMNS)),
     must(sb.from("jobs").select("assigned_to").in("status", OPEN).not("assigned_to", "is", null)),
     must(sb.from("work_logs").select("staff_id").is("end_time", null)),
-    must(sb.from("attendance").select("staff_id, date, online_at, offline_at").or(`date.eq.${today},offline_at.is.null`)),
+    must(
+      sb.from("attendance").select("staff_id, date, online_at, offline_at").or(`date.eq.${today},offline_at.is.null`),
+    ),
   ]);
   return staff
     .map((r) => {
@@ -36,8 +58,7 @@ export async function listStaff(): Promise<StaffRow[]> {
         ...s,
         openTickets: jobs.filter((j) => j.assigned_to === s.id).length,
         workingNow: onsite.some((w) => w.staff_id === s.id),
-        attendance:
-          s.role === "admin" ? null : { status, onlineAt: status === "online" ? todayRec!.online_at : null },
+        attendance: s.role === "admin" ? null : { status, onlineAt: status === "online" ? todayRec!.online_at : null },
       };
     })
     .sort((a, b) => Number(b.isActive) - Number(a.isActive) || a.fullName.localeCompare(b.fullName));
@@ -126,7 +147,12 @@ export async function saveItem(id: string | null, input: { name: string; unit: I
   const sb = supabase();
   const values = { name: clean(input.name), unit: input.unit };
   await must(
-    id ? sb.from("items").update({ ...values, is_active: input.isActive }).eq("id", id) : sb.from("items").insert(values),
+    id
+      ? sb
+          .from("items")
+          .update({ ...values, is_active: input.isActive })
+          .eq("id", id)
+      : sb.from("items").insert(values),
   );
 }
 
@@ -139,7 +165,10 @@ export async function saveIssueType(id: string | null, input: { name: string; is
   const sb = supabase();
   await must(
     id
-      ? sb.from("issue_types").update({ name: clean(input.name), is_active: input.isActive }).eq("id", id)
+      ? sb
+          .from("issue_types")
+          .update({ name: clean(input.name), is_active: input.isActive })
+          .eq("id", id)
       : sb.from("issue_types").insert({ name: clean(input.name) }),
   );
 }
@@ -153,7 +182,81 @@ export async function savePlan(id: string | null, input: { name: string; isActiv
   const sb = supabase();
   await must(
     id
-      ? sb.from("plans").update({ name: clean(input.name), is_active: input.isActive }).eq("id", id)
+      ? sb
+          .from("plans")
+          .update({ name: clean(input.name), is_active: input.isActive })
+          .eq("id", id)
       : sb.from("plans").insert({ name: clean(input.name) }),
   );
+}
+
+// Attendance ----------------------------------------------------------------
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type Row = Record<string, any>;
+
+/**
+ * One staff member's attendance for a month (month is 1–12), with each day's
+ * timeline: started, each job visit (onsite and finished), ended.
+ */
+export async function getAttendanceMonth(staffId: string, year: number, month: number): Promise<AttendanceMonth> {
+  const sb = supabase();
+  const pad = (n: number) => n.toString().padStart(2, "0");
+  const first = `${year}-${pad(month)}-01`;
+  const last = `${year}-${pad(month)}-${pad(new Date(year, month, 0).getDate())}`;
+  // Visits can run a little past midnight at either end, so take a day more.
+  const from = new Date(year, month - 1, 0).toISOString();
+  const to = new Date(year, month, 2).toISOString();
+
+  const [person, days, visits] = await Promise.all([
+    must(sb.from("staff").select("created_at").eq("id", staffId).single()),
+    must(
+      sb
+        .from("attendance")
+        .select("*, ender:staff!attendance_offline_by_fkey(full_name)")
+        .eq("staff_id", staffId)
+        .gte("date", first)
+        .lte("date", last),
+    ),
+    must(
+      sb
+        .from("work_logs")
+        .select("*, job:jobs(job_no, customer:customers(name))")
+        .eq("staff_id", staffId)
+        .gte("start_time", from)
+        .lte("start_time", to),
+    ),
+  ]);
+
+  const rows: AttendanceRow[] = (days as Row[]).map((d) => {
+    const a = toAttendance(d);
+    const end = a.offlineAt ?? new Date().toISOString();
+    const events: DayEvent[] = [{ kind: "online", at: a.onlineAt, location: a.onlineLocation }];
+    for (const v of visits as Row[]) {
+      const w = toWorkLog(v);
+      if (w.startTime < a.onlineAt || w.startTime > end) continue;
+      const job = { ticketId: w.ticketId, ticketNo: v.job?.job_no, customerName: v.job?.customer?.name };
+      events.push({ kind: "onsite", at: w.startTime, location: w.start, ...job });
+      if (w.endTime) events.push({ kind: "finished", at: w.endTime, location: w.end, outcome: w.outcome, ...job });
+    }
+    if (a.offlineAt) events.push({ kind: "offline", at: a.offlineAt, location: a.offlineLocation });
+    return {
+      ...a,
+      offlineByName: d.ender?.full_name ?? null,
+      byAdmin: Boolean(a.offlineBy && a.offlineBy !== a.staffId),
+      events: events.sort((x, y) => x.at.localeCompare(y.at)),
+    };
+  });
+  return buildMonth(rows, person.created_at, year, month);
+}
+
+/** Admin ends a forgotten day at the time they really stopped ("HH:MM", that day). */
+export async function markOffline(attendanceId: string, time: string): Promise<void> {
+  const sb = supabase();
+  const m = /^(\d{1,2}):(\d{2})$/.exec(time);
+  if (!m) throw new Error("Enter the time they stopped.");
+  const a = await must(sb.from("attendance").select("date").eq("id", attendanceId).single());
+  const [y, mo, d] = (a.date as string).split("-").map(Number);
+  const ended = new Date(y, mo - 1, d, Number(m[1]), Number(m[2]));
+  await must(sb.rpc("admin_end_day", { p_attendance_id: attendanceId, p_ended_at: ended.toISOString() }));
 }
