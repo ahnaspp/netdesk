@@ -37,6 +37,8 @@ Later changes to the database will come as new files, `migrations/0002_….sql` 
 
 Without `.env.local`, the app runs on the built-in sample data, as before.
 
+**What uses Supabase so far:** sign-in, staff, settings, customers, jobs and enquiries (office and admin screens), and office staff attendance. Still on sample data: the field staff screens and the admin attendance calendar.
+
 ## How it works
 
 - Staff sign in with their **mobile number and password**. The app turns the mobile number into a hidden email (`9847000001@netdesk.app`), so no SMS service is needed.

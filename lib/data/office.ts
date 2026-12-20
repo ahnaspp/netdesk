@@ -1,11 +1,11 @@
 // Data access for the office staff screens (admins use these too). Same rule
-// as field.ts: pages only call these functions, so switching to Supabase
-// changes this file only.
-//
-// "Who did it" (createdBy, follow-up authors, item corrections) is the demo
-// office user here; with Supabase it comes from the signed-in user.
+// as field.ts: pages only call these functions. With Supabase set up, each
+// one calls its version in lib/data/live/office.ts; otherwise it runs on the
+// sample data below.
 
 import * as db from "@/lib/data/mock-data";
+import * as live from "@/lib/data/live/office";
+import { supabaseEnabled } from "@/lib/supabase/config";
 import {
   addTicketItems,
   attendanceState,
@@ -79,6 +79,7 @@ function customerRow(c: Customer): CustomerRow {
 
 /** Finds customers by landline ID, mobile or name. */
 export async function searchCustomers(query: string): Promise<CustomerRow[]> {
+  if (supabaseEnabled) return live.searchCustomers(query);
   await delay(200);
   const q = query.trim().toLowerCase();
   const qd = digits(q);
@@ -99,11 +100,13 @@ export async function searchCustomers(query: string): Promise<CustomerRow[]> {
  * time instead of loading them all.
  */
 export async function listCustomers(): Promise<CustomerRow[]> {
+  if (supabaseEnabled) return live.listCustomers();
   await delay(200);
   return db.customers.map(customerRow).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export async function getCustomer(id: string): Promise<(CustomerRow & { tickets: OfficeTicket[] }) | null> {
+  if (supabaseEnabled) return live.getCustomer(id);
   await delay(200);
   const c = db.customers.find((x) => x.id === id);
   if (!c) return null;
@@ -141,6 +144,7 @@ function cleanCustomer(input: CustomerInput, editingId?: string): CustomerInput 
 }
 
 export async function createCustomer(input: CustomerInput): Promise<Customer> {
+  if (supabaseEnabled) return live.createCustomer(input);
   await delay(300);
   const customer: Customer = { id: newId("c"), ...cleanCustomer(input), opticalPower: null, opticalPowerAt: null };
   db.customers.push(customer);
@@ -149,6 +153,7 @@ export async function createCustomer(input: CustomerInput): Promise<Customer> {
 
 /** Updates a customer. A landline ID can be added once; after that it can't change. */
 export async function updateCustomer(id: string, input: CustomerInput): Promise<void> {
+  if (supabaseEnabled) return live.updateCustomer(id, input);
   await delay(300);
   const c = db.customers.find((x) => x.id === id);
   if (!c) throw new Error("Customer not found.");
@@ -158,6 +163,7 @@ export async function updateCustomer(id: string, input: CustomerInput): Promise<
 
 /** Only customers with no tickets can be deleted, so ticket history stays complete. */
 export async function deleteCustomer(id: string): Promise<void> {
+  if (supabaseEnabled) return live.deleteCustomer(id);
   await delay(300);
   if (db.tickets.some((t) => t.customerId === id)) {
     throw new Error("Customers with jobs can't be deleted.");
@@ -168,6 +174,7 @@ export async function deleteCustomer(id: string): Promise<void> {
 
 /** Tickets still open for a customer, to warn about duplicates. */
 export async function getOpenTicketsForCustomer(customerId: string): Promise<OfficeTicket[]> {
+  if (supabaseEnabled) return live.getOpenTicketsForCustomer(customerId);
   await delay(150);
   return db.tickets
     .filter((t) => t.customerId === customerId && OPEN_STATUSES.includes(t.status))
@@ -177,27 +184,32 @@ export async function getOpenTicketsForCustomer(customerId: string): Promise<Off
 // Lookups -------------------------------------------------------------------
 
 export async function getAreas(): Promise<Area[]> {
+  if (supabaseEnabled) return live.getAreas();
   await delay(50);
   return db.areas;
 }
 
 export async function getIssueTypes(): Promise<IssueType[]> {
+  if (supabaseEnabled) return live.getIssueTypes();
   await delay(50);
   return db.issueTypes.filter((i) => i.isActive);
 }
 
 export async function getPlans(): Promise<Plan[]> {
+  if (supabaseEnabled) return live.getPlans();
   await delay(50);
   return db.plans.filter((p) => p.isActive);
 }
 
 export async function getItems(): Promise<Item[]> {
+  if (supabaseEnabled) return live.getItems();
   await delay(50);
   return db.items.filter((i) => i.isActive);
 }
 
 /** Active field staff with their current workload, area staff first. */
 export async function getFieldStaff(areaId?: string): Promise<FieldStaffOption[]> {
+  if (supabaseEnabled) return live.getFieldStaff(areaId);
   await delay(150);
   return db.staff
     .filter((s) => s.role === "field_staff" && s.isActive)
@@ -218,6 +230,7 @@ export async function getFieldStaff(areaId?: string): Promise<FieldStaffOption[]
 // Tickets -------------------------------------------------------------------
 
 export async function listTickets(): Promise<OfficeTicket[]> {
+  if (supabaseEnabled) return live.listTickets();
   await delay();
   return db.tickets
     .map((t) => withAssignee(summarise(t.id)))
@@ -228,6 +241,7 @@ const nameOf = (staffId: string | null) =>
   staffId ? (db.staff.find((s) => s.id === staffId)?.fullName ?? "Unknown") : null;
 
 export async function getOfficeTicket(id: string): Promise<OfficeTicketDetail | null> {
+  if (supabaseEnabled) return live.getOfficeTicket(id);
   await delay();
   const t = db.tickets.find((x) => x.id === id);
   if (!t) return null;
@@ -276,6 +290,7 @@ function addNote(ticketId: string, kind: EnquiryNote["kind"], note: string, next
 }
 
 export async function createTicket(input: NewTicketInput): Promise<Ticket> {
+  if (supabaseEnabled) return live.createTicket(input);
   await delay(400);
   const description = input.description.trim();
   if (!description && input.type !== "installation") {
@@ -335,6 +350,7 @@ export async function createTicket(input: NewTicketInput): Promise<Ticket> {
 
 /** Assigns or reassigns a field job that isn't onsite or closed. A revisit stays a revisit. */
 export async function assignTicket(id: string, staffId: string): Promise<void> {
+  if (supabaseEnabled) return live.assignTicket(id, staffId);
   await delay();
   const t = db.tickets.find((x) => x.id === id);
   if (!t) throw new Error("Ticket not found");
@@ -347,6 +363,7 @@ export async function assignTicket(id: string, staffId: string): Promise<void> {
 
 /** Changes the visit date, e.g. when the customer asks to reschedule. */
 export async function updateVisitDate(id: string, visitDate: string): Promise<void> {
+  if (supabaseEnabled) return live.updateVisitDate(id, visitDate);
   await delay();
   const t = db.tickets.find((x) => x.id === id);
   if (!t) throw new Error("Ticket not found");
@@ -365,6 +382,7 @@ const openEnquiry = (id: string) => {
 
 /** Records a follow-up call and sets the next follow-up date. */
 export async function addFollowUp(id: string, note: string, nextDate: string): Promise<void> {
+  if (supabaseEnabled) return live.addFollowUp(id, note, nextDate);
   await delay();
   const t = openEnquiry(id);
   if (!note.trim()) throw new Error("Add a note.");
@@ -374,6 +392,7 @@ export async function addFollowUp(id: string, note: string, nextDate: string): P
 }
 
 export async function closeEnquiry(id: string, note: string): Promise<void> {
+  if (supabaseEnabled) return live.closeEnquiry(id, note);
   await delay();
   const t = openEnquiry(id);
   t.status = "completed";
@@ -387,6 +406,7 @@ export async function closeEnquiry(id: string, note: string): Promise<void> {
  * Replaces the ticket's totals and records who changed them.
  */
 export async function correctTicketItems(id: string, rows: { itemId: string; quantity: number }[]): Promise<void> {
+  if (supabaseEnabled) return live.correctTicketItems(id, rows);
   await delay(300);
   const t = db.tickets.find((x) => x.id === id);
   if (!t || t.type === "enquiry") throw new Error("Ticket not found");
@@ -397,6 +417,7 @@ export async function correctTicketItems(id: string, rows: { itemId: string; qua
 }
 
 export async function cancelTicket(id: string): Promise<void> {
+  if (supabaseEnabled) return live.cancelTicket(id);
   await delay();
   const t = db.tickets.find((x) => x.id === id);
   if (!t) throw new Error("Ticket not found");
@@ -413,11 +434,13 @@ export async function cancelTicket(id: string): Promise<void> {
 const OFFICE_ME = db.DEMO_USERS.office;
 
 export async function getMyOfficeAttendance(): Promise<MyAttendance> {
+  if (supabaseEnabled) return live.getMyOfficeAttendance();
   await delay(150);
   return myAttendance(OFFICE_ME, null);
 }
 
 export async function startOfficeDay(): Promise<void> {
+  if (supabaseEnabled) return live.startOfficeDay();
   await delay(300);
   const { state } = attendanceState(OFFICE_ME);
   if (state === "online") throw new Error("Your day has already started.");
@@ -436,6 +459,7 @@ export async function startOfficeDay(): Promise<void> {
 }
 
 export async function endOfficeDay(): Promise<void> {
+  if (supabaseEnabled) return live.endOfficeDay();
   await delay(300);
   const { state, record } = attendanceState(OFFICE_ME);
   if (state !== "online" || !record) throw new Error("Your day hasn't started.");

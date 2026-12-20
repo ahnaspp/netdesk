@@ -176,6 +176,7 @@ export async function resetPassword(id: string, password: string): Promise<void>
  * with customers, areas, issue_types and any open work_logs row.
  */
 export async function getStaffTickets(staffId: string): Promise<TicketSummary[]> {
+  if (supabaseEnabled) return live.getStaffTickets(staffId);
   await delay(200);
   return db.tickets
     .filter((t) => t.assignedTo === staffId)

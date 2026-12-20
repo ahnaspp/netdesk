@@ -4,10 +4,10 @@
 
 import { createStaffAction, resetPasswordAction, updateStaffAction } from "@/app/admin/staff/actions";
 import type { AreaRow, AttendanceStatus, StaffInput, StaffRow } from "@/lib/data/admin";
-import { STAFF_COLUMNS, toArea, toIssueType, toItem, toPlan, toStaff } from "@/lib/data/live/map";
+import { JOB_SELECT, STAFF_COLUMNS, toArea, toIssueType, toItem, toPlan, toStaff, toSummary } from "@/lib/data/live/map";
 import { toDateKey } from "@/lib/format";
 import { must, supabase } from "@/lib/supabase/client";
-import type { IssueType, Item, ItemUnit, LatLng, Plan } from "@/lib/types";
+import type { IssueType, Item, ItemUnit, LatLng, Plan, TicketSummary } from "@/lib/types";
 
 const OPEN = ["assigned", "in_progress", "revisit"];
 const clean = (s: string) => s.trim().replace(/\s+/g, " ");
@@ -67,6 +67,14 @@ export async function resetPassword(id: string, password: string): Promise<void>
 export async function setStaffActive(id: string, active: boolean): Promise<{ unassigned: number }> {
   const moved = await must(supabase().rpc("set_staff_active", { p_staff_id: id, p_active: active }));
   return { unassigned: Number(moved) || 0 };
+}
+
+/** All jobs ever assigned to a field staff member, newest first. */
+export async function getStaffTickets(staffId: string): Promise<TicketSummary[]> {
+  const rows = await must(
+    supabase().from("jobs").select(JOB_SELECT).eq("assigned_to", staffId).order("created_at", { ascending: false }),
+  );
+  return rows.map(toSummary);
 }
 
 // Areas ---------------------------------------------------------------------
