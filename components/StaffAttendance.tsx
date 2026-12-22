@@ -435,8 +435,8 @@ function Timeline({ row }: { row: AttendanceRow }) {
             ? "Day Started"
             : e.kind === "offline"
               ? row.byAdmin
-                ? `Ended, set by ${row.offlineByName ?? "admin"}`
-                : "Ended"
+                ? `Day Ended, set by ${row.offlineByName ?? "admin"}`
+                : "Day Ended"
               : e.kind === "onsite"
                 ? "Job Started"
                 : "Job Ended";
