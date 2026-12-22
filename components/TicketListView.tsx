@@ -6,7 +6,7 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronRight, ClipboardList, MapPin, Plus, RotateCw, Search, UserRound } from "lucide-react";
 import { getAreas, listTickets, type OfficeTicket } from "@/lib/data/office";
 import { listStaff, type StaffRow } from "@/lib/data/admin";
-import { dateKeyFromToday, landlineText, timeAgo } from "@/lib/format";
+import { dateKeyFromToday, ticketContact, timeAgo } from "@/lib/format";
 import type { Area, TicketStatus, TicketType } from "@/lib/types";
 import { PageHeader } from "@/components/PageHeader";
 import { EnquiryStatusBadge, StatusBadge } from "@/components/StatusBadge";
@@ -153,13 +153,14 @@ function TicketList({ basePath, canCreate, staffFilter, top }: Props) {
     const qd = q.replace(/\D/g, "");
     return (tickets ?? []).filter((t) => {
       if (t.type !== type) return false;
-      if (areaId && t.customer.areaId !== areaId) return false;
+      const c = ticketContact(t);
+      if (areaId && c.areaId !== areaId) return false;
       if (staffId && type !== "enquiry" && t.assignedTo !== staffId) return false;
       if (!q) return true;
       return (
-        t.customer.name.toLowerCase().includes(q) ||
+        c.name.toLowerCase().includes(q) ||
         t.ticketNo.toLowerCase().includes(q) ||
-        (qd.length >= 3 && ((t.customer.landlineId ?? "").includes(qd) || t.customer.phone.includes(qd)))
+        (qd.length >= 3 && ((c.landlineId ?? "").includes(qd) || c.phone.includes(qd)))
       );
     });
   }, [tickets, type, areaId, staffId, query]);
@@ -370,8 +371,8 @@ function TicketList({ basePath, canCreate, staffFilter, top }: Props) {
                           </Link>
                         </td>
                         <td className="px-4 py-3">
-                          <span className="block font-medium">{t.customer.name}</span>
-                          <span className="block font-mono text-sm tabular-nums text-muted">{landlineText(t.customer)}</span>
+                          <span className="block font-medium">{ticketContact(t).name}</span>
+                          <span className="block font-mono text-sm tabular-nums text-muted">{ticketContact(t).subline}</span>
                         </td>
                         <td className="px-4 py-3">
                           {isEnquiry ? (
@@ -425,15 +426,17 @@ function TicketListCard({ ticket: t, href }: { ticket: OfficeTicket; href: strin
             <p className="truncate text-[13px] font-medium text-muted">
               {t.ticketNo}, {subtitle(t)}
             </p>
-            <p className="mt-0.5 truncate text-[17px] font-semibold">{t.customer.name}</p>
+            <p className="mt-0.5 truncate text-[17px] font-semibold">{ticketContact(t).name}</p>
           </div>
           <ChevronRight className="mt-3 size-5 shrink-0 text-muted/60" />
         </div>
-        <p className="mt-0.5 font-mono text-sm tabular-nums text-ink/80">{landlineText(t.customer)}</p>
+        <p className="mt-0.5 font-mono text-sm tabular-nums text-ink/80">{ticketContact(t).subline}</p>
         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
-          <span className="flex items-center gap-1">
-            <MapPin className="size-4" /> {t.area?.name}
-          </span>
+          {t.area && (
+            <span className="flex items-center gap-1">
+              <MapPin className="size-4" /> {t.area.name}
+            </span>
+          )}
           {!isEnquiry && (
             <span className="flex items-center gap-1">
               <UserRound className="size-4" /> {t.assignee?.fullName ?? "Not assigned"}

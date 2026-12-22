@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ChevronRight, MapPin, Navigation, Phone } from "lucide-react";
 import type { TicketSummary } from "@/lib/types";
 import { directionsLink } from "@/lib/geo";
-import { contactNumber, landlineText, timeAgo } from "@/lib/format";
+import { contactNumber, ticketContact, timeAgo } from "@/lib/format";
 import { StatusBadge, TypeTag } from "@/components/StatusBadge";
 import { TicketTypeIcon } from "@/components/TicketTypeIcon";
 import { VisitDateLine } from "@/components/VisitDateLine";
@@ -15,6 +15,7 @@ import { VisitDateLine } from "@/components/VisitDateLine";
 export function TicketCard({ ticket, href }: { ticket: TicketSummary; href?: string }) {
   const onsite = ticket.status === "in_progress";
   const open = ticket.status === "assigned" || ticket.status === "revisit" || onsite;
+  const contact = ticketContact(ticket);
 
   return (
     <div
@@ -34,17 +35,17 @@ export function TicketCard({ ticket, href }: { ticket: TicketSummary; href?: str
                 {ticket.ticketNo}
                 {(ticket.issueType ?? ticket.plan) && `, ${(ticket.issueType ?? ticket.plan)!.name}`}
               </p>
-              <p className="mt-0.5 truncate text-[17px] font-semibold">{ticket.customer.name}</p>
+              <p className="mt-0.5 truncate text-[17px] font-semibold">{contact.name}</p>
             </div>
             <ChevronRight className="mt-3 size-5 shrink-0 text-muted/60" />
           </div>
           <p className="mt-0.5 font-mono text-sm tabular-nums text-ink/80">
-            {landlineText(ticket.customer)}
+            {contact.subline}
           </p>
           <p className="mt-2 flex items-start gap-1.5 text-sm text-muted">
             <MapPin className="mt-0.5 size-4 shrink-0" />
             <span className="line-clamp-2">
-              {ticket.customer.address}
+              {contact.address}
               {ticket.area && `, ${ticket.area.name}`}
             </span>
           </p>
@@ -59,7 +60,7 @@ export function TicketCard({ ticket, href }: { ticket: TicketSummary; href?: str
 
       {open && (
         <div className="grid grid-cols-2 gap-2 border-t border-line px-4 py-3">
-          {ticket.customer.location ? (
+          {ticket.customer?.location ? (
             <a
               href={directionsLink(ticket.customer.location.lat, ticket.customer.location.lng)}
               target="_blank"
@@ -79,7 +80,7 @@ export function TicketCard({ ticket, href }: { ticket: TicketSummary; href?: str
             </span>
           )}
           <a
-            href={`tel:${contactNumber(ticket.customer)}`}
+            href={`tel:${contactNumber(contact)}`}
             className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary font-semibold text-primary-ink active:brightness-95"
           >
             <Phone className="size-[18px]" /> Contact

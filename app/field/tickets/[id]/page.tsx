@@ -112,7 +112,7 @@ export default function JobDetailPage() {
     );
   }
 
-  if (ticket === null) {
+  if (ticket === null || !ticket.customer) {
     return (
       <>
         <PageHeader title="Job not found" backHref="/field" />
@@ -123,7 +123,7 @@ export default function JobDetailPage() {
     );
   }
 
-  const { customer } = ticket;
+  const customer = ticket.customer;
   const isOpen = ticket.status === "assigned" || ticket.status === "revisit" || ticket.status === "in_progress";
   const canStart = ticket.status === "assigned" || ticket.status === "revisit";
 

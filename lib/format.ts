@@ -1,4 +1,4 @@
-import type { ItemUnit, TicketStatus, TicketType } from "@/lib/types";
+import type { ItemUnit, TicketStatus, TicketSummary, TicketType } from "@/lib/types";
 
 export const typeLabel: Record<TicketType, string> = {
   installation: "Installation",
@@ -131,3 +131,25 @@ export const landlineText = (c: { landlineId: string | null }) =>
 
 /** Optical power for display, e.g. "−18.5 dBm". */
 export const formatOpticalPower = (v: number) => `${v < 0 ? "−" : ""}${Math.abs(v)} dBm`;
+
+/** Display contact details for a ticket, whether it's an existing customer or a prospect enquiry. */
+export function ticketContact(t: TicketSummary) {
+  if (t.customer) {
+    return {
+      name: t.customer.name,
+      phone: t.customer.phone,
+      landlineId: t.customer.landlineId,
+      address: t.customer.address,
+      areaId: t.customer.areaId,
+      subline: landlineText(t.customer),
+    };
+  }
+  return {
+    name: t.prospectName ?? "New enquiry",
+    phone: t.prospectPhone ?? "",
+    landlineId: null,
+    address: t.prospectAddress ?? "",
+    areaId: t.prospectAreaId ?? null,
+    subline: t.prospectPhone || "No phone",
+  };
+}

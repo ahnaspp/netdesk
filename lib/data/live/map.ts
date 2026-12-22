@@ -58,6 +58,10 @@ export function toTicket(r: Row): Ticket {
     type: r.type,
     status: r.status,
     customerId: r.customer_id,
+    prospectName: r.prospect_name ?? null,
+    prospectPhone: r.prospect_phone ?? null,
+    prospectAddress: r.prospect_address ?? null,
+    prospectAreaId: r.prospect_area_id ?? null,
     issueTypeId: r.issue_type_id,
     planId: r.plan_id,
     description: r.description ?? "",
@@ -96,6 +100,7 @@ export function toNote(r: Row): EnquiryNote {
 /** Columns for a job with what lists and cards need. */
 export const JOB_SELECT = `*,
   customer:customers(*, area:areas(*)),
+  prospect_area:areas!jobs_prospect_area_id_fkey(*),
   issue_type:issue_types(*),
   plan:plans(*),
   assignee:staff!jobs_assigned_to_fkey(${STAFF_COLUMNS}),
@@ -105,8 +110,8 @@ export function toSummary(r: Row): TicketSummary {
   const open = (r.work_logs ?? []).find((w: Row) => w.end_time === null);
   return {
     ...toTicket(r),
-    customer: toCustomer(r.customer),
-    area: r.customer?.area ? toArea(r.customer.area) : null,
+    customer: r.customer ? toCustomer(r.customer) : null,
+    area: r.customer?.area ? toArea(r.customer.area) : r.prospect_area ? toArea(r.prospect_area) : null,
     issueType: r.issue_type ? toIssueType(r.issue_type) : null,
     plan: r.plan ? toPlan(r.plan) : null,
     activeLog: open ? toWorkLog(open) : null,

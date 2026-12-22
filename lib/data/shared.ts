@@ -15,11 +15,12 @@ export type StaffProfile = Staff & { areaName: string | null };
 export function summarise(ticketId: string): TicketSummary {
   const t = db.tickets.find((x) => x.id === ticketId);
   if (!t) throw new Error("Ticket not found");
-  const customer = db.customers.find((c) => c.id === t.customerId)!;
+  const customer = t.customerId ? (db.customers.find((c) => c.id === t.customerId) ?? null) : null;
+  const areaId = customer?.areaId ?? t.prospectAreaId ?? null;
   return {
     ...t,
     customer,
-    area: db.areas.find((a) => a.id === customer.areaId) ?? null,
+    area: areaId ? (db.areas.find((a) => a.id === areaId) ?? null) : null,
     issueType: db.issueTypes.find((i) => i.id === t.issueTypeId) ?? null,
     plan: db.plans.find((p) => p.id === t.planId) ?? null,
     activeLog: db.workLogs.find((l) => l.ticketId === t.id && l.endTime === null) ?? null,

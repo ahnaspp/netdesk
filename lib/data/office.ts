@@ -260,8 +260,17 @@ export async function getOfficeTicket(id: string): Promise<OfficeTicketDetail | 
   };
 }
 
+export interface ProspectInput {
+  name: string;
+  phone: string;
+  address: string;
+  areaId: string | null;
+}
+
 export interface NewTicketInput {
-  customerId: string;
+  customerId: string | null;
+  /** Enquiries without an existing customer. */
+  prospect?: ProspectInput | null;
   type: TicketType;
   issueTypeId: string | null;
   /** Required for installations; also saved as the customer's plan. */
@@ -293,6 +302,20 @@ export async function createTicket(input: NewTicketInput): Promise<Ticket> {
   if (supabaseEnabled) return live.createTicket(input);
   await delay(400);
   const description = input.description.trim();
+  let prospect: ProspectInput | null = null;
+  if (!input.customerId) {
+    if (input.type !== "enquiry") throw new Error("Choose the customer.");
+    const name = (input.prospect?.name ?? "").trim().replace(/\s+/g, " ");
+    const phone = digits(input.prospect?.phone ?? "").slice(-10);
+    if (!name) throw new Error("Enter the customer's name.");
+    if (phone.length !== 10) throw new Error("Enter a 10-digit mobile number.");
+    prospect = {
+      name,
+      phone,
+      address: (input.prospect?.address ?? "").trim(),
+      areaId: input.prospect?.areaId || null,
+    };
+  }
   if (!description && input.type !== "installation") {
     throw new Error(input.type === "enquiry" ? "Add what the customer asked." : "Add a short description.");
   }
@@ -313,6 +336,10 @@ export async function createTicket(input: NewTicketInput): Promise<Ticket> {
     type: input.type,
     status: isEnquiry ? (closedNow ? "completed" : "open") : input.assignedTo ? "assigned" : "open",
     customerId: input.customerId,
+    prospectName: prospect?.name ?? null,
+    prospectPhone: prospect?.phone ?? null,
+    prospectAddress: prospect?.address ?? null,
+    prospectAreaId: prospect?.areaId ?? null,
     issueTypeId: input.type === "complaint" ? input.issueTypeId : null,
     planId: input.type === "installation" ? input.planId : null,
     description,
@@ -343,6 +370,7 @@ export async function createTicket(input: NewTicketInput): Promise<Ticket> {
     from.closedAt = now;
     from.followUpDate = null;
     from.convertedTo = ticket.id;
+    if (!from.customerId && input.customerId) from.customerId = input.customerId;
     addNote(from.id, "converted", `Converted to ${ticket.ticketNo}.`);
   }
   return ticket;

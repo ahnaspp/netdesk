@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { ChevronRight, ClipboardList, MapPin } from "lucide-react";
 import { getStaffTickets } from "@/lib/data/admin";
-import { dateKeyFromToday, formatTime, landlineText, timeAgo, toDateKey } from "@/lib/format";
+import { dateKeyFromToday, formatTime, ticketContact, timeAgo, toDateKey } from "@/lib/format";
 import type { TicketSummary } from "@/lib/types";
 import { StatusBadge, TypeTag } from "@/components/StatusBadge";
 import { TicketTypeIcon } from "@/components/TicketTypeIcon";
@@ -157,15 +157,15 @@ function TicketRow({ t }: { t: TicketSummary }) {
               {t.ticketNo}
               {(t.issueType ?? t.plan) && `, ${(t.issueType ?? t.plan)!.name}`}
             </p>
-            <p className="mt-0.5 truncate text-[17px] font-semibold">{t.customer.name}</p>
+            <p className="mt-0.5 truncate text-[17px] font-semibold">{ticketContact(t).name}</p>
           </div>
           <ChevronRight className="mt-3 size-5 shrink-0 text-muted/60" />
         </div>
-        <p className="mt-0.5 font-mono text-sm tabular-nums text-ink/80">{landlineText(t.customer)}</p>
+        <p className="mt-0.5 font-mono text-sm tabular-nums text-ink/80">{ticketContact(t).subline}</p>
         <p className="mt-2 flex items-start gap-1.5 text-sm text-muted">
           <MapPin className="mt-0.5 size-4 shrink-0" />
           <span className="line-clamp-1">
-            {t.customer.address}
+            {ticketContact(t).address}
             {t.area && `, ${t.area.name}`}
           </span>
         </p>

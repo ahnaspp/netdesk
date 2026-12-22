@@ -97,7 +97,12 @@ export interface Ticket {
   ticketNo: string;
   type: TicketType;
   status: TicketStatus;
-  customerId: string;
+  customerId: string | null;
+  /** Enquiries without an existing customer store prospect details here. */
+  prospectName?: string | null;
+  prospectPhone?: string | null;
+  prospectAddress?: string | null;
+  prospectAreaId?: string | null;
   issueTypeId: string | null;
   /** Installations: the plan being installed. */
   planId: string | null;
@@ -160,7 +165,7 @@ export interface TicketItem {
 }
 
 export interface TicketSummary extends Ticket {
-  customer: Customer;
+  customer: Customer | null;
   area: Area | null;
   issueType: IssueType | null;
   plan: Plan | null;

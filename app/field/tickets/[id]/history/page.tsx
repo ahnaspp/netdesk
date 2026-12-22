@@ -15,7 +15,7 @@ export default function PreviousJobsPage() {
   useEffect(() => {
     Promise.all([getPastJobs(id), getTicket(id)]).then(([past, t]) => {
       setJobs(past);
-      setCustomer(t?.customer.name);
+      setCustomer(t?.customer?.name);
     });
   }, [id]);
 

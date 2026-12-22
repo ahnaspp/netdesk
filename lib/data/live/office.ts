@@ -211,6 +211,10 @@ export async function createTicket(input: NewTicketInput): Promise<Ticket> {
       p_visit_date: input.visitDate,
       p_follow_up_date: input.followUpDate,
       p_from_enquiry_id: input.fromEnquiryId,
+      p_prospect_name: input.prospect?.name ?? null,
+      p_prospect_phone: input.prospect?.phone ?? null,
+      p_prospect_address: input.prospect?.address ?? null,
+      p_prospect_area_id: input.prospect?.areaId ?? null,
     }),
   );
   return toTicket(row as Row);

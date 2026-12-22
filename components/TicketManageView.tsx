@@ -22,7 +22,7 @@ import {
   formatDateTime,
   formatOpticalPower,
   formatVisitDate,
-  landlineText,
+  ticketContact,
   typeLabel,
   unitLabel,
 } from "@/lib/format";
@@ -72,7 +72,7 @@ function TicketManage({ backHref, canCreate }: { backHref: string; canCreate?: b
   const load = useCallback(async () => {
     const t = await getOfficeTicket(id);
     setTicket(t);
-    if (t && t.type !== "enquiry") setStaff(await getFieldStaff(t.customer.areaId));
+    if (t && t.type !== "enquiry" && t.customer) setStaff(await getFieldStaff(t.customer.areaId));
   }, [id]);
 
   useEffect(() => {
@@ -120,6 +120,7 @@ function TicketManage({ backHref, canCreate }: { backHref: string; canCreate?: b
   }
 
   const { customer } = ticket;
+  const contact = ticketContact(ticket);
   const isEnquiry = ticket.type === "enquiry";
   const today = dateKeyFromToday(0);
   const ticketsPath = `${backHref}/tickets`;
@@ -135,40 +136,45 @@ function TicketManage({ backHref, canCreate }: { backHref: string; canCreate?: b
           : `${ticket.ticketNo} created. It's waiting in Unassigned.`
       : null);
 
-  // ---- Shared: customer card --------------------------------------------
+  // ---- Shared: customer / prospect card ----------------------------------
   const customerCard = (
     <Card className="p-4">
       <div className="flex items-start gap-3">
         <TicketTypeIcon type={ticket.type} size="lg" />
         <div className="min-w-0">
-          <p className="text-xl font-semibold leading-tight">{customer.name}</p>
-          <p className="mt-1 font-mono text-[17px] tabular-nums">{landlineText(customer)}</p>
+          <p className="text-xl font-semibold leading-tight">{contact.name}</p>
+          <p className="mt-1 font-mono text-[17px] tabular-nums">{contact.subline}</p>
         </div>
       </div>
-      <p className="mt-4 flex items-start gap-2 text-[15px]">
-        <MapPin className="mt-0.5 size-[18px] shrink-0 text-muted" />
-        <span>
-          {customer.address}
-          {ticket.area && <span className="text-muted">, {ticket.area.name}</span>}
-        </span>
-      </p>
-      {customer.phone && (
-        <a href={`tel:${customer.phone}`} className="mt-2 flex items-center gap-2 text-[15px] font-medium text-primary">
-          <Phone className="size-[18px]" /> {customer.phone}
+      {(contact.address || ticket.area) && (
+        <p className="mt-4 flex items-start gap-2 text-[15px]">
+          <MapPin className="mt-0.5 size-[18px] shrink-0 text-muted" />
+          <span>
+            {contact.address}
+            {contact.address && ticket.area && <span className="text-muted">, </span>}
+            {ticket.area && <span className="text-muted">{ticket.area.name}</span>}
+          </span>
+        </p>
+      )}
+      {contact.phone && (
+        <a href={`tel:${contact.phone}`} className="mt-2 flex items-center gap-2 text-[15px] font-medium text-primary">
+          <Phone className="size-[18px]" /> {contact.phone}
         </a>
       )}
-      {!isEnquiry && (
+      {!isEnquiry && customer && (
         <div className="mt-2">
           <LocationBadge saved={Boolean(customer.location)} />
         </div>
       )}
-      <Link
-        href={`${backHref}/customers/${customer.id}`}
-        className="-mx-4 -mb-4 mt-4 flex min-h-12 items-center justify-between border-t border-line px-4 text-[15px] font-semibold text-primary active:bg-surface-2"
-      >
-        View customer
-        <ChevronRight className="size-5" />
-      </Link>
+      {customer && (
+        <Link
+          href={`${backHref}/customers/${customer.id}`}
+          className="-mx-4 -mb-4 mt-4 flex min-h-12 items-center justify-between border-t border-line px-4 text-[15px] font-semibold text-primary active:bg-surface-2"
+        >
+          View customer
+          <ChevronRight className="size-5" />
+        </Link>
+      )}
     </Card>
   );
 
@@ -227,7 +233,11 @@ function TicketManage({ backHref, canCreate }: { backHref: string; canCreate?: b
                       </Button>
                       {canCreate && (
                         <Link
-                          href={`${ticketsPath}/new?type=installation&customer=${customer.id}&from=${ticket.id}`}
+                          href={
+                            customer
+                              ? `${ticketsPath}/new?type=installation&customer=${customer.id}&from=${ticket.id}`
+                              : `${ticketsPath}/new?type=installation&from=${ticket.id}`
+                          }
                           className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-line bg-surface font-semibold active:bg-surface-2"
                         >
                           <ArrowRightLeft className="size-5 text-primary" /> Convert to installation
@@ -290,7 +300,7 @@ function TicketManage({ backHref, canCreate }: { backHref: string; canCreate?: b
               <JobActions
                 ticket={ticket}
                 onAssign={() => {
-                  setPick(ticket.assignedTo ?? staff.find((s) => s.areaId === customer.areaId)?.id ?? null);
+                  setPick(ticket.assignedTo ?? staff.find((s) => s.areaId === customer?.areaId)?.id ?? null);
                   open("assign");
                 }}
                 onDate={() => {
@@ -378,7 +388,7 @@ function TicketManage({ backHref, canCreate }: { backHref: string; canCreate?: b
 
       {/* ---- Job sheets ---- */}
       <BottomSheet open={sheet === "assign"} onClose={() => !busy && setSheet(null)} title={ticket.assignee ? "Reassign" : "Assign field staff"}>
-        <StaffPicker staff={staff} areaId={customer.areaId} areaName={ticket.area?.name ?? ""} value={pick} onChange={setPick} />
+        <StaffPicker staff={staff} areaId={customer?.areaId ?? ""} areaName={ticket.area?.name ?? ""} value={pick} onChange={setPick} />
         <SheetError show={sheet === "assign"} error={error} />
         <Button
           className="mt-4 w-full"

@@ -11,9 +11,11 @@ import {
   getCustomer,
   getFieldStaff,
   getIssueTypes,
+  getOfficeTicket,
   getOpenTicketsForCustomer,
   getPlans,
   searchCustomers,
+  type CustomerInput,
   type CustomerRow,
   type FieldStaffOption,
   type OfficeTicket,
@@ -53,6 +55,12 @@ function NewTicket() {
   const [plans, setPlans] = useState<Plan[]>([]);
 
   const [customer, setCustomer] = useState<CustomerRow | null>(null);
+  const [enquiryMode, setEnquiryMode] = useState<"new" | "existing">("new");
+  const [prospectName, setProspectName] = useState("");
+  const [prospectPhone, setProspectPhone] = useState("");
+  const [prospectAreaId, setProspectAreaId] = useState("");
+  const [prospectAddress, setProspectAddress] = useState("");
+  const [initialProspect, setInitialProspect] = useState<Partial<CustomerInput> | undefined>(undefined);
   const [openTickets, setOpenTickets] = useState<OfficeTicket[]>([]);
   const [staff, setStaff] = useState<FieldStaffOption[]>([]);
 
@@ -93,16 +101,44 @@ function NewTicket() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [presetCustomer]);
 
+  useEffect(() => {
+    if (!fromEnquiryId || presetCustomer) return;
+    getOfficeTicket(fromEnquiryId).then((t) => {
+      if (!t) return;
+      if (t.customerId) {
+        getCustomer(t.customerId).then((c) => c && selectCustomer(c));
+      } else {
+        setInitialProspect({
+          name: t.prospectName ?? "",
+          phone: t.prospectPhone ?? "",
+          address: t.prospectAddress ?? "",
+          areaId: t.prospectAreaId ?? "",
+        });
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fromEnquiryId, presetCustomer]);
+
   const isEnquiry = type === "enquiry";
+  const isNewProspectEnquiry = isEnquiry && !customer && enquiryMode === "new";
+  const showRest = Boolean(customer) || isNewProspectEnquiry;
   const sameTypeOpen = openTickets.filter((t) => t.type === type);
 
   const submit = async () => {
-    if (!customer) return;
+    if (!customer && !isNewProspectEnquiry) return;
     setError(null);
     setSaving(true);
     try {
       const t = await createTicket({
-        customerId: customer.id,
+        customerId: customer?.id ?? null,
+        prospect: customer
+          ? null
+          : {
+              name: prospectName,
+              phone: prospectPhone,
+              address: prospectAddress,
+              areaId: prospectAreaId || null,
+            },
         type,
         issueTypeId,
         planId: planId || null,
@@ -159,7 +195,7 @@ function NewTicket() {
           </Step>
         )}
 
-        <Step n={n++} title="Customer">
+        <Step n={n++} title={isEnquiry ? "Enquirer" : "Customer"}>
           {customer ? (
             <>
               <Card className="p-4">
@@ -214,12 +250,100 @@ function NewTicket() {
                 </div>
               )}
             </>
+          ) : isEnquiry ? (
+            <div>
+              <div className="mb-3 grid grid-cols-2 gap-2">
+                {(
+                  [
+                    ["new", "New person"],
+                    ["existing", "Existing customer"],
+                  ] as const
+                ).map(([mode, label]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    aria-pressed={enquiryMode === mode}
+                    onClick={() => {
+                      setEnquiryMode(mode);
+                      setError(null);
+                    }}
+                    className={`min-h-11 rounded-xl border-2 px-3 text-[15px] font-semibold ${
+                      enquiryMode === mode ? "border-primary bg-primary-soft/50" : "border-line bg-surface"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              {enquiryMode === "new" ? (
+                <Card className="p-4">
+                  <div className="grid gap-4 lg:grid-cols-2">
+                    <label className="block">
+                      <span className="text-[15px] font-medium">Name</span>
+                      <input
+                        value={prospectName}
+                        onChange={(e) => setProspectName(e.target.value)}
+                        autoCapitalize="words"
+                        className="mt-1.5 h-12 w-full rounded-xl border border-line bg-surface px-4 outline-none focus:border-primary"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-[15px] font-medium">Mobile number</span>
+                      <input
+                        type="tel"
+                        inputMode="tel"
+                        value={prospectPhone}
+                        onChange={(e) => setProspectPhone(e.target.value)}
+                        className="mt-1.5 h-12 w-full rounded-xl border border-line bg-surface px-4 tabular-nums outline-none focus:border-primary"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-[15px] font-medium">
+                        Area <span className="font-normal text-muted">(optional)</span>
+                      </span>
+                      <select
+                        value={prospectAreaId}
+                        onChange={(e) => setProspectAreaId(e.target.value)}
+                        className="mt-1.5 h-12 w-full rounded-xl border border-line bg-surface px-4 outline-none focus:border-primary"
+                      >
+                        <option value="">Choose area</option>
+                        {areas.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="block lg:col-span-2">
+                      <span className="text-[15px] font-medium">
+                        Address <span className="font-normal text-muted">(optional)</span>
+                      </span>
+                      <textarea
+                        value={prospectAddress}
+                        onChange={(e) => setProspectAddress(e.target.value)}
+                        rows={2}
+                        className="mt-1.5 w-full rounded-xl border border-line bg-surface px-4 py-3 outline-none focus:border-primary"
+                      />
+                    </label>
+                  </div>
+                </Card>
+              ) : (
+                <CustomerFinder areas={areas} plans={plans} onSelect={selectCustomer} />
+              )}
+            </div>
           ) : (
-            <CustomerFinder areas={areas} plans={plans} onSelect={selectCustomer} />
+            <CustomerFinder
+              key={initialProspect ? "from-enquiry" : "search"}
+              areas={areas}
+              plans={plans}
+              initialNew={initialProspect}
+              onSelect={selectCustomer}
+            />
           )}
         </Step>
 
-        {customer && (
+        {showRest && (
           <>
             <Step n={n++} title="Details">
               {type === "complaint" && (
@@ -313,10 +437,10 @@ function NewTicket() {
                 </Step>
                 <Step n={n++} title="Assign to">
                   <StaffPicker
-                    key={`${customer.id}-${staff.length}`}
+                    key={`${customer?.id ?? "new"}-${staff.length}`}
                     staff={staff}
-                    areaId={customer.areaId}
-                    areaName={customer.areaName}
+                    areaId={customer?.areaId ?? ""}
+                    areaName={customer?.areaName ?? ""}
                     value={assignedTo}
                     onChange={setAssignedTo}
                     allowLater
@@ -355,16 +479,18 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
 function CustomerFinder({
   areas,
   plans,
+  initialNew,
   onSelect,
 }: {
   areas: Area[];
   plans: Plan[];
+  initialNew?: Partial<CustomerInput>;
   onSelect: (c: CustomerRow) => void;
 }) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<CustomerRow[] | null>(null);
   const [searching, setSearching] = useState(false);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(Boolean(initialNew));
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -389,7 +515,7 @@ function CustomerFinder({
   if (adding) {
     // Carry over what was searched: a landline (starts with 0), a mobile, or a name.
     const d = query.replace(/\D/g, "");
-    const initial = {
+    const initial = initialNew ?? {
       landlineId: d.startsWith("0") && d.length >= 6 ? d : "",
       phone: /^[6-9]\d{9}$/.test(d) ? d : "",
       name: d.length === 0 ? query.trim() : "",
@@ -456,15 +582,13 @@ function CustomerFinder({
         <p className="mt-3 px-1 text-[15px] text-muted">No customer found for &ldquo;{query.trim()}&rdquo;.</p>
       )}
 
-      {results && !searching && (
-        <button
-          type="button"
-          onClick={() => setAdding(true)}
-          className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-line font-semibold text-primary active:bg-primary-soft"
-        >
-          <UserPlus className="size-5" /> Add new customer
-        </button>
-      )}
+      <button
+        type="button"
+        onClick={() => setAdding(true)}
+        className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-line font-semibold text-primary active:bg-primary-soft"
+      >
+        <UserPlus className="size-5" /> Add new customer
+      </button>
     </div>
   );
 }
