@@ -438,8 +438,8 @@ function Timeline({ row }: { row: AttendanceRow }) {
                 ? `Ended, set by ${row.offlineByName ?? "admin"}`
                 : "Ended"
               : e.kind === "onsite"
-                ? "Onsite"
-                : OUTCOME[e.outcome ?? "completed"];
+                ? "Job Started"
+                : "Job Ended";
         return (
           <li key={i} className="flex items-start gap-3">
             <span className="grid w-7 shrink-0 place-items-center">
@@ -451,13 +451,19 @@ function Timeline({ row }: { row: AttendanceRow }) {
                   {l[i].label}
                 </span>
               ) : (
-                <span className="mt-1 h-4 w-px bg-line" />
+                <span className="flex flex-col items-center">
+                  <span className="h-2.5 w-px bg-line" />
+                  <span
+                    className="size-2.5 rounded-full border-2 bg-surface"
+                    style={{ borderColor: l[i].color }}
+                  />
+                </span>
               )}
             </span>
             <span className="min-w-0 flex-1">
               <span className="flex flex-wrap items-baseline gap-x-2">
-                <span className={`font-medium ${showPin ? "" : "text-muted"}`}>{title}</span>
-                {e.kind === "onsite" && e.ticketId && (
+                <span className="font-medium">{title}</span>
+                {(e.kind === "onsite" || e.kind === "finished") && e.ticketId && (
                   <Link href={`/admin/tickets/${e.ticketId}`} className="text-sm font-semibold text-primary">
                     {e.ticketNo}
                   </Link>
@@ -465,6 +471,11 @@ function Timeline({ row }: { row: AttendanceRow }) {
               </span>
               {e.kind === "onsite" && e.customerName && (
                 <span className="block truncate text-sm text-muted">{e.customerName}</span>
+              )}
+              {e.kind === "finished" && (
+                <span className="block truncate text-sm text-muted">
+                  {OUTCOME[e.outcome ?? "completed"]}
+                </span>
               )}
             </span>
             <span className="flex shrink-0 flex-col items-end">
