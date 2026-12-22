@@ -432,7 +432,7 @@ function Timeline({ row }: { row: AttendanceRow }) {
         const showPin = e.kind !== "finished";
         const title =
           e.kind === "online"
-            ? "Started"
+            ? "Day Started"
             : e.kind === "offline"
               ? row.byAdmin
                 ? `Ended, set by ${row.offlineByName ?? "admin"}`
