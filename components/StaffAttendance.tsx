@@ -414,12 +414,20 @@ function labels(events: DayEvent[]) {
   });
 }
 
-/** One pin per place: online, each visit (where they marked onsite), offline. */
+/** One pin per place: online, each visit (onsite & finished), offline. */
 function routePoints(events: DayEvent[]): RoutePoint[] {
   const l = labels(events);
-  return events.flatMap((e, i) =>
-    e.location && e.kind !== "finished" ? [{ lat: e.location.lat, lng: e.location.lng, ...l[i] }] : [],
-  );
+  return events.flatMap((e, i) => {
+    if (!e.location) return [];
+    const outline = e.kind === "finished";
+    const title =
+      e.kind === "online"
+        ? "Day Started"
+        : e.kind === "offline"
+          ? "Day Ended"
+          : `${e.kind === "onsite" ? "Job Started" : "Job Ended"}${e.ticketNo ? ` (${e.ticketNo})` : ""}`;
+    return [{ lat: e.location.lat, lng: e.location.lng, ...l[i], outline, title }];
+  });
 }
 
 const OUTCOME = { completed: "Job completed", revisit: "Needs another visit" } as const;
