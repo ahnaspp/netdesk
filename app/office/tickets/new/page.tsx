@@ -25,6 +25,7 @@ import type { Area, IssueType, Plan, TicketType } from "@/lib/types";
 import { PageHeader } from "@/components/PageHeader";
 import { StaffPicker } from "@/components/StaffPicker";
 import { CustomerForm } from "@/components/CustomerForm";
+import { DuplicateCustomer } from "@/components/DuplicateCustomer";
 import { VisitDatePicker } from "@/components/VisitDatePicker";
 import { TicketTypeIcon } from "@/components/TicketTypeIcon";
 import { Button, Card, ErrorNote } from "@/components/ui";
@@ -167,7 +168,10 @@ function NewTicket() {
 
   return (
     <>
-      <PageHeader title={`New ${typeLabel[type].toLowerCase()}`} subtitle={fromEnquiryId ? "From enquiry" : undefined} />
+      <PageHeader
+        title={`New ${typeLabel[type].toLowerCase()}`}
+        subtitle={fromEnquiryId ? "From enquiry" : undefined}
+      />
 
       <div className="mx-auto max-w-3xl px-4 pb-10 pt-4 lg:px-6">
         {!fromEnquiryId && (
@@ -298,6 +302,9 @@ function NewTicket() {
                         className="mt-1.5 h-12 w-full rounded-xl border border-line bg-surface px-4 tabular-nums outline-none focus:border-primary"
                       />
                     </label>
+                    <div className="lg:col-span-2 empty:hidden">
+                      <DuplicateCustomer phone={prospectPhone} onUse={selectCustomer} />
+                    </div>
                     <label className="block">
                       <span className="text-[15px] font-medium">
                         Area <span className="font-normal text-muted">(optional)</span>
@@ -333,13 +340,16 @@ function NewTicket() {
               )}
             </div>
           ) : (
-            <CustomerFinder
-              key={initialProspect ? "from-enquiry" : "search"}
-              areas={areas}
-              plans={plans}
-              initialNew={initialProspect}
-              onSelect={selectCustomer}
-            />
+            <>
+              {initialProspect?.phone && <DuplicateCustomer phone={initialProspect.phone} onUse={selectCustomer} />}
+              <CustomerFinder
+                key={initialProspect ? "from-enquiry" : "search"}
+                areas={areas}
+                plans={plans}
+                initialNew={initialProspect}
+                onSelect={selectCustomer}
+              />
+            </>
           )}
         </Step>
 
@@ -568,7 +578,9 @@ function CustomerFinder({
             >
               <span className="flex items-baseline justify-between gap-3">
                 <span className="truncate font-semibold">{c.name}</span>
-                <span className="shrink-0 font-mono text-[15px] tabular-nums">{c.landlineId ? landlineText(c) : c.phone}</span>
+                <span className="shrink-0 font-mono text-[15px] tabular-nums">
+                  {c.landlineId ? landlineText(c) : c.phone}
+                </span>
               </span>
               <span className="mt-0.5 block truncate text-sm text-muted">
                 {c.address}, {c.areaName}

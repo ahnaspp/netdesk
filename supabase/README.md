@@ -4,6 +4,8 @@
 |---|---|---|
 | `migrations/0001_init.sql` | Tables, security rules and functions | Once, first |
 | `migrations/0002_grants.sql` | Lets the app use the tables (newer Supabase projects need this) | Once, after 0001 |
+| `migrations/0003_enquiry_prospects.sql` | Enquiries from people who aren't customers yet | Once, after 0002 |
+| `migrations/0004_office_manages_field_staff.sql` | Office staff can deactivate and reactivate field staff | Once, after 0003 |
 | `seed.sql` | Areas (with exchange locations), plans, items, complaint types | Once, second |
 | `first-admin.sql` | Links the first admin's sign-in to a staff record | Once, third (after editing) |
 

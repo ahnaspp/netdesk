@@ -24,7 +24,7 @@ export async function signIn(mobile: string, password: string): Promise<string> 
   const { data, error } = await sb.auth.signInWithPassword({ email: phoneToEmail(mobile), password });
   if (error || !data.user) {
     if (error && /fetch|network/i.test(error.message)) throw new Error("Can't reach the server. Check your internet and try again.");
-    throw new Error("Wrong mobile number or password.");
+    throw new Error("Invalid mobile number or password, please try again");
   }
   const status = await must(sb.rpc("claim_session"));
   if (status !== "ok") {

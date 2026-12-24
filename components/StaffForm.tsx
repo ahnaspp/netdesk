@@ -19,7 +19,8 @@ export function generatePassword() {
   const v = "aeiou";
   const r = new Uint32Array(9);
   crypto.getRandomValues(r);
-  const syl = (i: number) => c[r[i] % c.length] + v[r[i + 1] % v.length] + c[r[i + 2] % c.length] + v[r[i + 3] % v.length];
+  const syl = (i: number) =>
+    c[r[i] % c.length] + v[r[i + 1] % v.length] + c[r[i + 2] % c.length] + v[r[i + 3] % v.length];
   return `${syl(0)}-${1000 + (r[4] % 9000)}-${syl(5)}`;
 }
 
@@ -62,9 +63,7 @@ export function PasswordField({ value, onChange }: { value: string; onChange: (v
           <Copy className="size-5" />
         </button>
       </div>
-      <span className="mt-1.5 block text-sm text-muted">
-        {copied ? "Copied." : "Minimum 8 characters."}
-      </span>
+      <span className="mt-1.5 block text-sm text-muted">{copied ? "Copied." : "Minimum 8 characters."}</span>
     </label>
   );
 }
@@ -73,6 +72,7 @@ export function StaffForm({
   initial,
   withPassword,
   lockRole,
+  fieldOnly,
   submitLabel,
   onSubmit,
 }: {
@@ -80,6 +80,8 @@ export function StaffForm({
   withPassword?: boolean;
   /** Admins can't change their own role. */
   lockRole?: boolean;
+  /** Office staff add and edit field staff only, so there's no role choice. */
+  fieldOnly?: boolean;
   submitLabel: string;
   onSubmit: (input: StaffInput & { password: string }) => Promise<void>;
 }) {
@@ -117,11 +119,22 @@ export function StaffForm({
         <div className="grid gap-4 lg:grid-cols-2">
           <label className="block lg:col-span-2">
             <span className="text-[15px] font-medium">Full name</span>
-            <input value={form.fullName} onChange={(e) => set("fullName", e.target.value)} autoCapitalize="words" className={inputCls} />
+            <input
+              value={form.fullName}
+              onChange={(e) => set("fullName", e.target.value)}
+              autoCapitalize="words"
+              className={inputCls}
+            />
           </label>
           <label className="block">
             <span className="text-[15px] font-medium">Mobile number</span>
-            <input type="tel" inputMode="numeric" value={form.phone} onChange={(e) => set("phone", e.target.value)} className={`${inputCls} tabular-nums`} />
+            <input
+              type="tel"
+              inputMode="numeric"
+              value={form.phone}
+              onChange={(e) => set("phone", e.target.value)}
+              className={`${inputCls} tabular-nums`}
+            />
           </label>
           <label className="block">
             <span className="text-[15px] font-medium">Email (optional)</span>
@@ -137,30 +150,38 @@ export function StaffForm({
         </div>
       </Card>
 
-      <h2 className="mb-2 mt-6 px-1 text-[15px] font-semibold text-muted">Role</h2>
-      <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Role">
-        {ROLES.map((r) => (
-          <button
-            key={r}
-            type="button"
-            role="radio"
-            aria-checked={form.role === r}
-            disabled={lockRole && form.role !== r}
-            onClick={() => set("role", r)}
-            className={`min-h-12 rounded-xl border-2 px-4 py-3 text-left disabled:opacity-40 ${
-              form.role === r ? "border-primary bg-primary-soft/50" : "border-line bg-surface"
-            }`}
-          >
-            <span className="block font-semibold">{roleLabel[r]}</span>
-          </button>
-        ))}
-      </div>
-      {lockRole && <p className="mt-2 px-1 text-sm text-muted">You can&rsquo;t change your own role.</p>}
+      {!fieldOnly && (
+        <>
+          <h2 className="mb-2 mt-6 px-1 text-[15px] font-semibold text-muted">Role</h2>
+          <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Role">
+            {ROLES.map((r) => (
+              <button
+                key={r}
+                type="button"
+                role="radio"
+                aria-checked={form.role === r}
+                disabled={lockRole && form.role !== r}
+                onClick={() => set("role", r)}
+                className={`min-h-12 rounded-xl border-2 px-4 py-3 text-left disabled:opacity-40 ${
+                  form.role === r ? "border-primary bg-primary-soft/50" : "border-line bg-surface"
+                }`}
+              >
+                <span className="block font-semibold">{roleLabel[r]}</span>
+              </button>
+            ))}
+          </div>
+          {lockRole && <p className="mt-2 px-1 text-sm text-muted">You can&rsquo;t change your own role.</p>}
+        </>
+      )}
 
       {form.role === "field_staff" && (
         <label className="mt-4 block">
           <span className="text-[15px] font-medium">Area</span>
-          <select value={form.areaId ?? ""} onChange={(e) => set("areaId", e.target.value || null)} className={`${inputCls} lg:max-w-sm`}>
+          <select
+            value={form.areaId ?? ""}
+            onChange={(e) => set("areaId", e.target.value || null)}
+            className={`${inputCls} lg:max-w-sm`}
+          >
             <option value="">Choose area</option>
             {areas.map((a) => (
               <option key={a.id} value={a.id}>

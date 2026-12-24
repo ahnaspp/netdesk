@@ -1,9 +1,10 @@
 "use server";
 
 // Staff sign-ins (Supabase mode). These need the secret key, so they run on
-// the server, and only after checking the caller is a signed-in admin on
-// their current device. They return { error } instead of throwing, so the
-// message reaches the screen.
+// the server, and only after checking who's calling (signed in, on their
+// current device): admins manage everyone; office staff manage field staff
+// only. They return { error } instead of throwing, so the message reaches
+// the screen.
 
 import { adminSupabase } from "@/lib/supabase/admin";
 import { phoneToEmail } from "@/lib/supabase/config";
@@ -23,14 +24,17 @@ export interface StaffActionInput {
 const clean = (s: string) => s.trim().replace(/\s+/g, " ");
 const normalisePhone = (p: string) => p.replace(/\D/g, "").slice(-10);
 
-/** The signed-in admin's id, or null if the caller isn't an admin. */
-async function callerAdmin(): Promise<string | null> {
+/** The signed-in admin or office staff member, or null for anyone else. */
+async function caller(): Promise<{ id: string; role: "admin" | "office_staff" } | null> {
   const sb = await serverSupabase();
-  const { data: isAdmin } = await sb.rpc("is_admin");
-  if (!isAdmin) return null;
+  const { data: role } = await sb.rpc("my_role");
+  if (role !== "admin" && role !== "office_staff") return null;
   const { data } = await sb.auth.getClaims();
-  return (data?.claims?.sub as string) ?? null;
+  const id = data?.claims?.sub as string | undefined;
+  return id ? { id, role } : null;
 }
+
+const FIELD_ONLY = "Office staff can only manage field staff.";
 
 function check(input: StaffActionInput): string | null {
   if (!clean(input.fullName)) return "Enter the staff member's name.";
@@ -59,7 +63,9 @@ const row = (input: StaffActionInput) => ({
 });
 
 export async function createStaffAction(input: StaffActionInput, password: string): Promise<Result<string>> {
-  if (!(await callerAdmin())) return { ok: false, error: "Only admins can add staff." };
+  const me = await caller();
+  if (!me) return { ok: false, error: "Only admins and office staff can add staff." };
+  if (me.role === "office_staff" && input.role !== "field_staff") return { ok: false, error: FIELD_ONLY };
   const problem = check(input);
   if (problem) return { ok: false, error: problem };
   if (password.length < 8) return { ok: false, error: "The password needs at least 8 characters." };
@@ -82,15 +88,18 @@ export async function createStaffAction(input: StaffActionInput, password: strin
 }
 
 export async function updateStaffAction(id: string, input: StaffActionInput): Promise<Result> {
-  const me = await callerAdmin();
-  if (!me) return { ok: false, error: "Only admins can edit staff." };
+  const me = await caller();
+  if (!me) return { ok: false, error: "Only admins and office staff can edit staff." };
   const problem = check(input);
   if (problem) return { ok: false, error: problem };
-  if (id === me && input.role !== "admin") return { ok: false, error: "You can't remove your own admin role." };
+  if (me.role === "admin" && id === me.id && input.role !== "admin") return { ok: false, error: "You can't remove your own admin role." };
 
   const admin = adminSupabase();
   const { data: current } = await admin.from("staff").select("phone, role").eq("id", id).single();
   if (!current) return { ok: false, error: "Staff member not found." };
+  if (me.role === "office_staff" && (current.role !== "field_staff" || input.role !== "field_staff")) {
+    return { ok: false, error: FIELD_ONLY };
+  }
   if (current.role === "field_staff" && input.role !== "field_staff") {
     const { count } = await admin
       .from("jobs")
@@ -117,9 +126,15 @@ export async function updateStaffAction(id: string, input: StaffActionInput): Pr
 }
 
 export async function resetPasswordAction(id: string, password: string): Promise<Result> {
-  if (!(await callerAdmin())) return { ok: false, error: "Only admins can change passwords." };
+  const me = await caller();
+  if (!me) return { ok: false, error: "Only admins and office staff can change passwords." };
   if (password.length < 8) return { ok: false, error: "The password needs at least 8 characters." };
-  const { error } = await adminSupabase().auth.admin.updateUserById(id, { password });
+  const admin = adminSupabase();
+  if (me.role === "office_staff") {
+    const { data: target } = await admin.from("staff").select("role").eq("id", id).single();
+    if (target?.role !== "field_staff") return { ok: false, error: FIELD_ONLY };
+  }
+  const { error } = await admin.auth.admin.updateUserById(id, { password });
   if (error) return { ok: false, error: "Couldn't change the password. Try again." };
   return { ok: true, data: null };
 }
