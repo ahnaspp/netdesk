@@ -168,3 +168,11 @@ export function cleanCode(code: string): string | null {
   if (!/^[A-Z0-9]{2,12}$/.test(c)) throw new Error("Enter the exchange code using letters and numbers only.");
   return c;
 }
+
+/** Optical power is always negative in dBm; staff type it without the minus sign. */
+export function normaliseOpticalPower(value: number): number {
+  if (!Number.isFinite(value) || value === 0) throw new Error("Enter the optical power, e.g. 18.5.");
+  const v = -Math.abs(value);
+  if (v < -50) throw new Error("Check the optical power. It looks too low.");
+  return Math.round(v * 100) / 100;
+}

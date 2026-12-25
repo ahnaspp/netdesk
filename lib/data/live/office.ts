@@ -26,7 +26,7 @@ import {
   toTicket,
   toWorkLog,
 } from "@/lib/data/live/map";
-import { toDateKey } from "@/lib/format";
+import { normaliseOpticalPower, toDateKey } from "@/lib/format";
 import { must, supabase } from "@/lib/supabase/client";
 import type { Area, Attendance, Customer, IssueType, Item, Plan, Ticket } from "@/lib/types";
 
@@ -87,12 +87,13 @@ const customerValues = (input: CustomerInput) => ({
   lat: input.location?.lat ?? null,
   lng: input.location?.lng ?? null,
   plan_id: input.planId || null,
+  // The database records when the reading changed.
+  optical_power: input.opticalPower == null ? null : Math.round(normaliseOpticalPower(input.opticalPower) * 10) / 10,
 });
 
 function checkCustomer(v: ReturnType<typeof customerValues>) {
   if (!v.phone) throw new Error("Enter the mobile number.");
   if (v.phone.length !== 10) throw new Error("Enter a 10-digit mobile number.");
-  if (!v.area_id) throw new Error("Choose the area.");
 }
 
 export async function createCustomer(input: CustomerInput): Promise<Customer> {

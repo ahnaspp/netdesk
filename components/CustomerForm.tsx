@@ -14,8 +14,7 @@ const Optional = () => <span className="font-normal text-muted"> (optional)</spa
 /**
  * Customer details form, used when adding a customer (from the Customers
  * menu or while creating a job or enquiry) and when editing one.
- * The mobile number and area are needed; name, address and landline ID are
- * optional. A landline ID can be added later, but once saved it can't be
+ * Only the mobile number is needed; everything else is optional. A landline ID can be added later, but once saved it can't be
  * changed.
  */
 export function CustomerForm({
@@ -45,6 +44,8 @@ export function CustomerForm({
     areaId: initial?.areaId ?? "",
     planId: initial?.planId ?? "",
     location: initial?.location ?? null,
+    // Typed without the minus sign, like on the field staff job screen.
+    opticalPower: initial?.opticalPower != null ? String(Math.abs(initial.opticalPower)) : "",
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -60,10 +61,14 @@ export function CustomerForm({
     e.preventDefault();
     setError(null);
     if (!form.phone.trim()) return setError("Enter the mobile number.");
-    if (!form.areaId) return setError("Choose the area.");
     setSaving(true);
     try {
-      await onSubmit({ ...form, landlineId: form.landlineId || null, planId: form.planId || null });
+      await onSubmit({
+        ...form,
+        landlineId: form.landlineId || null,
+        planId: form.planId || null,
+        opticalPower: form.opticalPower ? Number(form.opticalPower) : null,
+      });
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -102,9 +107,12 @@ export function CustomerForm({
           <input type="tel" inputMode="tel" value={form.phone} onChange={set("phone")} className={`${inputCls} tabular-nums`} />
         </label>
         <label className="block">
-          <span className="text-[15px] font-medium">Area</span>
+          <span className="text-[15px] font-medium">
+            Area
+            <Optional />
+          </span>
           <select value={form.areaId} onChange={set("areaId")} className={inputCls}>
-            <option value="">Choose area</option>
+            <option value="">No area</option>
             {areas.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name}
@@ -137,6 +145,25 @@ export function CustomerForm({
               </option>
             ))}
           </select>
+        </label>
+        <label className="block">
+          <span className="text-[15px] font-medium">
+            Optical power
+            <Optional />
+          </span>
+          <span className="mt-1.5 flex h-12 items-center gap-2 rounded-xl border border-line bg-surface px-4 focus-within:border-primary">
+            <span className="font-semibold text-muted" aria-hidden>
+              −
+            </span>
+            <input
+              inputMode="decimal"
+              value={form.opticalPower}
+              onChange={(e) => setForm((f) => ({ ...f, opticalPower: e.target.value.replace(/[^0-9.]/g, "") }))}
+              placeholder="18.5"
+              className="min-w-0 flex-1 bg-transparent tabular-nums outline-none placeholder:text-muted/50"
+            />
+            <span className="text-muted">dBm</span>
+          </span>
         </label>
         <div className="lg:col-span-2">
           <LocationField value={form.location} onChange={(location) => setForm((f) => ({ ...f, location }))} />

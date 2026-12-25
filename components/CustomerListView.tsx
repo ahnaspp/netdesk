@@ -5,12 +5,15 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { ChevronRight, MapPin, MapPinned, MapPinOff, Phone, Search, UserPlus, Users } from "lucide-react";
 import { getAreas, listCustomers, type CustomerRow } from "@/lib/data/office";
-import { addressLine, customerName, landlineText } from "@/lib/format";
+import { addressLine, customerName, formatOpticalPower, landlineText } from "@/lib/format";
 import type { Area } from "@/lib/types";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState, SkeletonList } from "@/components/ui";
 
 type LocationFilter = "" | "saved" | "missing";
+
+/** Area filter value for customers with no area. */
+const NO_AREA = "none";
 
 /** How many customers to show before "Show more", so long lists stay quick. */
 const PAGE = 50;
@@ -59,7 +62,7 @@ function CustomerList({ basePath }: { basePath: string }) {
     const q = query.trim().toLowerCase();
     const qd = q.replace(/\D/g, "");
     return (customers ?? []).filter((c) => {
-      if (areaId && c.areaId !== areaId) return false;
+      if (areaId === NO_AREA ? c.areaId : areaId && c.areaId !== areaId) return false;
       if (location === "saved" && !c.location) return false;
       if (location === "missing" && c.location) return false;
       if (!q) return true;
@@ -111,6 +114,7 @@ function CustomerList({ basePath }: { basePath: string }) {
                   {a.name}
                 </option>
               ))}
+              <option value={NO_AREA}>No area</option>
             </select>
             <select
               aria-label="Map location"
@@ -172,6 +176,9 @@ function CustomerList({ basePath }: { basePath: string }) {
                         )}
                         <LocationBadge saved={Boolean(c.location)} />
                         {c.planName && <span className="text-muted">{c.planName}</span>}
+                        {c.opticalPower !== null && (
+                          <span className="tabular-nums text-muted">{formatOpticalPower(c.opticalPower)}</span>
+                        )}
                         {c.openTickets > 0 && (
                           <span className="font-semibold text-primary">{c.openTickets} open</span>
                         )}
@@ -191,6 +198,7 @@ function CustomerList({ basePath }: { basePath: string }) {
                       <th className="px-4 py-3 font-medium">Address</th>
                       <th className="px-4 py-3 font-medium">Area</th>
                       <th className="px-4 py-3 font-medium">Plan</th>
+                      <th className="px-4 py-3 font-medium">Optical power</th>
                       <th className="px-4 py-3 font-medium">Map location</th>
                       <th className="px-4 py-3 text-right font-medium">Open jobs</th>
                     </tr>
@@ -214,8 +222,11 @@ function CustomerList({ basePath }: { basePath: string }) {
                         <td className="max-w-xs px-4 py-3 text-muted">
                           <span className="line-clamp-2">{addressLine(c.address)}</span>
                         </td>
-                        <td className="px-4 py-3 text-muted">{c.areaName}</td>
+                        <td className="px-4 py-3 text-muted">{c.areaName || "–"}</td>
                         <td className="px-4 py-3">{c.planName ?? <span className="text-muted">–</span>}</td>
+                        <td className="whitespace-nowrap px-4 py-3 tabular-nums">
+                          {c.opticalPower !== null ? formatOpticalPower(c.opticalPower) : <span className="text-muted">–</span>}
+                        </td>
                         <td className="px-4 py-3">
                           <LocationBadge saved={Boolean(c.location)} />
                         </td>

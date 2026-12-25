@@ -7,6 +7,7 @@
 | `migrations/0003_enquiry_prospects.sql` | Enquiries from people who aren't customers yet | Once, after 0002 |
 | `migrations/0004_office_manages_field_staff.sql` | Office staff can deactivate and reactivate field staff | Once, after 0003 |
 | `migrations/0005_mobile_required_exchange_code.sql` | Customer name and address optional, mobile required; area exchange code | Once, after 0004 |
+| `migrations/0006_customer_area_optional.sql` | Customer area optional; optical power on the customer form | Once, after 0005 |
 | `seed.sql` | Areas (with exchange locations), plans, items, complaint types | Once, second |
 | `first-admin.sql` | Links the first admin's sign-in to a staff record | Once, third (after editing) |
 

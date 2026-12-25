@@ -102,13 +102,17 @@ export function CustomerDetailView({
             </a>
           )}
           <LocationBadge saved={Boolean(customer.location)} />
-          {customer.opticalPower !== null && (
-            <span className="flex items-center gap-1.5 text-sm text-muted">
-              <Gauge className="size-4" />
-              <span className="font-semibold tabular-nums text-ink">{formatOpticalPower(customer.opticalPower)}</span>
-              {customer.opticalPowerAt && <span>{formatDateTime(customer.opticalPowerAt)}</span>}
-            </span>
-          )}
+          <span className="flex items-center gap-1.5 text-sm text-muted">
+            <Gauge className="size-4" />
+            {customer.opticalPower !== null ? (
+              <>
+                <span className="font-semibold tabular-nums text-ink">{formatOpticalPower(customer.opticalPower)}</span>
+                {customer.opticalPowerAt && <span>{formatDateTime(customer.opticalPowerAt)}</span>}
+              </>
+            ) : (
+              "No optical power"
+            )}
+          </span>
           {newTicketHref && (
             <Link
               href={`${newTicketHref}?customer=${customer.id}`}
@@ -147,7 +151,7 @@ export function CustomerDetailView({
           <>
             <Card className="p-4">
               <CustomerForm
-                key={`${customer.landlineId}-${customer.name}-${customer.phone}-${customer.areaId}-${customer.address}-${customer.planId}-${customer.location?.lat}-${customer.location?.lng}-${plans.length}`}
+                key={`${customer.landlineId}-${customer.name}-${customer.phone}-${customer.areaId}-${customer.address}-${customer.planId}-${customer.opticalPower}-${customer.location?.lat}-${customer.location?.lng}-${plans.length}`}
                 areas={areas}
                 plans={
                   // Keep the customer's plan listed even if it's been taken out of use.

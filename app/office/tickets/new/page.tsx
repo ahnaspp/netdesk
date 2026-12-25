@@ -88,7 +88,7 @@ function NewTicket() {
     setStaff([]);
     setAssignedTo(null);
     setPlanId(c.planId ?? "");
-    const [open, fieldStaff] = await Promise.all([getOpenTicketsForCustomer(c.id), getFieldStaff(c.areaId)]);
+    const [open, fieldStaff] = await Promise.all([getOpenTicketsForCustomer(c.id), getFieldStaff(c.areaId ?? undefined)]);
     setOpenTickets(open);
     setStaff(fieldStaff);
     // Suggest the least busy staff member in the customer's area.

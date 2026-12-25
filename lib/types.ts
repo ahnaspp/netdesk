@@ -65,7 +65,7 @@ export interface Customer {
   /** Mobile number, optional: empty string when not known. */
   phone: string;
   address: string;
-  areaId: string;
+  areaId: string | null;
   /** Exact spot of the house on the map. Optional. */
   location: LatLng | null;
   planId: string | null;

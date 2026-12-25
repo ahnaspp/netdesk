@@ -72,7 +72,7 @@ function TicketManage({ backHref, canCreate }: { backHref: string; canCreate?: b
   const load = useCallback(async () => {
     const t = await getOfficeTicket(id);
     setTicket(t);
-    if (t && t.type !== "enquiry" && t.customer) setStaff(await getFieldStaff(t.customer.areaId));
+    if (t && t.type !== "enquiry" && t.customer) setStaff(await getFieldStaff(t.customer.areaId ?? undefined));
   }, [id]);
 
   useEffect(() => {

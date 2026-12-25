@@ -15,6 +15,7 @@ import {
   newId,
   profile,
   summarise,
+  normaliseOpticalPower,
   todayKey,
   type MyAttendance,
   type StaffProfile,
@@ -57,7 +58,7 @@ const OPEN_STATUSES = ["open", "assigned", "in_progress", "revisit"];
 
 // Customers -----------------------------------------------------------------
 
-const areaName = (areaId: string) => db.areas.find((a) => a.id === areaId)?.name ?? "";
+const areaName = (areaId: string | null) => db.areas.find((a) => a.id === areaId)?.name ?? "";
 
 export type CustomerRow = Customer & {
   areaName: string;
@@ -120,7 +121,10 @@ export async function getCustomer(id: string): Promise<(CustomerRow & { tickets:
 }
 
 /** What the customer form sends. Optical power is recorded by field staff only. */
-export type CustomerInput = Pick<Customer, "landlineId" | "name" | "phone" | "address" | "areaId" | "location" | "planId">;
+export type CustomerInput = Pick<
+  Customer,
+  "landlineId" | "name" | "phone" | "address" | "areaId" | "location" | "planId" | "opticalPower"
+>;
 
 function cleanCustomer(input: CustomerInput, editingId?: string): CustomerInput {
   const c: CustomerInput = {
@@ -128,13 +132,13 @@ function cleanCustomer(input: CustomerInput, editingId?: string): CustomerInput 
     name: input.name.trim().replace(/\s+/g, " "),
     phone: digits(input.phone ?? "").slice(-10),
     address: input.address.trim(),
-    areaId: input.areaId,
+    areaId: input.areaId || null,
     location: input.location,
     planId: input.planId || null,
+    opticalPower: input.opticalPower == null ? null : Math.round(normaliseOpticalPower(input.opticalPower) * 10) / 10,
   };
   if (!c.phone) throw new Error("Enter the mobile number.");
   if (c.phone.length !== 10) throw new Error("Enter a 10-digit mobile number.");
-  if (!c.areaId) throw new Error("Choose the area.");
   if (c.landlineId && db.customers.some((x) => x.landlineId === c.landlineId && x.id !== editingId)) {
     throw new Error("Another customer already has this landline ID.");
   }
@@ -144,7 +148,12 @@ function cleanCustomer(input: CustomerInput, editingId?: string): CustomerInput 
 export async function createCustomer(input: CustomerInput): Promise<Customer> {
   if (supabaseEnabled) return live.createCustomer(input);
   await delay(300);
-  const customer: Customer = { id: newId("c"), ...cleanCustomer(input), opticalPower: null, opticalPowerAt: null };
+  const clean = cleanCustomer(input);
+  const customer: Customer = {
+    id: newId("c"),
+    ...clean,
+    opticalPowerAt: clean.opticalPower === null ? null : new Date().toISOString(),
+  };
   db.customers.push(customer);
   return customer;
 }
@@ -156,6 +165,9 @@ export async function updateCustomer(id: string, input: CustomerInput): Promise<
   const c = db.customers.find((x) => x.id === id);
   if (!c) throw new Error("Customer not found.");
   const clean = cleanCustomer({ ...input, landlineId: c.landlineId ?? input.landlineId }, id);
+  if (clean.opticalPower !== c.opticalPower) {
+    c.opticalPowerAt = clean.opticalPower === null ? null : new Date().toISOString();
+  }
   Object.assign(c, clean);
 }
 

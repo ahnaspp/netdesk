@@ -51,13 +51,7 @@ export function addTicketItems(ticketId: string, rows: { itemId: string; quantit
   }
 }
 
-/** Optical power is always negative in dBm; staff type it without the minus sign. */
-export function normaliseOpticalPower(value: number): number {
-  if (!Number.isFinite(value) || value === 0) throw new Error("Enter the optical power, e.g. 18.5.");
-  const v = -Math.abs(value);
-  if (v < -50) throw new Error("Check the optical power. It looks too low.");
-  return Math.round(v * 100) / 100;
-}
+export { normaliseOpticalPower } from "@/lib/format";
 
 export function profile(staffId: string): StaffProfile {
   const s = db.staff.find((x) => x.id === staffId)!;
