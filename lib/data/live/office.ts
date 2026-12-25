@@ -27,7 +27,7 @@ import {
   toWorkLog,
 } from "@/lib/data/live/map";
 import { normaliseOpticalPower, toDateKey } from "@/lib/format";
-import { must, supabase } from "@/lib/supabase/client";
+import { must, mustAll, supabase } from "@/lib/supabase/client";
 import type { Area, Attendance, Customer, IssueType, Item, Plan, Ticket } from "@/lib/types";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -64,7 +64,15 @@ export async function searchCustomers(query: string): Promise<CustomerRow[]> {
 }
 
 export async function listCustomers(): Promise<CustomerRow[]> {
-  const rows = await must(supabase().from("customers").select(CUSTOMER_SELECT).order("name"));
+  const rows = await mustAll((from, to) =>
+    supabase()
+      .from("customers")
+      .select(CUSTOMER_SELECT)
+      .order("name", { nullsFirst: false })
+      .order("landline_id", { nullsFirst: false })
+      .order("id")
+      .range(from, to),
+  );
   return rows.map(toCustomerRow);
 }
 
@@ -157,7 +165,9 @@ export async function getFieldStaff(areaId?: string): Promise<FieldStaffOption[]
 // Jobs ----------------------------------------------------------------------
 
 export async function listTickets(): Promise<OfficeTicket[]> {
-  const rows = await must(supabase().from("jobs").select(JOB_SELECT).order("created_at", { ascending: false }));
+  const rows = await mustAll((from, to) =>
+    supabase().from("jobs").select(JOB_SELECT).order("created_at", { ascending: false }).order("id").range(from, to),
+  );
   return rows.map(toOfficeTicket);
 }
 

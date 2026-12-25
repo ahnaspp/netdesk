@@ -1,0 +1,208 @@
+diff --git a/components/CustomerListView.tsx b/components/CustomerListView.tsx
+index 773c3a3..ad00989 100644
+--- a/components/CustomerListView.tsx
++++ b/components/CustomerListView.tsx
+@@ -12,8 +12,19 @@ import { EmptyState, SkeletonList } from "@/components/ui";
+ 
+ type LocationFilter = "" | "saved" | "missing";
+ 
+-/** Area filter value for customers with no area. */
++/** Area and plan filter value for customers with none. */
+ const NO_AREA = "none";
++const NO_PLAN = "none";
++
++/** Plans named by price ("₹599", "₹1,197") sort by amount; others by name. */
++const amount = (name: string) => (/^₹[\d,]+$/.test(name) ? Number(name.replace(/\D/g, "")) : null);
++function comparePlans(a: string, b: string) {
++  const x = amount(a);
++  const y = amount(b);
++  if (x !== null && y !== null) return x - y;
++  if (x !== null || y !== null) return x !== null ? -1 : 1;
++  return a.localeCompare(b);
++}
+ 
+ /** How many customers to show before "Show more", so long lists stay quick. */
+ const PAGE = 50;
+@@ -37,6 +48,7 @@ function CustomerList({ basePath }: { basePath: string }) {
+   const [areas, setAreas] = useState<Area[]>([]);
+   const [query, setQuery] = useState("");
+   const [areaId, setAreaId] = useState(() => params.get("area") ?? "");
++  const [planId, setPlanId] = useState(() => params.get("plan") ?? "");
+   const [location, setLocation] = useState<LocationFilter>(() => {
+     const l = params.get("location");
+     return l === "saved" || l === "missing" ? l : "";
+@@ -51,18 +63,27 @@ function CustomerList({ basePath }: { basePath: string }) {
+   useEffect(() => {
+     const next = new URLSearchParams();
+     if (areaId) next.set("area", areaId);
++    if (planId) next.set("plan", planId);
+     if (location) next.set("location", location);
+     const qs = next.toString();
+     if (qs !== params.toString()) router.replace(qs ? `?${qs}` : "?", { scroll: false });
+-  }, [areaId, location, params, router]);
++  }, [areaId, planId, location, params, router]);
++
++  useEffect(() => setShown(PAGE), [query, areaId, planId, location]);
+ 
+-  useEffect(() => setShown(PAGE), [query, areaId, location]);
++  // Plans that customers have, from the list itself.
++  const plans = useMemo(() => {
++    const byId = new Map<string, string>();
++    for (const c of customers ?? []) if (c.planId && c.planName) byId.set(c.planId, c.planName);
++    return [...byId].map(([id, name]) => ({ id, name })).sort((a, b) => comparePlans(a.name, b.name));
++  }, [customers]);
+ 
+   const filtered = useMemo(() => {
+     const q = query.trim().toLowerCase();
+     const qd = q.replace(/\D/g, "");
+     return (customers ?? []).filter((c) => {
+       if (areaId === NO_AREA ? c.areaId : areaId && c.areaId !== areaId) return false;
++      if (planId === NO_PLAN ? c.planId : planId && c.planId !== planId) return false;
+       if (location === "saved" && !c.location) return false;
+       if (location === "missing" && c.location) return false;
+       if (!q) return true;
+@@ -72,11 +93,11 @@ function CustomerList({ basePath }: { basePath: string }) {
+         (qd.length >= 3 && ((c.landlineId ?? "").includes(qd) || c.phone.includes(qd)))
+       );
+     });
+-  }, [customers, query, areaId, location]);
++  }, [customers, query, areaId, planId, location]);
+ 
+   const visible = filtered.slice(0, shown);
+   const selectCls =
+-    "h-11 min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 text-[15px] outline-none focus:border-primary lg:w-44 lg:flex-none";
++    "h-11 min-w-0 flex-1 rounded-xl border border-line bg-surface px-2 text-sm outline-none focus:border-primary lg:w-40 lg:flex-none lg:px-3 lg:text-[15px]";
+ 
+   return (
+     <>
+@@ -116,13 +137,22 @@ function CustomerList({ basePath }: { basePath: string }) {
+               ))}
+               <option value={NO_AREA}>No area</option>
+             </select>
++            <select aria-label="Plan" value={planId} onChange={(e) => setPlanId(e.target.value)} className={selectCls}>
++              <option value="">All plans</option>
++              {plans.map((p) => (
++                <option key={p.id} value={p.id}>
++                  {p.name}
++                </option>
++              ))}
++              <option value={NO_PLAN}>No plan</option>
++            </select>
+             <select
+               aria-label="Map location"
+               value={location}
+               onChange={(e) => setLocation(e.target.value as LocationFilter)}
+               className={selectCls}
+             >
+-              <option value="">Any location</option>
++              <option value="">Location</option>
+               <option value="saved">Location saved</option>
+               <option value="missing">No location</option>
+             </select>
+diff --git a/lib/data/live/admin.ts b/lib/data/live/admin.ts
+index b79645a..0f49ac3 100644
+--- a/lib/data/live/admin.ts
++++ b/lib/data/live/admin.ts
+@@ -26,7 +26,7 @@ import {
+   toWorkLog,
+ } from "@/lib/data/live/map";
+ import { cleanCode, customerName, toDateKey } from "@/lib/format";
+-import { must, supabase } from "@/lib/supabase/client";
++import { must, mustAll, supabase } from "@/lib/supabase/client";
+ import type { IssueType, Item, ItemUnit, LatLng, Plan, TicketSummary } from "@/lib/types";
+ 
+ const OPEN = ["assigned", "in_progress", "revisit"];
+@@ -92,8 +92,14 @@ export async function setStaffActive(id: string, active: boolean): Promise<{ una
+ 
+ /** All jobs ever assigned to a field staff member, newest first. */
+ export async function getStaffTickets(staffId: string): Promise<TicketSummary[]> {
+-  const rows = await must(
+-    supabase().from("jobs").select(JOB_SELECT).eq("assigned_to", staffId).order("created_at", { ascending: false }),
++  const rows = await mustAll((from, to) =>
++    supabase()
++      .from("jobs")
++      .select(JOB_SELECT)
++      .eq("assigned_to", staffId)
++      .order("created_at", { ascending: false })
++      .order("id")
++      .range(from, to),
+   );
+   return rows.map(toSummary);
+ }
+@@ -104,7 +110,7 @@ export async function listAreas(): Promise<AreaRow[]> {
+   const sb = supabase();
+   const [areas, customers, staff] = await Promise.all([
+     must(sb.from("areas").select("*").order("name")),
+-    must(sb.from("customers").select("area_id")),
++    mustAll((from, to) => sb.from("customers").select("area_id").order("id").range(from, to)),
+     must(sb.from("staff").select("area_id").eq("is_active", true)),
+   ]);
+   return areas.map((r) => ({
+diff --git a/lib/data/live/office.ts b/lib/data/live/office.ts
+index 418f2b0..989b5b5 100644
+--- a/lib/data/live/office.ts
++++ b/lib/data/live/office.ts
+@@ -27,7 +27,7 @@ import {
+   toWorkLog,
+ } from "@/lib/data/live/map";
+ import { normaliseOpticalPower, toDateKey } from "@/lib/format";
+-import { must, supabase } from "@/lib/supabase/client";
++import { must, mustAll, supabase } from "@/lib/supabase/client";
+ import type { Area, Attendance, Customer, IssueType, Item, Plan, Ticket } from "@/lib/types";
+ 
+ /* eslint-disable @typescript-eslint/no-explicit-any */
+@@ -64,7 +64,15 @@ export async function searchCustomers(query: string): Promise<CustomerRow[]> {
+ }
+ 
+ export async function listCustomers(): Promise<CustomerRow[]> {
+-  const rows = await must(supabase().from("customers").select(CUSTOMER_SELECT).order("name"));
++  const rows = await mustAll((from, to) =>
++    supabase()
++      .from("customers")
++      .select(CUSTOMER_SELECT)
++      .order("name", { nullsFirst: false })
++      .order("landline_id", { nullsFirst: false })
++      .order("id")
++      .range(from, to),
++  );
+   return rows.map(toCustomerRow);
+ }
+ 
+@@ -157,7 +165,9 @@ export async function getFieldStaff(areaId?: string): Promise<FieldStaffOption[]
+ // Jobs ----------------------------------------------------------------------
+ 
+ export async function listTickets(): Promise<OfficeTicket[]> {
+-  const rows = await must(supabase().from("jobs").select(JOB_SELECT).order("created_at", { ascending: false }));
++  const rows = await mustAll((from, to) =>
++    supabase().from("jobs").select(JOB_SELECT).order("created_at", { ascending: false }).order("id").range(from, to),
++  );
+   return rows.map(toOfficeTicket);
+ }
+ 
+diff --git a/lib/supabase/client.ts b/lib/supabase/client.ts
+index 6734394..f439caa 100644
+--- a/lib/supabase/client.ts
++++ b/lib/supabase/client.ts
+@@ -19,3 +19,22 @@ export async function must<T>(q: PromiseLike<{ data: T; error: { message: string
+   if (error) throw new Error(error.message);
+   return data as NonNullable<T>;
+ }
++
++/** Supabase returns at most 1,000 rows per request. */
++const PAGE = 1000;
++
++/**
++ * Like `must`, but for lists that can pass 1,000 rows (customers, jobs):
++ * fetches page after page until all rows are in. The query must have a stable
++ * order (end it with a unique column such as `id`).
++ */
++export async function mustAll<T>(
++  page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
++): Promise<T[]> {
++  const all: T[] = [];
++  for (let from = 0; ; from += PAGE) {
++    const rows = await must(page(from, from + PAGE - 1));
++    all.push(...rows);
++    if (rows.length < PAGE) return all;
++  }
++}

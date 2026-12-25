@@ -12,8 +12,19 @@ import { EmptyState, SkeletonList } from "@/components/ui";
 
 type LocationFilter = "" | "saved" | "missing";
 
-/** Area filter value for customers with no area. */
+/** Area and plan filter value for customers with none. */
 const NO_AREA = "none";
+const NO_PLAN = "none";
+
+/** Plans named by price ("₹599", "₹1,197") sort by amount; others by name. */
+const amount = (name: string) => (/^₹[\d,]+$/.test(name) ? Number(name.replace(/\D/g, "")) : null);
+function comparePlans(a: string, b: string) {
+  const x = amount(a);
+  const y = amount(b);
+  if (x !== null && y !== null) return x - y;
+  if (x !== null || y !== null) return x !== null ? -1 : 1;
+  return a.localeCompare(b);
+}
 
 /** How many customers to show before "Show more", so long lists stay quick. */
 const PAGE = 50;
@@ -37,6 +48,7 @@ function CustomerList({ basePath }: { basePath: string }) {
   const [areas, setAreas] = useState<Area[]>([]);
   const [query, setQuery] = useState("");
   const [areaId, setAreaId] = useState(() => params.get("area") ?? "");
+  const [planId, setPlanId] = useState(() => params.get("plan") ?? "");
   const [location, setLocation] = useState<LocationFilter>(() => {
     const l = params.get("location");
     return l === "saved" || l === "missing" ? l : "";
@@ -51,18 +63,27 @@ function CustomerList({ basePath }: { basePath: string }) {
   useEffect(() => {
     const next = new URLSearchParams();
     if (areaId) next.set("area", areaId);
+    if (planId) next.set("plan", planId);
     if (location) next.set("location", location);
     const qs = next.toString();
     if (qs !== params.toString()) router.replace(qs ? `?${qs}` : "?", { scroll: false });
-  }, [areaId, location, params, router]);
+  }, [areaId, planId, location, params, router]);
 
-  useEffect(() => setShown(PAGE), [query, areaId, location]);
+  useEffect(() => setShown(PAGE), [query, areaId, planId, location]);
+
+  // Plans that customers have, from the list itself.
+  const plans = useMemo(() => {
+    const byId = new Map<string, string>();
+    for (const c of customers ?? []) if (c.planId && c.planName) byId.set(c.planId, c.planName);
+    return [...byId].map(([id, name]) => ({ id, name })).sort((a, b) => comparePlans(a.name, b.name));
+  }, [customers]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     const qd = q.replace(/\D/g, "");
     return (customers ?? []).filter((c) => {
       if (areaId === NO_AREA ? c.areaId : areaId && c.areaId !== areaId) return false;
+      if (planId === NO_PLAN ? c.planId : planId && c.planId !== planId) return false;
       if (location === "saved" && !c.location) return false;
       if (location === "missing" && c.location) return false;
       if (!q) return true;
@@ -72,11 +93,11 @@ function CustomerList({ basePath }: { basePath: string }) {
         (qd.length >= 3 && ((c.landlineId ?? "").includes(qd) || c.phone.includes(qd)))
       );
     });
-  }, [customers, query, areaId, location]);
+  }, [customers, query, areaId, planId, location]);
 
   const visible = filtered.slice(0, shown);
   const selectCls =
-    "h-11 min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 text-[15px] outline-none focus:border-primary lg:w-44 lg:flex-none";
+    "h-11 min-w-0 flex-1 rounded-xl border border-line bg-surface px-2 text-sm outline-none focus:border-primary lg:w-40 lg:flex-none lg:px-3 lg:text-[15px]";
 
   return (
     <>
@@ -116,13 +137,22 @@ function CustomerList({ basePath }: { basePath: string }) {
               ))}
               <option value={NO_AREA}>No area</option>
             </select>
+            <select aria-label="Plan" value={planId} onChange={(e) => setPlanId(e.target.value)} className={selectCls}>
+              <option value="">All plans</option>
+              {plans.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+              <option value={NO_PLAN}>No plan</option>
+            </select>
             <select
               aria-label="Map location"
               value={location}
               onChange={(e) => setLocation(e.target.value as LocationFilter)}
               className={selectCls}
             >
-              <option value="">Any location</option>
+              <option value="">Location</option>
               <option value="saved">Location saved</option>
               <option value="missing">No location</option>
             </select>

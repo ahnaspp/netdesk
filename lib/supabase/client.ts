@@ -19,3 +19,22 @@ export async function must<T>(q: PromiseLike<{ data: T; error: { message: string
   if (error) throw new Error(error.message);
   return data as NonNullable<T>;
 }
+
+/** Supabase returns at most 1,000 rows per request. */
+const PAGE = 1000;
+
+/**
+ * Like `must`, but for lists that can pass 1,000 rows (customers, jobs):
+ * fetches page after page until all rows are in. The query must have a stable
+ * order (end it with a unique column such as `id`).
+ */
+export async function mustAll<T>(
+  page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
+): Promise<T[]> {
+  const all: T[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const rows = await must(page(from, from + PAGE - 1));
+    all.push(...rows);
+    if (rows.length < PAGE) return all;
+  }
+}

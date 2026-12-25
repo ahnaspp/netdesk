@@ -26,7 +26,7 @@ import {
   toWorkLog,
 } from "@/lib/data/live/map";
 import { cleanCode, customerName, toDateKey } from "@/lib/format";
-import { must, supabase } from "@/lib/supabase/client";
+import { must, mustAll, supabase } from "@/lib/supabase/client";
 import type { IssueType, Item, ItemUnit, LatLng, Plan, TicketSummary } from "@/lib/types";
 
 const OPEN = ["assigned", "in_progress", "revisit"];
@@ -92,8 +92,14 @@ export async function setStaffActive(id: string, active: boolean): Promise<{ una
 
 /** All jobs ever assigned to a field staff member, newest first. */
 export async function getStaffTickets(staffId: string): Promise<TicketSummary[]> {
-  const rows = await must(
-    supabase().from("jobs").select(JOB_SELECT).eq("assigned_to", staffId).order("created_at", { ascending: false }),
+  const rows = await mustAll((from, to) =>
+    supabase()
+      .from("jobs")
+      .select(JOB_SELECT)
+      .eq("assigned_to", staffId)
+      .order("created_at", { ascending: false })
+      .order("id")
+      .range(from, to),
   );
   return rows.map(toSummary);
 }
@@ -104,7 +110,7 @@ export async function listAreas(): Promise<AreaRow[]> {
   const sb = supabase();
   const [areas, customers, staff] = await Promise.all([
     must(sb.from("areas").select("*").order("name")),
-    must(sb.from("customers").select("area_id")),
+    mustAll((from, to) => sb.from("customers").select("area_id").order("id").range(from, to)),
     must(sb.from("staff").select("area_id").eq("is_active", true)),
   ]);
   return areas.map((r) => ({
