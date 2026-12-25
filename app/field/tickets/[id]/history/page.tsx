@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { getPastJobs, getTicket, type PastJob } from "@/lib/data/field";
 import { PageHeader } from "@/components/PageHeader";
 import { PastJobList } from "@/components/PastJobs";
+import { customerName } from "@/lib/format";
 
 /** The customer's earlier completed jobs, opened from a field job page. */
 export default function PreviousJobsPage() {
@@ -15,7 +16,7 @@ export default function PreviousJobsPage() {
   useEffect(() => {
     Promise.all([getPastJobs(id), getTicket(id)]).then(([past, t]) => {
       setJobs(past);
-      setCustomer(t?.customer?.name);
+      setCustomer(t?.customer ? customerName(t.customer.name) : undefined);
     });
   }, [id]);
 

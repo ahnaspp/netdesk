@@ -80,9 +80,9 @@ export async function getCustomer(id: string): Promise<(CustomerRow & { tickets:
 
 const customerValues = (input: CustomerInput) => ({
   landline_id: digits(input.landlineId ?? "") || null,
-  name: input.name.trim().replace(/\s+/g, " "),
+  name: input.name.trim().replace(/\s+/g, " ") || null,
   phone: digits(input.phone ?? "").slice(-10) || null,
-  address: input.address.trim(),
+  address: input.address.trim() || null,
   area_id: input.areaId || null,
   lat: input.location?.lat ?? null,
   lng: input.location?.lng ?? null,
@@ -90,11 +90,9 @@ const customerValues = (input: CustomerInput) => ({
 });
 
 function checkCustomer(v: ReturnType<typeof customerValues>) {
-  if (!v.name) throw new Error("Enter the customer's name.");
-  if (!v.landline_id && !v.phone) throw new Error("Enter a landline ID or a mobile number.");
-  if (v.phone && v.phone.length !== 10) throw new Error("Enter a 10-digit mobile number.");
+  if (!v.phone) throw new Error("Enter the mobile number.");
+  if (v.phone.length !== 10) throw new Error("Enter a 10-digit mobile number.");
   if (!v.area_id) throw new Error("Choose the area.");
-  if (!v.address) throw new Error("Enter the address.");
 }
 
 export async function createCustomer(input: CustomerInput): Promise<Customer> {

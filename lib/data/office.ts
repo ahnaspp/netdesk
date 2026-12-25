@@ -88,7 +88,7 @@ export async function searchCustomers(query: string): Promise<CustomerRow[]> {
     .filter(
       (c) =>
         (qd.length >= 3 && ((c.landlineId ?? "").includes(qd) || digits(c.phone).includes(qd))) ||
-        c.name.toLowerCase().includes(q),
+        (c.name ?? "").toLowerCase().includes(q),
     )
     .slice(0, 8)
     .map(customerRow);
@@ -132,11 +132,9 @@ function cleanCustomer(input: CustomerInput, editingId?: string): CustomerInput 
     location: input.location,
     planId: input.planId || null,
   };
-  if (!c.name) throw new Error("Enter the customer's name.");
-  if (!c.landlineId && !c.phone) throw new Error("Enter a landline ID or a mobile number.");
-  if (c.phone && c.phone.length !== 10) throw new Error("Enter a 10-digit mobile number.");
+  if (!c.phone) throw new Error("Enter the mobile number.");
+  if (c.phone.length !== 10) throw new Error("Enter a 10-digit mobile number.");
   if (!c.areaId) throw new Error("Choose the area.");
-  if (!c.address) throw new Error("Enter the address.");
   if (c.landlineId && db.customers.some((x) => x.landlineId === c.landlineId && x.id !== editingId)) {
     throw new Error("Another customer already has this landline ID.");
   }

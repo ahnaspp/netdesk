@@ -20,7 +20,7 @@ import {
   type FieldStaffOption,
   type OfficeTicket,
 } from "@/lib/data/office";
-import { dateKeyFromToday, landlineText, typeLabel } from "@/lib/format";
+import { addressLine, customerName, dateKeyFromToday, landlineText, typeLabel } from "@/lib/format";
 import type { Area, IssueType, Plan, TicketType } from "@/lib/types";
 import { PageHeader } from "@/components/PageHeader";
 import { StaffPicker } from "@/components/StaffPicker";
@@ -205,7 +205,7 @@ function NewTicket() {
               <Card className="p-4">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="text-lg font-semibold">{customer.name}</p>
+                    <p className="text-lg font-semibold">{customerName(customer.name)}</p>
                     <p className="font-mono text-[17px] tabular-nums">{landlineText(customer)}</p>
                   </div>
                   {!fromEnquiryId && (
@@ -223,7 +223,7 @@ function NewTicket() {
                 </div>
                 <p className="mt-2 flex items-start gap-2 text-[15px] text-muted">
                   <MapPin className="mt-0.5 size-4 shrink-0" />
-                  {customer.address}, {customer.areaName}
+                  {addressLine(customer.address, customer.areaName)}
                 </p>
                 {customer.phone && (
                   <p className="mt-1 flex items-center gap-2 text-[15px] text-muted">
@@ -577,13 +577,13 @@ function CustomerFinder({
               className="block w-full px-4 py-3 text-left active:bg-surface-2 lg:hover:bg-surface-2"
             >
               <span className="flex items-baseline justify-between gap-3">
-                <span className="truncate font-semibold">{c.name}</span>
+                <span className="truncate font-semibold">{customerName(c.name)}</span>
                 <span className="shrink-0 font-mono text-[15px] tabular-nums">
                   {c.landlineId ? landlineText(c) : c.phone}
                 </span>
               </span>
               <span className="mt-0.5 block truncate text-sm text-muted">
-                {c.address}, {c.areaName}
+                {addressLine(c.address, c.areaName)}
               </span>
             </button>
           ))}

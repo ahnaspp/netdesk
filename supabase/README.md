@@ -6,8 +6,11 @@
 | `migrations/0002_grants.sql` | Lets the app use the tables (newer Supabase projects need this) | Once, after 0001 |
 | `migrations/0003_enquiry_prospects.sql` | Enquiries from people who aren't customers yet | Once, after 0002 |
 | `migrations/0004_office_manages_field_staff.sql` | Office staff can deactivate and reactivate field staff | Once, after 0003 |
+| `migrations/0005_mobile_required_exchange_code.sql` | Customer name and address optional, mobile required; area exchange code | Once, after 0004 |
 | `seed.sql` | Areas (with exchange locations), plans, items, complaint types | Once, second |
 | `first-admin.sql` | Links the first admin's sign-in to a staff record | Once, third (after editing) |
+
+One-off data imports (like the BSNL customer list) are separate SQL files kept **outside** this repository, because they contain customer details. Run them in the SQL Editor after the migrations they need.
 
 Later changes to the database will come as new files, `migrations/0002_….sql` and so on. Run them in order. Never re-run a file that has already been run.
 

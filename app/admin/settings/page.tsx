@@ -32,7 +32,7 @@ const TABS: { key: Tab; label: string }[] = [
 
 /** What the edit sheet is working on. id null means adding a new one. */
 type Editing =
-  | { kind: "areas"; id: string | null; name: string; exchange: LatLng | null; rangeKm: string }
+  | { kind: "areas"; id: string | null; name: string; exchangeCode: string; exchange: LatLng | null; rangeKm: string }
   | { kind: "items"; id: string | null; name: string; unit: ItemUnit; isActive: boolean }
   | { kind: "issues"; id: string | null; name: string; isActive: boolean }
   | { kind: "plans"; id: string | null; name: string; isActive: boolean };
@@ -67,7 +67,7 @@ export default function SettingsPage() {
   const add = () =>
     open(
       tab === "areas"
-        ? { kind: "areas", id: null, name: "", exchange: null, rangeKm: "5" }
+        ? { kind: "areas", id: null, name: "", exchangeCode: "", exchange: null, rangeKm: "5" }
         : tab === "items"
           ? { kind: "items", id: null, name: "", unit: "nos", isActive: true }
           : tab === "plans"
@@ -96,7 +96,13 @@ export default function SettingsPage() {
     const verb = editing.id ? "saved" : "added";
     if (editing.kind === "areas") {
       return run(
-        () => saveArea(editing.id, { name, exchange: editing.exchange, rangeKm: Number(editing.rangeKm) }),
+        () =>
+          saveArea(editing.id, {
+            name,
+            exchangeCode: editing.exchangeCode,
+            exchange: editing.exchange,
+            rangeKm: Number(editing.rangeKm),
+          }),
         `${name} ${verb}.`,
       );
     }
@@ -152,14 +158,24 @@ export default function SettingsPage() {
               <ListRow
                 key={a.id}
                 title={a.name}
-                subtitle={
+                subtitle={[
+                  a.exchangeCode,
                   a.exchange
                     ? `${a.customers} customer${a.customers === 1 ? "" : "s"}, ${a.fieldStaff} field staff, ${a.rangeKm} km range`
-                    : "Exchange location not set"
-                }
+                    : "Exchange location not set",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
                 warn={!a.exchange}
                 onClick={() =>
-                  open({ kind: "areas", id: a.id, name: a.name, exchange: a.exchange, rangeKm: String(a.rangeKm) })
+                  open({
+                    kind: "areas",
+                    id: a.id,
+                    name: a.name,
+                    exchangeCode: a.exchangeCode ?? "",
+                    exchange: a.exchange,
+                    rangeKm: String(a.rangeKm),
+                  })
                 }
               />
             ))}
@@ -234,6 +250,22 @@ export default function SettingsPage() {
 
             {editing.kind === "areas" && (
               <>
+                <label className="mt-4 block">
+                  <span className="text-[15px] font-medium">
+                    Exchange code <span className="font-normal text-muted">(optional)</span>
+                  </span>
+                  <input
+                    value={editing.exchangeCode}
+                    onChange={(e) =>
+                      setEditing({ ...editing, exchangeCode: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "") })
+                    }
+                    autoCapitalize="characters"
+                    autoComplete="off"
+                    maxLength={12}
+                    className={inputCls}
+                    placeholder="e.g. MRXARC"
+                  />
+                </label>
                 <div className="mt-4">
                   <LocationField
                     label="Exchange location"

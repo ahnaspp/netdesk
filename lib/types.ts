@@ -13,6 +13,8 @@ export type ItemUnit = "nos" | "m";
 export interface Area {
   id: string;
   name: string;
+  /** BSNL exchange code, e.g. MRXARC. */
+  exchangeCode: string | null;
   /** Location of the exchange office. Field staff go online and offline within range of it. */
   exchange: LatLng | null;
   /** How far from the exchange field staff can go online or offline, in km. */

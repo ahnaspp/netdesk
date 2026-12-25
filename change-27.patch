@@ -1,0 +1,666 @@
+diff --git a/app/admin/settings/page.tsx b/app/admin/settings/page.tsx
+index 5c10417..b2bd3cf 100644
+--- a/app/admin/settings/page.tsx
++++ b/app/admin/settings/page.tsx
+@@ -32,7 +32,7 @@ const TABS: { key: Tab; label: string }[] = [
+ 
+ /** What the edit sheet is working on. id null means adding a new one. */
+ type Editing =
+-  | { kind: "areas"; id: string | null; name: string; exchange: LatLng | null; rangeKm: string }
++  | { kind: "areas"; id: string | null; name: string; exchangeCode: string; exchange: LatLng | null; rangeKm: string }
+   | { kind: "items"; id: string | null; name: string; unit: ItemUnit; isActive: boolean }
+   | { kind: "issues"; id: string | null; name: string; isActive: boolean }
+   | { kind: "plans"; id: string | null; name: string; isActive: boolean };
+@@ -67,7 +67,7 @@ export default function SettingsPage() {
+   const add = () =>
+     open(
+       tab === "areas"
+-        ? { kind: "areas", id: null, name: "", exchange: null, rangeKm: "5" }
++        ? { kind: "areas", id: null, name: "", exchangeCode: "", exchange: null, rangeKm: "5" }
+         : tab === "items"
+           ? { kind: "items", id: null, name: "", unit: "nos", isActive: true }
+           : tab === "plans"
+@@ -96,7 +96,13 @@ export default function SettingsPage() {
+     const verb = editing.id ? "saved" : "added";
+     if (editing.kind === "areas") {
+       return run(
+-        () => saveArea(editing.id, { name, exchange: editing.exchange, rangeKm: Number(editing.rangeKm) }),
++        () =>
++          saveArea(editing.id, {
++            name,
++            exchangeCode: editing.exchangeCode,
++            exchange: editing.exchange,
++            rangeKm: Number(editing.rangeKm),
++          }),
+         `${name} ${verb}.`,
+       );
+     }
+@@ -152,14 +158,24 @@ export default function SettingsPage() {
+               <ListRow
+                 key={a.id}
+                 title={a.name}
+-                subtitle={
++                subtitle={[
++                  a.exchangeCode,
+                   a.exchange
+                     ? `${a.customers} customer${a.customers === 1 ? "" : "s"}, ${a.fieldStaff} field staff, ${a.rangeKm} km range`
+-                    : "Exchange location not set"
+-                }
++                    : "Exchange location not set",
++                ]
++                  .filter(Boolean)
++                  .join(" · ")}
+                 warn={!a.exchange}
+                 onClick={() =>
+-                  open({ kind: "areas", id: a.id, name: a.name, exchange: a.exchange, rangeKm: String(a.rangeKm) })
++                  open({
++                    kind: "areas",
++                    id: a.id,
++                    name: a.name,
++                    exchangeCode: a.exchangeCode ?? "",
++                    exchange: a.exchange,
++                    rangeKm: String(a.rangeKm),
++                  })
+                 }
+               />
+             ))}
+@@ -234,6 +250,22 @@ export default function SettingsPage() {
+ 
+             {editing.kind === "areas" && (
+               <>
++                <label className="mt-4 block">
++                  <span className="text-[15px] font-medium">
++                    Exchange code <span className="font-normal text-muted">(optional)</span>
++                  </span>
++                  <input
++                    value={editing.exchangeCode}
++                    onChange={(e) =>
++                      setEditing({ ...editing, exchangeCode: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "") })
++                    }
++                    autoCapitalize="characters"
++                    autoComplete="off"
++                    maxLength={12}
++                    className={inputCls}
++                    placeholder="e.g. MRXARC"
++                  />
++                </label>
+                 <div className="mt-4">
+                   <LocationField
+                     label="Exchange location"
+diff --git a/app/field/tickets/[id]/history/page.tsx b/app/field/tickets/[id]/history/page.tsx
+index 36b22c1..228efc5 100644
+--- a/app/field/tickets/[id]/history/page.tsx
++++ b/app/field/tickets/[id]/history/page.tsx
+@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
+ import { getPastJobs, getTicket, type PastJob } from "@/lib/data/field";
+ import { PageHeader } from "@/components/PageHeader";
+ import { PastJobList } from "@/components/PastJobs";
++import { customerName } from "@/lib/format";
+ 
+ /** The customer's earlier completed jobs, opened from a field job page. */
+ export default function PreviousJobsPage() {
+@@ -15,7 +16,7 @@ export default function PreviousJobsPage() {
+   useEffect(() => {
+     Promise.all([getPastJobs(id), getTicket(id)]).then(([past, t]) => {
+       setJobs(past);
+-      setCustomer(t?.customer?.name);
++      setCustomer(t?.customer ? customerName(t.customer.name) : undefined);
+     });
+   }, [id]);
+ 
+diff --git a/app/field/tickets/[id]/page.tsx b/app/field/tickets/[id]/page.tsx
+index 4fc944b..a6e0a09 100644
+--- a/app/field/tickets/[id]/page.tsx
++++ b/app/field/tickets/[id]/page.tsx
+@@ -26,15 +26,7 @@ import {
+   updateOpticalPower,
+ } from "@/lib/data/field";
+ import { directionsLink, getCurrentLocation, LocationError } from "@/lib/geo";
+-import {
+-  contactNumber,
+-  formatDateTime,
+-  formatElapsed,
+-  formatOpticalPower,
+-  landlineText,
+-  typeLabel,
+-  unitLabel,
+-} from "@/lib/format";
++import { addressLine, contactNumber, customerName, formatDateTime, formatElapsed, formatOpticalPower, landlineText, typeLabel, unitLabel } from "@/lib/format";
+ import type { Item, TicketDetail } from "@/lib/types";
+ import { PageHeader } from "@/components/PageHeader";
+ import { Row, VisitCard } from "@/components/TicketParts";
+@@ -146,7 +138,7 @@ export default function JobDetailPage() {
+           <div className="flex items-start gap-3">
+             <TicketTypeIcon type={ticket.type} size="lg" />
+             <div className="min-w-0 flex-1">
+-              <p className="text-xl font-semibold leading-tight">{customer.name}</p>
++              <p className="text-xl font-semibold leading-tight">{customerName(customer.name)}</p>
+               <p className="mt-1 font-mono text-[17px] tabular-nums tracking-wide">{landlineText(customer)}</p>
+             </div>
+             <StatusBadge status={ticket.status} />
+@@ -155,7 +147,7 @@ export default function JobDetailPage() {
+           <p className="mt-4 flex items-start gap-2 text-[15px]">
+             <MapPin className="mt-0.5 size-[18px] shrink-0 text-muted" />
+             <span>
+-              {customer.address}
++              {addressLine(customer.address)}
+               {ticket.area && <span className="text-muted">, {ticket.area.name}</span>}
+             </span>
+           </p>
+diff --git a/app/office/tickets/new/page.tsx b/app/office/tickets/new/page.tsx
+index 6f35fc5..c20498a 100644
+--- a/app/office/tickets/new/page.tsx
++++ b/app/office/tickets/new/page.tsx
+@@ -20,7 +20,7 @@ import {
+   type FieldStaffOption,
+   type OfficeTicket,
+ } from "@/lib/data/office";
+-import { dateKeyFromToday, landlineText, typeLabel } from "@/lib/format";
++import { addressLine, customerName, dateKeyFromToday, landlineText, typeLabel } from "@/lib/format";
+ import type { Area, IssueType, Plan, TicketType } from "@/lib/types";
+ import { PageHeader } from "@/components/PageHeader";
+ import { StaffPicker } from "@/components/StaffPicker";
+@@ -205,7 +205,7 @@ function NewTicket() {
+               <Card className="p-4">
+                 <div className="flex items-start justify-between gap-3">
+                   <div className="min-w-0">
+-                    <p className="text-lg font-semibold">{customer.name}</p>
++                    <p className="text-lg font-semibold">{customerName(customer.name)}</p>
+                     <p className="font-mono text-[17px] tabular-nums">{landlineText(customer)}</p>
+                   </div>
+                   {!fromEnquiryId && (
+@@ -223,7 +223,7 @@ function NewTicket() {
+                 </div>
+                 <p className="mt-2 flex items-start gap-2 text-[15px] text-muted">
+                   <MapPin className="mt-0.5 size-4 shrink-0" />
+-                  {customer.address}, {customer.areaName}
++                  {addressLine(customer.address, customer.areaName)}
+                 </p>
+                 {customer.phone && (
+                   <p className="mt-1 flex items-center gap-2 text-[15px] text-muted">
+@@ -577,13 +577,13 @@ function CustomerFinder({
+               className="block w-full px-4 py-3 text-left active:bg-surface-2 lg:hover:bg-surface-2"
+             >
+               <span className="flex items-baseline justify-between gap-3">
+-                <span className="truncate font-semibold">{c.name}</span>
++                <span className="truncate font-semibold">{customerName(c.name)}</span>
+                 <span className="shrink-0 font-mono text-[15px] tabular-nums">
+                   {c.landlineId ? landlineText(c) : c.phone}
+                 </span>
+               </span>
+               <span className="mt-0.5 block truncate text-sm text-muted">
+-                {c.address}, {c.areaName}
++                {addressLine(c.address, c.areaName)}
+               </span>
+             </button>
+           ))}
+diff --git a/components/CustomerDetailView.tsx b/components/CustomerDetailView.tsx
+index c5d1e84..e6c03e9 100644
+--- a/components/CustomerDetailView.tsx
++++ b/components/CustomerDetailView.tsx
+@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
+ import { useCallback, useEffect, useState } from "react";
+ import { CheckCircle2, ChevronRight, ClipboardList, Gauge, Phone, Plus, Trash2 } from "lucide-react";
+ import { deleteCustomer, getAreas, getCustomer, getPlans, updateCustomer, type CustomerRow, type OfficeTicket } from "@/lib/data/office";
+-import { formatDateTime, formatOpticalPower, landlineText, typeLabel } from "@/lib/format";
++import { customerName, formatDateTime, formatOpticalPower, landlineText, typeLabel } from "@/lib/format";
+ import type { Area, Plan } from "@/lib/types";
+ import { PageHeader } from "@/components/PageHeader";
+ import { CustomerForm } from "@/components/CustomerForm";
+@@ -86,7 +86,7 @@ export function CustomerDetailView({
+ 
+   return (
+     <>
+-      <PageHeader title={customer.name} subtitle={landlineText(customer)} backHref={basePath} />
++      <PageHeader title={customerName(customer.name)} subtitle={landlineText(customer)} backHref={basePath} />
+ 
+       <div className="mx-auto max-w-3xl px-4 pb-10 pt-4 lg:px-6">
+         {notice && (
+@@ -221,7 +221,7 @@ export function CustomerDetailView({
+         )}
+       </div>
+ 
+-      <BottomSheet open={deleteOpen} onClose={() => !deleting && setDeleteOpen(false)} title={`Delete ${customer.name}?`}>
++      <BottomSheet open={deleteOpen} onClose={() => !deleting && setDeleteOpen(false)} title={`Delete ${customerName(customer.name)}?`}>
+         <p className="text-[15px] text-muted">
+           {customer.totalTickets > 0
+             ? "Customers with jobs can't be deleted."
+diff --git a/components/CustomerForm.tsx b/components/CustomerForm.tsx
+index 7109657..c435403 100644
+--- a/components/CustomerForm.tsx
++++ b/components/CustomerForm.tsx
+@@ -14,8 +14,9 @@ const Optional = () => <span className="font-normal text-muted"> (optional)</spa
+ /**
+  * Customer details form, used when adding a customer (from the Customers
+  * menu or while creating a job or enquiry) and when editing one.
+- * A landline ID or a mobile number is needed. A landline ID can be added
+- * later, but once saved it can't be changed.
++ * The mobile number and area are needed; name, address and landline ID are
++ * optional. A landline ID can be added later, but once saved it can't be
++ * changed.
+  */
+ export function CustomerForm({
+   areas,
+@@ -58,13 +59,8 @@ export function CustomerForm({
+   const save = async (e: React.FormEvent) => {
+     e.preventDefault();
+     setError(null);
+-    const missing = [
+-      !form.name.trim() && "name",
+-      !form.areaId && "area",
+-      !form.address.trim() && "address",
+-    ].filter(Boolean);
+-    if (missing.length) return setError(`Fill in the ${missing.join(", ")}.`);
+-    if (!form.landlineId.trim() && !form.phone.trim()) return setError("Enter a landline ID or a mobile number.");
++    if (!form.phone.trim()) return setError("Enter the mobile number.");
++    if (!form.areaId) return setError("Choose the area.");
+     setSaving(true);
+     try {
+       await onSubmit({ ...form, landlineId: form.landlineId || null, planId: form.planId || null });
+@@ -93,13 +89,15 @@ export function CustomerForm({
+           {landlineLocked && <span className="mt-1 block text-sm text-muted">The landline ID can&rsquo;t be changed.</span>}
+         </label>
+         <label className="block">
+-          <span className="text-[15px] font-medium">Name</span>
++          <span className="text-[15px] font-medium">
++            Name
++            <Optional />
++          </span>
+           <input value={form.name} onChange={set("name")} autoCapitalize="words" className={inputCls} />
+         </label>
+         <label className="block">
+           <span className="text-[15px] font-medium">
+             Mobile number
+-            <Optional />
+           </span>
+           <input type="tel" inputMode="tel" value={form.phone} onChange={set("phone")} className={`${inputCls} tabular-nums`} />
+         </label>
+@@ -115,7 +113,10 @@ export function CustomerForm({
+           </select>
+         </label>
+         <label className="block lg:col-span-2">
+-          <span className="text-[15px] font-medium">Address</span>
++          <span className="text-[15px] font-medium">
++            Address
++            <Optional />
++          </span>
+           <textarea
+             value={form.address}
+             onChange={set("address")}
+diff --git a/components/CustomerListView.tsx b/components/CustomerListView.tsx
+index e1c0c25..f4cd280 100644
+--- a/components/CustomerListView.tsx
++++ b/components/CustomerListView.tsx
+@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
+ import { Suspense, useEffect, useMemo, useState } from "react";
+ import { ChevronRight, MapPin, MapPinned, MapPinOff, Phone, Search, UserPlus, Users } from "lucide-react";
+ import { getAreas, listCustomers, type CustomerRow } from "@/lib/data/office";
+-import { landlineText } from "@/lib/format";
++import { addressLine, customerName, landlineText } from "@/lib/format";
+ import type { Area } from "@/lib/types";
+ import { PageHeader } from "@/components/PageHeader";
+ import { EmptyState, SkeletonList } from "@/components/ui";
+@@ -64,8 +64,8 @@ function CustomerList({ basePath }: { basePath: string }) {
+       if (location === "missing" && c.location) return false;
+       if (!q) return true;
+       return (
+-        c.name.toLowerCase().includes(q) ||
+-        c.address.toLowerCase().includes(q) ||
++        (c.name ?? "").toLowerCase().includes(q) ||
++        (c.address ?? "").toLowerCase().includes(q) ||
+         (qd.length >= 3 && ((c.landlineId ?? "").includes(qd) || c.phone.includes(qd)))
+       );
+     });
+@@ -153,7 +153,7 @@ function CustomerList({ basePath }: { basePath: string }) {
+                     <div className="min-w-0 flex-1">
+                       <div className="flex items-start justify-between gap-2">
+                         <div className="min-w-0">
+-                          <p className="truncate text-[17px] font-semibold">{c.name}</p>
++                          <p className="truncate text-[17px] font-semibold">{customerName(c.name)}</p>
+                           <p className="font-mono text-sm tabular-nums text-ink/80">{landlineText(c)}</p>
+                         </div>
+                         <ChevronRight className="mt-1 size-5 shrink-0 text-muted/60" />
+@@ -161,7 +161,7 @@ function CustomerList({ basePath }: { basePath: string }) {
+                       <p className="mt-2 flex items-start gap-1.5 text-sm text-muted">
+                         <MapPin className="mt-0.5 size-4 shrink-0" />
+                         <span className="line-clamp-2">
+-                          {c.address}, {c.areaName}
++                          {addressLine(c.address, c.areaName)}
+                         </span>
+                       </p>
+                       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+@@ -204,7 +204,7 @@ function CustomerList({ basePath }: { basePath: string }) {
+                       >
+                         <td className="px-4 py-3">
+                           <Link href={`${basePath}/${c.id}`} onClick={(e) => e.stopPropagation()} className="block">
+-                            <span className="block font-semibold">{c.name}</span>
++                            <span className="block font-semibold">{customerName(c.name)}</span>
+                             <span className="block font-mono text-sm tabular-nums text-muted">
+                               {landlineText(c)}
+                             </span>
+@@ -212,7 +212,7 @@ function CustomerList({ basePath }: { basePath: string }) {
+                         </td>
+                         <td className="px-4 py-3 tabular-nums">{c.phone || <span className="text-muted">–</span>}</td>
+                         <td className="max-w-xs px-4 py-3 text-muted">
+-                          <span className="line-clamp-2">{c.address}</span>
++                          <span className="line-clamp-2">{addressLine(c.address)}</span>
+                         </td>
+                         <td className="px-4 py-3 text-muted">{c.areaName}</td>
+                         <td className="px-4 py-3">{c.planName ?? <span className="text-muted">–</span>}</td>
+diff --git a/components/DuplicateCustomer.tsx b/components/DuplicateCustomer.tsx
+index 50ab358..c290c8d 100644
+--- a/components/DuplicateCustomer.tsx
++++ b/components/DuplicateCustomer.tsx
+@@ -3,7 +3,7 @@
+ import { useEffect, useState } from "react";
+ import { UserRound } from "lucide-react";
+ import { searchCustomers, type CustomerRow } from "@/lib/data/office";
+-import { landlineText } from "@/lib/format";
++import { customerName, landlineText } from "@/lib/format";
+ 
+ /**
+  * Warns when a mobile number already belongs to a customer, so a new person's
+@@ -34,7 +34,7 @@ export function DuplicateCustomer({ phone, onUse }: { phone: string; onUse: (c:
+         <div key={c.id} className="flex items-center gap-3 rounded-xl border border-amber/40 bg-amber-soft p-3">
+           <UserRound className="size-5 shrink-0 text-amber-ink" />
+           <span className="min-w-0 flex-1">
+-            <span className="block text-[15px] font-semibold text-amber-ink">Already a customer: {c.name}</span>
++            <span className="block text-[15px] font-semibold text-amber-ink">Already a customer: {customerName(c.name)}</span>
+             <span className="block truncate text-sm text-amber-ink/80">
+               {landlineText(c)}
+               {c.areaName && ` · ${c.areaName}`}
+diff --git a/lib/data/admin.ts b/lib/data/admin.ts
+index ad11636..fca42cf 100644
+--- a/lib/data/admin.ts
++++ b/lib/data/admin.ts
+@@ -6,6 +6,7 @@
+ // secret key (app/admin/staff/actions.ts); the key never reaches the browser.
+ 
+ import * as db from "@/lib/data/mock-data";
++import { cleanCode } from "@/lib/format";
+ import * as live from "@/lib/data/live/admin";
+ import { supabaseEnabled } from "@/lib/supabase/config";
+ import { attendanceState, delay, newId, profile, summarise, todayKey, type StaffProfile } from "@/lib/data/shared";
+@@ -202,16 +203,20 @@ export async function listAreas(): Promise<AreaRow[]> {
+ 
+ export async function saveArea(
+   id: string | null,
+-  input: { name: string; exchange: LatLng | null; rangeKm: number },
++  input: { name: string; exchangeCode: string; exchange: LatLng | null; rangeKm: number },
+ ): Promise<void> {
+   if (supabaseEnabled) return live.saveArea(id, input);
+   await delay(250);
+   if (!clean(input.name)) throw new Error("Enter the area name.");
+   if (db.areas.some((a) => sameName(a.name, input.name) && a.id !== id)) throw new Error("This area already exists.");
++  const exchangeCode = cleanCode(input.exchangeCode);
++  if (exchangeCode && db.areas.some((a) => a.exchangeCode === exchangeCode && a.id !== id)) {
++    throw new Error("Another area already has this exchange code.");
++  }
+   if (!Number.isFinite(input.rangeKm) || input.rangeKm <= 0 || input.rangeKm > 50) {
+     throw new Error("Enter a range between 1 and 50 km.");
+   }
+-  const values = { name: clean(input.name), exchange: input.exchange, rangeKm: input.rangeKm };
++  const values = { name: clean(input.name), exchangeCode, exchange: input.exchange, rangeKm: input.rangeKm };
+   if (id) Object.assign(db.areas.find((a) => a.id === id)!, values);
+   else db.areas.push({ id: newId("area"), ...values });
+ }
+diff --git a/lib/data/live/admin.ts b/lib/data/live/admin.ts
+index 84612af..b79645a 100644
+--- a/lib/data/live/admin.ts
++++ b/lib/data/live/admin.ts
+@@ -25,7 +25,7 @@ import {
+   toSummary,
+   toWorkLog,
+ } from "@/lib/data/live/map";
+-import { toDateKey } from "@/lib/format";
++import { cleanCode, customerName, toDateKey } from "@/lib/format";
+ import { must, supabase } from "@/lib/supabase/client";
+ import type { IssueType, Item, ItemUnit, LatLng, Plan, TicketSummary } from "@/lib/types";
+ 
+@@ -114,13 +114,18 @@ export async function listAreas(): Promise<AreaRow[]> {
+   }));
+ }
+ 
+-export async function saveArea(id: string | null, input: { name: string; exchange: LatLng | null; rangeKm: number }) {
++export async function saveArea(
++  id: string | null,
++  input: { name: string; exchangeCode: string; exchange: LatLng | null; rangeKm: number },
++) {
+   if (!clean(input.name)) throw new Error("Enter the area name.");
++  const exchangeCode = cleanCode(input.exchangeCode);
+   if (!Number.isFinite(input.rangeKm) || input.rangeKm < 1 || input.rangeKm > 50) {
+     throw new Error("Enter a range between 1 and 50 km.");
+   }
+   const values = {
+     name: clean(input.name),
++    exchange_code: exchangeCode,
+     exchange_lat: input.exchange?.lat ?? null,
+     exchange_lng: input.exchange?.lng ?? null,
+     range_km: input.rangeKm,
+@@ -235,7 +240,7 @@ export async function getAttendanceMonth(staffId: string, year: number, month: n
+     for (const v of visits as Row[]) {
+       const w = toWorkLog(v);
+       if (w.startTime < a.onlineAt || w.startTime > end) continue;
+-      const job = { ticketId: w.ticketId, ticketNo: v.job?.job_no, customerName: v.job?.customer?.name };
++      const job = { ticketId: w.ticketId, ticketNo: v.job?.job_no, customerName: v.job?.customer ? customerName(v.job.customer.name) : undefined };
+       events.push({ kind: "onsite", at: w.startTime, location: w.start, ...job });
+       if (w.endTime) events.push({ kind: "finished", at: w.endTime, location: w.end, outcome: w.outcome, ...job });
+     }
+diff --git a/lib/data/live/map.ts b/lib/data/live/map.ts
+index e89259a..ebe2766 100644
+--- a/lib/data/live/map.ts
++++ b/lib/data/live/map.ts
+@@ -26,6 +26,7 @@ export function toArea(r: Row): Area {
+   return {
+     id: r.id,
+     name: r.name,
++    exchangeCode: r.exchange_code ?? null,
+     exchange: r.exchange_lat === null ? null : { lat: r.exchange_lat, lng: r.exchange_lng },
+     rangeKm: Number(r.range_km),
+   };
+@@ -40,9 +41,9 @@ export function toCustomer(r: Row): Customer {
+   return {
+     id: r.id,
+     landlineId: r.landline_id,
+-    name: r.name,
++    name: r.name ?? "",
+     phone: r.phone ?? "",
+-    address: r.address,
++    address: r.address ?? "",
+     areaId: r.area_id,
+     location: r.lat === null || r.lat === undefined ? null : { lat: r.lat, lng: r.lng },
+     planId: r.plan_id,
+diff --git a/lib/data/live/office.ts b/lib/data/live/office.ts
+index 53322a9..6c1f40b 100644
+--- a/lib/data/live/office.ts
++++ b/lib/data/live/office.ts
+@@ -80,9 +80,9 @@ export async function getCustomer(id: string): Promise<(CustomerRow & { tickets:
+ 
+ const customerValues = (input: CustomerInput) => ({
+   landline_id: digits(input.landlineId ?? "") || null,
+-  name: input.name.trim().replace(/\s+/g, " "),
++  name: input.name.trim().replace(/\s+/g, " ") || null,
+   phone: digits(input.phone ?? "").slice(-10) || null,
+-  address: input.address.trim(),
++  address: input.address.trim() || null,
+   area_id: input.areaId || null,
+   lat: input.location?.lat ?? null,
+   lng: input.location?.lng ?? null,
+@@ -90,11 +90,9 @@ const customerValues = (input: CustomerInput) => ({
+ });
+ 
+ function checkCustomer(v: ReturnType<typeof customerValues>) {
+-  if (!v.name) throw new Error("Enter the customer's name.");
+-  if (!v.landline_id && !v.phone) throw new Error("Enter a landline ID or a mobile number.");
+-  if (v.phone && v.phone.length !== 10) throw new Error("Enter a 10-digit mobile number.");
++  if (!v.phone) throw new Error("Enter the mobile number.");
++  if (v.phone.length !== 10) throw new Error("Enter a 10-digit mobile number.");
+   if (!v.area_id) throw new Error("Choose the area.");
+-  if (!v.address) throw new Error("Enter the address.");
+ }
+ 
+ export async function createCustomer(input: CustomerInput): Promise<Customer> {
+diff --git a/lib/data/mock-data.ts b/lib/data/mock-data.ts
+index 30b7d5d..836cf19 100644
+--- a/lib/data/mock-data.ts
++++ b/lib/data/mock-data.ts
+@@ -34,9 +34,9 @@ const dayFromToday = (offset: number) => {
+ 
+ // Exchange locations from Google Maps listings; confirm on site.
+ export const areas: Area[] = [
+-  { id: "area-1", name: "Areekode", exchange: { lat: 11.2320443, lng: 76.0536826 }, rangeKm: 5 },
+-  { id: "area-2", name: "Edavannappara", exchange: { lat: 11.2453278, lng: 75.9677315 }, rangeKm: 5 },
+-  { id: "area-3", name: "Kondotty", exchange: { lat: 11.1521671, lng: 75.9586663 }, rangeKm: 5 },
++  { id: "area-1", name: "Areekode", exchangeCode: "MRXARC", exchange: { lat: 11.2320443, lng: 76.0536826 }, rangeKm: 5 },
++  { id: "area-2", name: "Edavannappara", exchangeCode: "MRXEDP", exchange: { lat: 11.2453278, lng: 75.9677315 }, rangeKm: 5 },
++  { id: "area-3", name: "Kondotty", exchangeCode: null, exchange: { lat: 11.1521671, lng: 75.9586663 }, rangeKm: 5 },
+ ];
+ 
+ /** How many days of attendance history the sample data has. */
+diff --git a/lib/data/office.ts b/lib/data/office.ts
+index 4a61934..291da11 100644
+--- a/lib/data/office.ts
++++ b/lib/data/office.ts
+@@ -88,7 +88,7 @@ export async function searchCustomers(query: string): Promise<CustomerRow[]> {
+     .filter(
+       (c) =>
+         (qd.length >= 3 && ((c.landlineId ?? "").includes(qd) || digits(c.phone).includes(qd))) ||
+-        c.name.toLowerCase().includes(q),
++        (c.name ?? "").toLowerCase().includes(q),
+     )
+     .slice(0, 8)
+     .map(customerRow);
+@@ -132,11 +132,9 @@ function cleanCustomer(input: CustomerInput, editingId?: string): CustomerInput
+     location: input.location,
+     planId: input.planId || null,
+   };
+-  if (!c.name) throw new Error("Enter the customer's name.");
+-  if (!c.landlineId && !c.phone) throw new Error("Enter a landline ID or a mobile number.");
+-  if (c.phone && c.phone.length !== 10) throw new Error("Enter a 10-digit mobile number.");
++  if (!c.phone) throw new Error("Enter the mobile number.");
++  if (c.phone.length !== 10) throw new Error("Enter a 10-digit mobile number.");
+   if (!c.areaId) throw new Error("Choose the area.");
+-  if (!c.address) throw new Error("Enter the address.");
+   if (c.landlineId && db.customers.some((x) => x.landlineId === c.landlineId && x.id !== editingId)) {
+     throw new Error("Another customer already has this landline ID.");
+   }
+diff --git a/lib/format.ts b/lib/format.ts
+index 185070d..2560d7b 100644
+--- a/lib/format.ts
++++ b/lib/format.ts
+@@ -136,7 +136,7 @@ export const formatOpticalPower = (v: number) => `${v < 0 ? "−" : ""}${Math.ab
+ export function ticketContact(t: TicketSummary) {
+   if (t.customer) {
+     return {
+-      name: t.customer.name,
++      name: customerName(t.customer.name),
+       phone: t.customer.phone,
+       landlineId: t.customer.landlineId,
+       address: t.customer.address,
+@@ -153,3 +153,18 @@ export function ticketContact(t: TicketSummary) {
+     subline: t.prospectPhone || "No phone",
+   };
+ }
++
++/** A customer's name, or "Name not set" (imported customers may not have one). */
++export const customerName = (name: string | null | undefined) => name?.trim() || "Name not set";
++
++/** Address and area on one line, leaving out whichever is missing. */
++export const addressLine = (address: string | null | undefined, area?: string | null) =>
++  [address?.trim(), area].filter(Boolean).join(", ") || "Address not set";
++
++/** Exchange codes are stored without spaces, in capitals, e.g. "MRXARC". Empty means not set. */
++export function cleanCode(code: string): string | null {
++  const c = code.replace(/\s/g, "").toUpperCase();
++  if (!c) return null;
++  if (!/^[A-Z0-9]{2,12}$/.test(c)) throw new Error("Enter the exchange code using letters and numbers only.");
++  return c;
++}
+diff --git a/lib/types.ts b/lib/types.ts
+index 731ff0f..0671685 100644
+--- a/lib/types.ts
++++ b/lib/types.ts
+@@ -13,6 +13,8 @@ export type ItemUnit = "nos" | "m";
+ export interface Area {
+   id: string;
+   name: string;
++  /** BSNL exchange code, e.g. MRXARC. */
++  exchangeCode: string | null;
+   /** Location of the exchange office. Field staff go online and offline within range of it. */
+   exchange: LatLng | null;
+   /** How far from the exchange field staff can go online or offline, in km. */
+diff --git a/supabase/README.md b/supabase/README.md
+index 7c42a54..afdda1a 100644
+--- a/supabase/README.md
++++ b/supabase/README.md
+@@ -6,9 +6,12 @@
+ | `migrations/0002_grants.sql` | Lets the app use the tables (newer Supabase projects need this) | Once, after 0001 |
+ | `migrations/0003_enquiry_prospects.sql` | Enquiries from people who aren't customers yet | Once, after 0002 |
+ | `migrations/0004_office_manages_field_staff.sql` | Office staff can deactivate and reactivate field staff | Once, after 0003 |
++| `migrations/0005_mobile_required_exchange_code.sql` | Customer name and address optional, mobile required; area exchange code | Once, after 0004 |
+ | `seed.sql` | Areas (with exchange locations), plans, items, complaint types | Once, second |
+ | `first-admin.sql` | Links the first admin's sign-in to a staff record | Once, third (after editing) |
+ 
++One-off data imports (like the BSNL customer list) are separate SQL files kept **outside** this repository, because they contain customer details. Run them in the SQL Editor after the migrations they need.
++
+ Later changes to the database will come as new files, `migrations/0002_….sql` and so on. Run them in order. Never re-run a file that has already been run.
+ 
+ ## One-time setup
+diff --git a/supabase/migrations/0005_mobile_required_exchange_code.sql b/supabase/migrations/0005_mobile_required_exchange_code.sql
+new file mode 100644
+index 0000000..609fba6
+--- /dev/null
++++ b/supabase/migrations/0005_mobile_required_exchange_code.sql
+@@ -0,0 +1,52 @@
++-- NetDesk: customer name and address become optional; the mobile number is
++-- required. Areas get an exchange code (e.g. MRXARC).
++-- Run once, after 0004_office_manages_field_staff.sql.
++-- (Imported BSNL customers come with a number and mobile, but no name or
++-- address; office staff fill those in later.)
++
++alter table customers alter column name drop not null;
++alter table customers alter column address drop not null;
++alter table customers drop constraint if exists customers_name_check;
++alter table customers drop constraint if exists customers_address_check;
++
++create or replace function customers_check() returns trigger
++language plpgsql security definer set search_path = public as $$
++begin
++  new.landline_id := nullif(regexp_replace(coalesce(new.landline_id, ''), '\D', '', 'g'), '');
++  new.phone := nullif(right(regexp_replace(coalesce(new.phone, ''), '\D', '', 'g'), 10), '');
++  new.name := nullif(regexp_replace(trim(coalesce(new.name, '')), '\s+', ' ', 'g'), '');
++  new.address := nullif(trim(coalesce(new.address, '')), '');
++  if new.phone is null then raise exception 'Enter the mobile number.'; end if;
++  if new.phone !~ '^[0-9]{10}$' then raise exception 'Enter a 10-digit mobile number.'; end if;
++  if tg_op = 'UPDATE' and old.landline_id is not null and new.landline_id is distinct from old.landline_id then
++    raise exception 'The landline ID can''t be changed.';
++  end if;
++  if new.landline_id is not null and exists (
++    select 1 from customers where landline_id = new.landline_id and id <> new.id
++  ) then raise exception 'Another customer already has this landline ID.'; end if;
++  if tg_op = 'INSERT' then new.created_by := auth.uid(); end if;
++  return new;
++end $$;
++
++-- Areas: BSNL exchange code, e.g. MRXARC. Optional, stored in capitals, unique.
++alter table areas add column if not exists exchange_code text;
++
++create or replace function areas_code_check() returns trigger
++language plpgsql security definer set search_path = public as $$
++begin
++  new.exchange_code := nullif(upper(regexp_replace(coalesce(new.exchange_code, ''), '\s', '', 'g')), '');
++  if new.exchange_code is not null and new.exchange_code !~ '^[A-Z0-9]{2,12}$' then
++    raise exception 'Enter the exchange code using letters and numbers only.';
++  end if;
++  if new.exchange_code is not null and exists (
++    select 1 from areas where exchange_code = new.exchange_code and id <> new.id
++  ) then raise exception 'Another area already has this exchange code.'; end if;
++  return new;
++end $$;
++drop trigger if exists areas_code_check on areas;
++create trigger areas_code_check before insert or update on areas for each row execute function areas_code_check();
++create unique index if not exists areas_exchange_code_key on areas (exchange_code);
++
++-- Codes for the starting areas.
++update areas set exchange_code = 'MRXARC' where lower(name) = 'areekode' and exchange_code is null;
++update areas set exchange_code = 'MRXEDP' where lower(name) = 'edavannappara' and exchange_code is null;

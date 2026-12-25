@@ -14,8 +14,9 @@ const Optional = () => <span className="font-normal text-muted"> (optional)</spa
 /**
  * Customer details form, used when adding a customer (from the Customers
  * menu or while creating a job or enquiry) and when editing one.
- * A landline ID or a mobile number is needed. A landline ID can be added
- * later, but once saved it can't be changed.
+ * The mobile number and area are needed; name, address and landline ID are
+ * optional. A landline ID can be added later, but once saved it can't be
+ * changed.
  */
 export function CustomerForm({
   areas,
@@ -58,13 +59,8 @@ export function CustomerForm({
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    const missing = [
-      !form.name.trim() && "name",
-      !form.areaId && "area",
-      !form.address.trim() && "address",
-    ].filter(Boolean);
-    if (missing.length) return setError(`Fill in the ${missing.join(", ")}.`);
-    if (!form.landlineId.trim() && !form.phone.trim()) return setError("Enter a landline ID or a mobile number.");
+    if (!form.phone.trim()) return setError("Enter the mobile number.");
+    if (!form.areaId) return setError("Choose the area.");
     setSaving(true);
     try {
       await onSubmit({ ...form, landlineId: form.landlineId || null, planId: form.planId || null });
@@ -93,13 +89,15 @@ export function CustomerForm({
           {landlineLocked && <span className="mt-1 block text-sm text-muted">The landline ID can&rsquo;t be changed.</span>}
         </label>
         <label className="block">
-          <span className="text-[15px] font-medium">Name</span>
+          <span className="text-[15px] font-medium">
+            Name
+            <Optional />
+          </span>
           <input value={form.name} onChange={set("name")} autoCapitalize="words" className={inputCls} />
         </label>
         <label className="block">
           <span className="text-[15px] font-medium">
             Mobile number
-            <Optional />
           </span>
           <input type="tel" inputMode="tel" value={form.phone} onChange={set("phone")} className={`${inputCls} tabular-nums`} />
         </label>
@@ -115,7 +113,10 @@ export function CustomerForm({
           </select>
         </label>
         <label className="block lg:col-span-2">
-          <span className="text-[15px] font-medium">Address</span>
+          <span className="text-[15px] font-medium">
+            Address
+            <Optional />
+          </span>
           <textarea
             value={form.address}
             onChange={set("address")}

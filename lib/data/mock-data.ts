@@ -34,9 +34,9 @@ const dayFromToday = (offset: number) => {
 
 // Exchange locations from Google Maps listings; confirm on site.
 export const areas: Area[] = [
-  { id: "area-1", name: "Areekode", exchange: { lat: 11.2320443, lng: 76.0536826 }, rangeKm: 5 },
-  { id: "area-2", name: "Edavannappara", exchange: { lat: 11.2453278, lng: 75.9677315 }, rangeKm: 5 },
-  { id: "area-3", name: "Kondotty", exchange: { lat: 11.1521671, lng: 75.9586663 }, rangeKm: 5 },
+  { id: "area-1", name: "Areekode", exchangeCode: "MRXARC", exchange: { lat: 11.2320443, lng: 76.0536826 }, rangeKm: 5 },
+  { id: "area-2", name: "Edavannappara", exchangeCode: "MRXEDP", exchange: { lat: 11.2453278, lng: 75.9677315 }, rangeKm: 5 },
+  { id: "area-3", name: "Kondotty", exchangeCode: null, exchange: { lat: 11.1521671, lng: 75.9586663 }, rangeKm: 5 },
 ];
 
 /** How many days of attendance history the sample data has. */

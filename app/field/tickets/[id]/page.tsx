@@ -26,15 +26,7 @@ import {
   updateOpticalPower,
 } from "@/lib/data/field";
 import { directionsLink, getCurrentLocation, LocationError } from "@/lib/geo";
-import {
-  contactNumber,
-  formatDateTime,
-  formatElapsed,
-  formatOpticalPower,
-  landlineText,
-  typeLabel,
-  unitLabel,
-} from "@/lib/format";
+import { addressLine, contactNumber, customerName, formatDateTime, formatElapsed, formatOpticalPower, landlineText, typeLabel, unitLabel } from "@/lib/format";
 import type { Item, TicketDetail } from "@/lib/types";
 import { PageHeader } from "@/components/PageHeader";
 import { Row, VisitCard } from "@/components/TicketParts";
@@ -146,7 +138,7 @@ export default function JobDetailPage() {
           <div className="flex items-start gap-3">
             <TicketTypeIcon type={ticket.type} size="lg" />
             <div className="min-w-0 flex-1">
-              <p className="text-xl font-semibold leading-tight">{customer.name}</p>
+              <p className="text-xl font-semibold leading-tight">{customerName(customer.name)}</p>
               <p className="mt-1 font-mono text-[17px] tabular-nums tracking-wide">{landlineText(customer)}</p>
             </div>
             <StatusBadge status={ticket.status} />
@@ -155,7 +147,7 @@ export default function JobDetailPage() {
           <p className="mt-4 flex items-start gap-2 text-[15px]">
             <MapPin className="mt-0.5 size-[18px] shrink-0 text-muted" />
             <span>
-              {customer.address}
+              {addressLine(customer.address)}
               {ticket.area && <span className="text-muted">, {ticket.area.name}</span>}
             </span>
           </p>

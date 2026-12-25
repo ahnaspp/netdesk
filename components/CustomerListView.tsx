@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { ChevronRight, MapPin, MapPinned, MapPinOff, Phone, Search, UserPlus, Users } from "lucide-react";
 import { getAreas, listCustomers, type CustomerRow } from "@/lib/data/office";
-import { landlineText } from "@/lib/format";
+import { addressLine, customerName, landlineText } from "@/lib/format";
 import type { Area } from "@/lib/types";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState, SkeletonList } from "@/components/ui";
@@ -64,8 +64,8 @@ function CustomerList({ basePath }: { basePath: string }) {
       if (location === "missing" && c.location) return false;
       if (!q) return true;
       return (
-        c.name.toLowerCase().includes(q) ||
-        c.address.toLowerCase().includes(q) ||
+        (c.name ?? "").toLowerCase().includes(q) ||
+        (c.address ?? "").toLowerCase().includes(q) ||
         (qd.length >= 3 && ((c.landlineId ?? "").includes(qd) || c.phone.includes(qd)))
       );
     });
@@ -153,7 +153,7 @@ function CustomerList({ basePath }: { basePath: string }) {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <p className="truncate text-[17px] font-semibold">{c.name}</p>
+                          <p className="truncate text-[17px] font-semibold">{customerName(c.name)}</p>
                           <p className="font-mono text-sm tabular-nums text-ink/80">{landlineText(c)}</p>
                         </div>
                         <ChevronRight className="mt-1 size-5 shrink-0 text-muted/60" />
@@ -161,7 +161,7 @@ function CustomerList({ basePath }: { basePath: string }) {
                       <p className="mt-2 flex items-start gap-1.5 text-sm text-muted">
                         <MapPin className="mt-0.5 size-4 shrink-0" />
                         <span className="line-clamp-2">
-                          {c.address}, {c.areaName}
+                          {addressLine(c.address, c.areaName)}
                         </span>
                       </p>
                       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
@@ -204,7 +204,7 @@ function CustomerList({ basePath }: { basePath: string }) {
                       >
                         <td className="px-4 py-3">
                           <Link href={`${basePath}/${c.id}`} onClick={(e) => e.stopPropagation()} className="block">
-                            <span className="block font-semibold">{c.name}</span>
+                            <span className="block font-semibold">{customerName(c.name)}</span>
                             <span className="block font-mono text-sm tabular-nums text-muted">
                               {landlineText(c)}
                             </span>
@@ -212,7 +212,7 @@ function CustomerList({ basePath }: { basePath: string }) {
                         </td>
                         <td className="px-4 py-3 tabular-nums">{c.phone || <span className="text-muted">–</span>}</td>
                         <td className="max-w-xs px-4 py-3 text-muted">
-                          <span className="line-clamp-2">{c.address}</span>
+                          <span className="line-clamp-2">{addressLine(c.address)}</span>
                         </td>
                         <td className="px-4 py-3 text-muted">{c.areaName}</td>
                         <td className="px-4 py-3">{c.planName ?? <span className="text-muted">–</span>}</td>

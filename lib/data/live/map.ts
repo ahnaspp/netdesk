@@ -26,6 +26,7 @@ export function toArea(r: Row): Area {
   return {
     id: r.id,
     name: r.name,
+    exchangeCode: r.exchange_code ?? null,
     exchange: r.exchange_lat === null ? null : { lat: r.exchange_lat, lng: r.exchange_lng },
     rangeKm: Number(r.range_km),
   };
@@ -40,9 +41,9 @@ export function toCustomer(r: Row): Customer {
   return {
     id: r.id,
     landlineId: r.landline_id,
-    name: r.name,
+    name: r.name ?? "",
     phone: r.phone ?? "",
-    address: r.address,
+    address: r.address ?? "",
     areaId: r.area_id,
     location: r.lat === null || r.lat === undefined ? null : { lat: r.lat, lng: r.lng },
     planId: r.plan_id,

@@ -6,6 +6,7 @@
 // secret key (app/admin/staff/actions.ts); the key never reaches the browser.
 
 import * as db from "@/lib/data/mock-data";
+import { cleanCode } from "@/lib/format";
 import * as live from "@/lib/data/live/admin";
 import { supabaseEnabled } from "@/lib/supabase/config";
 import { attendanceState, delay, newId, profile, summarise, todayKey, type StaffProfile } from "@/lib/data/shared";
@@ -202,16 +203,20 @@ export async function listAreas(): Promise<AreaRow[]> {
 
 export async function saveArea(
   id: string | null,
-  input: { name: string; exchange: LatLng | null; rangeKm: number },
+  input: { name: string; exchangeCode: string; exchange: LatLng | null; rangeKm: number },
 ): Promise<void> {
   if (supabaseEnabled) return live.saveArea(id, input);
   await delay(250);
   if (!clean(input.name)) throw new Error("Enter the area name.");
   if (db.areas.some((a) => sameName(a.name, input.name) && a.id !== id)) throw new Error("This area already exists.");
+  const exchangeCode = cleanCode(input.exchangeCode);
+  if (exchangeCode && db.areas.some((a) => a.exchangeCode === exchangeCode && a.id !== id)) {
+    throw new Error("Another area already has this exchange code.");
+  }
   if (!Number.isFinite(input.rangeKm) || input.rangeKm <= 0 || input.rangeKm > 50) {
     throw new Error("Enter a range between 1 and 50 km.");
   }
-  const values = { name: clean(input.name), exchange: input.exchange, rangeKm: input.rangeKm };
+  const values = { name: clean(input.name), exchangeCode, exchange: input.exchange, rangeKm: input.rangeKm };
   if (id) Object.assign(db.areas.find((a) => a.id === id)!, values);
   else db.areas.push({ id: newId("area"), ...values });
 }

@@ -25,7 +25,7 @@ import {
   toSummary,
   toWorkLog,
 } from "@/lib/data/live/map";
-import { toDateKey } from "@/lib/format";
+import { cleanCode, customerName, toDateKey } from "@/lib/format";
 import { must, supabase } from "@/lib/supabase/client";
 import type { IssueType, Item, ItemUnit, LatLng, Plan, TicketSummary } from "@/lib/types";
 
@@ -114,13 +114,18 @@ export async function listAreas(): Promise<AreaRow[]> {
   }));
 }
 
-export async function saveArea(id: string | null, input: { name: string; exchange: LatLng | null; rangeKm: number }) {
+export async function saveArea(
+  id: string | null,
+  input: { name: string; exchangeCode: string; exchange: LatLng | null; rangeKm: number },
+) {
   if (!clean(input.name)) throw new Error("Enter the area name.");
+  const exchangeCode = cleanCode(input.exchangeCode);
   if (!Number.isFinite(input.rangeKm) || input.rangeKm < 1 || input.rangeKm > 50) {
     throw new Error("Enter a range between 1 and 50 km.");
   }
   const values = {
     name: clean(input.name),
+    exchange_code: exchangeCode,
     exchange_lat: input.exchange?.lat ?? null,
     exchange_lng: input.exchange?.lng ?? null,
     range_km: input.rangeKm,
@@ -235,7 +240,7 @@ export async function getAttendanceMonth(staffId: string, year: number, month: n
     for (const v of visits as Row[]) {
       const w = toWorkLog(v);
       if (w.startTime < a.onlineAt || w.startTime > end) continue;
-      const job = { ticketId: w.ticketId, ticketNo: v.job?.job_no, customerName: v.job?.customer?.name };
+      const job = { ticketId: w.ticketId, ticketNo: v.job?.job_no, customerName: v.job?.customer ? customerName(v.job.customer.name) : undefined };
       events.push({ kind: "onsite", at: w.startTime, location: w.start, ...job });
       if (w.endTime) events.push({ kind: "finished", at: w.endTime, location: w.end, outcome: w.outcome, ...job });
     }

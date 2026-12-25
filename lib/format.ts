@@ -136,7 +136,7 @@ export const formatOpticalPower = (v: number) => `${v < 0 ? "−" : ""}${Math.ab
 export function ticketContact(t: TicketSummary) {
   if (t.customer) {
     return {
-      name: t.customer.name,
+      name: customerName(t.customer.name),
       phone: t.customer.phone,
       landlineId: t.customer.landlineId,
       address: t.customer.address,
@@ -152,4 +152,19 @@ export function ticketContact(t: TicketSummary) {
     areaId: t.prospectAreaId ?? null,
     subline: t.prospectPhone || "No phone",
   };
+}
+
+/** A customer's name, or "Name not set" (imported customers may not have one). */
+export const customerName = (name: string | null | undefined) => name?.trim() || "Name not set";
+
+/** Address and area on one line, leaving out whichever is missing. */
+export const addressLine = (address: string | null | undefined, area?: string | null) =>
+  [address?.trim(), area].filter(Boolean).join(", ") || "Address not set";
+
+/** Exchange codes are stored without spaces, in capitals, e.g. "MRXARC". Empty means not set. */
+export function cleanCode(code: string): string | null {
+  const c = code.replace(/\s/g, "").toUpperCase();
+  if (!c) return null;
+  if (!/^[A-Z0-9]{2,12}$/.test(c)) throw new Error("Enter the exchange code using letters and numbers only.");
+  return c;
 }

@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, ChevronRight, ClipboardList, Gauge, Phone, Plus, Trash2 } from "lucide-react";
 import { deleteCustomer, getAreas, getCustomer, getPlans, updateCustomer, type CustomerRow, type OfficeTicket } from "@/lib/data/office";
-import { formatDateTime, formatOpticalPower, landlineText, typeLabel } from "@/lib/format";
+import { customerName, formatDateTime, formatOpticalPower, landlineText, typeLabel } from "@/lib/format";
 import type { Area, Plan } from "@/lib/types";
 import { PageHeader } from "@/components/PageHeader";
 import { CustomerForm } from "@/components/CustomerForm";
@@ -86,7 +86,7 @@ export function CustomerDetailView({
 
   return (
     <>
-      <PageHeader title={customer.name} subtitle={landlineText(customer)} backHref={basePath} />
+      <PageHeader title={customerName(customer.name)} subtitle={landlineText(customer)} backHref={basePath} />
 
       <div className="mx-auto max-w-3xl px-4 pb-10 pt-4 lg:px-6">
         {notice && (
@@ -221,7 +221,7 @@ export function CustomerDetailView({
         )}
       </div>
 
-      <BottomSheet open={deleteOpen} onClose={() => !deleting && setDeleteOpen(false)} title={`Delete ${customer.name}?`}>
+      <BottomSheet open={deleteOpen} onClose={() => !deleting && setDeleteOpen(false)} title={`Delete ${customerName(customer.name)}?`}>
         <p className="text-[15px] text-muted">
           {customer.totalTickets > 0
             ? "Customers with jobs can't be deleted."
