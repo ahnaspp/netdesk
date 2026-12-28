@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
 /** Slides up from the bottom on phones; shows as a centered dialog on desktop. */
@@ -37,9 +38,11 @@ export function BottomSheet({
     };
   }, [open]);
 
-  if (!open) return null;
+  if (!open || typeof document === "undefined") return null;
 
-  return (
+  // Rendered at the end of <body>: a sheet opened from inside a sticky,
+  // blurred header would otherwise be clipped to that header.
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center lg:items-center" role="dialog" aria-modal aria-label={title}>
       <div className="absolute inset-0 bg-black/40 [animation:fade-in_150ms_ease-out]" onClick={() => onCloseRef.current()} />
       <div
@@ -61,6 +64,7 @@ export function BottomSheet({
         </div>
         <div className="px-5 pb-5">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -105,7 +105,7 @@ export function BsnlRefresh({ jobsPath, onDone }: { jobsPath: string; onDone: ()
         setStep({
           kind: "error",
           title: "BSNL extension not found",
-          body: "Install the NetDesk BSNL extension in this browser (Chrome or Edge on the office computer), then try again.",
+          body: "Install the NetDesk BSNL extension in this browser and try again.",
         });
       } else if (reply.code === "NO_TAB") {
         setStep({ kind: "error", title: "Open the BSNL portal", body: "Open the BSNL portal in another tab and log in, then try again.", portal: true });
@@ -167,6 +167,9 @@ export function BsnlRefresh({ jobsPath, onDone }: { jobsPath: string; onDone: ()
                 </a>
               )}
               <Button onClick={run}>Try again</Button>
+              <button type="button" onClick={close} className="min-h-12 px-4 font-semibold text-muted">
+                Close
+              </button>
             </div>
           </div>
         ) : step?.kind === "done" ? (
