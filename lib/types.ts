@@ -122,6 +122,8 @@ export interface Ticket {
   itemsEditedAt: string | null;
   /** Enquiries: next follow-up date as YYYY-MM-DD while the enquiry is open. */
   followUpDate: string | null;
+  /** Set when the job came from the BSNL ZSmart portal. */
+  bsnl?: BsnlInfo | null;
   /** Enquiries: the installation this enquiry was converted to. */
   convertedTo: string | null;
   /** Installations: the enquiry this came from. */
@@ -181,3 +183,21 @@ export interface TicketDetail extends TicketSummary {
 }
 
 export const isFieldJob = (t: { type: TicketType }) => t.type !== "enquiry";
+
+/** A job's BSNL ZSmart order, from "Refresh from BSNL". */
+export interface BsnlInfo {
+  /** ZSmart Request No., e.g. BFCNC211226010064. */
+  orderNo: string;
+  /** Task type, e.g. "Outdoor New connection". */
+  task: string | null;
+  /** NEW (Prepare in ZSmart), PROCESSING (In Progress) or CLOSED (no longer pending). */
+  status: string | null;
+  orderedAt: string | null;
+  deadline: string | null;
+  /** Customer details as BSNL has them on the order. */
+  name: string | null;
+  contact: string | null;
+  address: string | null;
+  syncedAt: string | null;
+  closedAt: string | null;
+}

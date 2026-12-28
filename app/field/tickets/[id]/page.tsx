@@ -38,6 +38,7 @@ import { FullSheet } from "@/components/FullSheet";
 import { ItemsEditor, readQuantities, type ItemQuantities } from "@/components/ItemsEditor";
 import { MapPicker } from "@/components/LocationField";
 import { Button, Card, ErrorNote, SectionTitle } from "@/components/ui";
+import { BsnlPanel } from "@/components/Bsnl";
 
 export default function JobDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -285,6 +286,13 @@ export default function JobDetailPage() {
           <Row label="Created" value={formatDateTime(ticket.createdAt)} />
           {ticket.closedAt && <Row label="Completed" value={formatDateTime(ticket.closedAt)} />}
         </Card>
+
+        {ticket.bsnl && (
+          <>
+            <SectionTitle>BSNL order</SectionTitle>
+            <BsnlPanel bsnl={ticket.bsnl} jobStatus={ticket.status} />
+          </>
+        )}
 
         {/* Items used on all visits so far */}
         {(ticket.items.length > 0 || ticket.status === "completed") && (

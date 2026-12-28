@@ -31,6 +31,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { EnquiryStatusBadge, StatusBadge } from "@/components/StatusBadge";
 import { TicketTypeIcon } from "@/components/TicketTypeIcon";
 import { Row, VisitCard } from "@/components/TicketParts";
+import { BsnlPanel } from "@/components/Bsnl";
 import { LocationBadge } from "@/components/CustomerListView";
 import { StaffPicker } from "@/components/StaffPicker";
 import { VisitDatePicker } from "@/components/VisitDatePicker";
@@ -336,6 +337,13 @@ function TicketManage({ backHref, canCreate }: { backHref: string; canCreate?: b
                 )}
                 {ticket.opticalPower !== null && <Row label="Optical power" value={formatOpticalPower(ticket.opticalPower)} strong />}
               </Card>
+
+              {ticket.bsnl && (
+                <>
+                  <SectionTitle>BSNL order</SectionTitle>
+                  <BsnlPanel bsnl={ticket.bsnl} jobStatus={ticket.status} />
+                </>
+              )}
 
               {(ticket.items.length > 0 || ticket.status === "completed") && (
                 <>

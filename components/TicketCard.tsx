@@ -6,6 +6,7 @@ import { contactNumber, ticketContact, timeAgo } from "@/lib/format";
 import { StatusBadge, TypeTag } from "@/components/StatusBadge";
 import { TicketTypeIcon } from "@/components/TicketTypeIcon";
 import { VisitDateLine } from "@/components/VisitDateLine";
+import { BsnlTag } from "@/components/Bsnl";
 
 /**
  * Field staff ticket card. Open tickets get Go to location and Contact
@@ -53,6 +54,7 @@ export function TicketCard({ ticket, href }: { ticket: TicketSummary; href?: str
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <TypeTag type={ticket.type} />
             <StatusBadge status={ticket.status} />
+            {ticket.bsnl && <BsnlTag bsnl={ticket.bsnl} />}
             {ticket.closedAt && <span className="text-xs text-muted">Closed {timeAgo(ticket.closedAt)}</span>}
           </div>
         </div>

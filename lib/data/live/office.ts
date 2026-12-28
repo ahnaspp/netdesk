@@ -27,6 +27,7 @@ import {
   toWorkLog,
 } from "@/lib/data/live/map";
 import { normaliseOpticalPower, toDateKey } from "@/lib/format";
+import type { BsnlImportResult, BsnlOrder } from "@/lib/bsnl";
 import { must, mustAll, supabase } from "@/lib/supabase/client";
 import type { Area, Attendance, Customer, IssueType, Item, Plan, Ticket } from "@/lib/types";
 
@@ -252,6 +253,12 @@ export async function correctTicketItems(id: string, rows: { itemId: string; qua
 
 export async function cancelTicket(id: string): Promise<void> {
   await must(supabase().rpc("cancel_job", { p_job_id: id }));
+}
+
+// BSNL ----------------------------------------------------------------------
+
+export async function importBsnlOrders(orders: BsnlOrder[], complete: boolean): Promise<BsnlImportResult> {
+  return must(supabase().rpc("import_bsnl_orders", { p_orders: orders, p_complete: complete }));
 }
 
 // Attendance (office staff: no location) ------------------------------------

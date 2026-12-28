@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "NetDesk BSNL Sync",
+  "version": "1.0.0",
+  "description": "Lets NetDesk read pending orders from the BSNL ZSmart portal tab you're logged in to. Read-only; stores no password.",
+  "permissions": ["scripting"],
+  "host_permissions": ["https://wsc.cdr.bsnl.co.in/*"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://netdesk-nine.vercel.app/*", "http://localhost:3000/*", "http://192.168.1.7:3000/*"],
+      "js": ["content.js"],
+      "run_at": "document_start"
+    }
+  ],
+  "icons": { "16": "icon16.png", "48": "icon48.png", "128": "icon128.png" }
+}

@@ -33,6 +33,8 @@ import type {
   TicketType,
 } from "@/lib/types";
 
+import type { BsnlImportResult, BsnlOrder } from "@/lib/bsnl";
+
 const ME = db.DEMO_USERS.office;
 
 export type OfficeTicket = TicketSummary & { assignee: StaffProfile | null };
@@ -503,4 +505,101 @@ export async function endOfficeDay(): Promise<void> {
   if (state !== "online" || !record) throw new Error("Your day hasn't started.");
   record.offlineAt = new Date().toISOString();
   record.offlineBy = OFFICE_ME;
+}
+
+// BSNL ----------------------------------------------------------------------
+
+/**
+ * Brings pending BSNL orders in as jobs. See import_bsnl_orders() in
+ * supabase/migrations/0007_bsnl_orders.sql; this is the sample-data version.
+ */
+export async function importBsnlOrders(orders: BsnlOrder[], complete: boolean): Promise<BsnlImportResult> {
+  if (supabaseEnabled) return live.importBsnlOrders(orders, complete);
+  await delay(400);
+  const result: BsnlImportResult = { created: [], updated: 0, closed: 0, customers: 0, skipped: [] };
+  const now = new Date().toISOString();
+  const seen = new Set<string>();
+  for (const o of orders) {
+    if (!o.order_no) continue;
+    seen.add(o.order_no);
+    const details = { name: o.name || null, contact: o.mobile || null, address: o.address || null };
+    const existing = db.tickets.find((t) => t.bsnl?.orderNo === o.order_no);
+    if (existing?.bsnl) {
+      Object.assign(existing.bsnl, {
+        status: o.bsnl_status || existing.bsnl.status,
+        deadline: o.deadline ?? existing.bsnl.deadline,
+        syncedAt: now,
+        closedAt: null,
+      });
+      result.updated++;
+      continue;
+    }
+    const landline = digits(o.landline);
+    let customer = landline ? db.customers.find((c) => c.landlineId === landline) : undefined;
+    if (!customer) {
+      if (o.mobile.length !== 10) {
+        result.skipped.push({ order_no: o.order_no, reason: "No mobile number in BSNL." });
+        continue;
+      }
+      const added: Customer = {
+        id: newId("c"),
+        landlineId: landline || null,
+        name: o.name,
+        phone: o.mobile,
+        address: o.address,
+        areaId: db.areas.find((a) => a.exchangeCode === o.exchange_code)?.id ?? null,
+        location: null,
+        planId: null,
+        opticalPower: null,
+        opticalPowerAt: null,
+      };
+      db.customers.push(added);
+      customer = added;
+      result.customers++;
+    }
+    const type: TicketType = /new connection/i.test(o.task) ? "installation" : "complaint";
+    const ticket: Ticket = {
+      id: newId("t"),
+      ticketNo: o.order_no,
+      type,
+      status: "open",
+      customerId: customer.id,
+      issueTypeId: null,
+      planId: type === "installation" ? customer.planId : null,
+      description: o.task || "BSNL order",
+      createdBy: ME,
+      assignedTo: null,
+      visitDate: todayKey(),
+      createdAt: now,
+      closedAt: null,
+      opticalPower: null,
+      itemsEditedBy: null,
+      itemsEditedAt: null,
+      followUpDate: null,
+      convertedTo: null,
+      convertedFrom: null,
+      bsnl: {
+        orderNo: o.order_no,
+        task: o.task || null,
+        status: o.bsnl_status || null,
+        orderedAt: o.ordered_at,
+        deadline: o.deadline,
+        ...details,
+        syncedAt: now,
+        closedAt: null,
+      },
+    };
+    db.tickets.push(ticket);
+    result.created.push({ id: ticket.id, job_no: ticket.ticketNo, order_no: o.order_no });
+  }
+  if (complete) {
+    for (const t of db.tickets) {
+      if (t.bsnl && t.bsnl.status !== "CLOSED" && !seen.has(t.bsnl.orderNo)) {
+        t.bsnl.status = "CLOSED";
+        t.bsnl.closedAt = now;
+        result.closed++;
+      }
+    }
+  }
+  return result;
 }

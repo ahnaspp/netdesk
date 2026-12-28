@@ -11,6 +11,7 @@ import type { Area, TicketStatus, TicketType } from "@/lib/types";
 import { PageHeader } from "@/components/PageHeader";
 import { EnquiryStatusBadge, StatusBadge } from "@/components/StatusBadge";
 import { TicketTypeIcon } from "@/components/TicketTypeIcon";
+import { BsnlRefresh, BsnlTag } from "@/components/Bsnl";
 import { EmptyState, SkeletonList } from "@/components/ui";
 import { FollowUpLine, VisitDateLine } from "@/components/VisitDateLine";
 
@@ -75,7 +76,11 @@ interface Props {
   staffFilter?: boolean;
   /** Shown above the tabs, such as the office staff day bar. */
   top?: React.ReactNode;
+  /** Show Refresh from BSNL (office staff and admins). */
+  bsnlSync?: boolean;
 }
+
+type Source = "" | "bsnl" | "netdesk";
 
 /**
  * Jobs: complaints, installations and enquiries, each in its own tab with
@@ -90,7 +95,7 @@ export function TicketListView(props: Props) {
   );
 }
 
-function TicketList({ basePath, canCreate, staffFilter, top }: Props) {
+function TicketList({ basePath, canCreate, staffFilter, top, bsnlSync }: Props) {
   const router = useRouter();
   const params = useSearchParams();
   const today = dateKeyFromToday(0);
@@ -109,6 +114,10 @@ function TicketList({ basePath, canCreate, staffFilter, top }: Props) {
   });
   const [areaId, setAreaId] = useState(() => params.get("area") ?? "");
   const [staffId, setStaffId] = useState(() => (staffFilter ? (params.get("staff") ?? "") : ""));
+  const [source, setSource] = useState<Source>(() => {
+    const s = params.get("source");
+    return s === "bsnl" || s === "netdesk" ? s : "";
+  });
   const [query, setQuery] = useState("");
   const [refreshing, setRefreshing] = useState(false);
 
@@ -137,9 +146,10 @@ function TicketList({ basePath, canCreate, staffFilter, top }: Props) {
     if (filter !== defaultFilter) next.set("status", filter);
     if (areaId) next.set("area", areaId);
     if (staffId && type !== "enquiry") next.set("staff", staffId);
+    if (source && type !== "enquiry") next.set("source", source);
     const qs = next.toString();
     if (qs !== params.toString()) router.replace(qs ? `?${qs}` : "?", { scroll: false });
-  }, [type, filter, defaultFilter, areaId, staffId, params, router]);
+  }, [type, filter, defaultFilter, areaId, staffId, source, params, router]);
 
   const switchType = (t: TicketType) => {
     setType(t);
@@ -156,14 +166,16 @@ function TicketList({ basePath, canCreate, staffFilter, top }: Props) {
       const c = ticketContact(t);
       if (areaId && c.areaId !== areaId) return false;
       if (staffId && type !== "enquiry" && t.assignedTo !== staffId) return false;
+      if (source && type !== "enquiry" && (source === "bsnl") !== Boolean(t.bsnl)) return false;
       if (!q) return true;
       return (
         c.name.toLowerCase().includes(q) ||
         t.ticketNo.toLowerCase().includes(q) ||
+        (t.bsnl?.orderNo.toLowerCase().includes(q) ?? false) ||
         (qd.length >= 3 && ((c.landlineId ?? "").includes(qd) || c.phone.includes(qd)))
       );
     });
-  }, [tickets, type, areaId, staffId, query]);
+  }, [tickets, type, areaId, staffId, source, query]);
 
   const counts = useMemo(() => {
     const c: Record<string, number> = {};
@@ -190,10 +202,11 @@ function TicketList({ basePath, canCreate, staffFilter, top }: Props) {
     return list;
   }, [matching, filter, type, today]);
 
-  const anyFilter = Boolean(areaId || staffId || query.trim());
+  const anyFilter = Boolean(areaId || staffId || source || query.trim());
   const clearFilters = () => {
     setAreaId("");
     setStaffId("");
+    setSource("");
     setQuery("");
   };
 
@@ -210,6 +223,7 @@ function TicketList({ basePath, canCreate, staffFilter, top }: Props) {
         subtitle={new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "short" })}
         right={
           <div className="flex items-center gap-2">
+            {bsnlSync && <BsnlRefresh jobsPath={basePath} onDone={load} />}
             <button
               type="button"
               onClick={load}
@@ -265,7 +279,7 @@ function TicketList({ basePath, canCreate, staffFilter, top }: Props) {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Landline ID, name, phone or number"
+              placeholder="Landline ID, name, phone or job number"
               className="h-11 w-full rounded-xl border border-line bg-surface pl-11 pr-3 outline-none focus:border-primary"
             />
           </label>
@@ -287,6 +301,18 @@ function TicketList({ basePath, canCreate, staffFilter, top }: Props) {
                     {s.isActive ? "" : " (deactivated)"}
                   </option>
                 ))}
+              </select>
+            )}
+            {!isEnquiry && (
+              <select
+                aria-label="Source"
+                value={source}
+                onChange={(e) => setSource(e.target.value as Source)}
+                className={selectCls}
+              >
+                <option value="">All jobs</option>
+                <option value="bsnl">BSNL</option>
+                <option value="netdesk">NetDesk</option>
               </select>
             )}
           </div>
@@ -365,7 +391,10 @@ function TicketList({ basePath, canCreate, staffFilter, top }: Props) {
                           <Link href={`${basePath}/${t.id}`} className="flex items-center gap-3" onClick={(e) => e.stopPropagation()}>
                             <TicketTypeIcon type={t.type} />
                             <span>
-                              <span className="block font-semibold">{t.ticketNo}</span>
+                              <span className="flex items-center gap-2 font-semibold">
+                                {t.ticketNo}
+                                {t.bsnl && <BsnlTag bsnl={t.bsnl} />}
+                              </span>
                               <span className="block max-w-56 truncate text-sm text-muted">{subtitle(t)}</span>
                             </span>
                           </Link>
@@ -452,6 +481,7 @@ function TicketListCard({ ticket: t, href }: { ticket: OfficeTicket; href: strin
         )}
         <div className="mt-3 flex items-center gap-2">
           {isEnquiry ? <EnquiryStatusBadge ticket={t} /> : <StatusBadge status={t.status} view="office" />}
+          {t.bsnl && <BsnlTag bsnl={t.bsnl} />}
           <span className="text-xs text-muted">{timeAgo(t.createdAt)}</span>
         </div>
       </div>

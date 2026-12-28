@@ -75,6 +75,20 @@ export function toTicket(r: Row): Ticket {
     itemsEditedBy: r.items_edited_by,
     itemsEditedAt: r.items_edited_at,
     followUpDate: r.follow_up_date,
+    bsnl: r.bsnl_order_no
+      ? {
+          orderNo: r.bsnl_order_no,
+          task: r.bsnl_task,
+          status: r.bsnl_status,
+          orderedAt: r.bsnl_ordered_at,
+          deadline: r.bsnl_deadline,
+          name: r.bsnl_name,
+          contact: r.bsnl_contact,
+          address: r.bsnl_address,
+          syncedAt: r.bsnl_synced_at,
+          closedAt: r.bsnl_closed_at,
+        }
+      : null,
     convertedTo: r.converted_to,
     convertedFrom: r.converted_from,
   };
