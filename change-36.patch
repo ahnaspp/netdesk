@@ -1,0 +1,234 @@
+diff --git a/app/office/tickets/new/page.tsx b/app/office/tickets/new/page.tsx
+index 0e44f5b..2d1ab5a 100644
+--- a/app/office/tickets/new/page.tsx
++++ b/app/office/tickets/new/page.tsx
+@@ -20,7 +20,7 @@ import {
+   type FieldStaffOption,
+   type OfficeTicket,
+ } from "@/lib/data/office";
+-import { addressLine, customerName, dateKeyFromToday, landlineText, typeLabel } from "@/lib/format";
++import { addressLine, customerName, dateKeyFromToday, landlineText, nameCaps, typeLabel } from "@/lib/format";
+ import type { Area, IssueType, Plan, TicketType } from "@/lib/types";
+ import { PageHeader } from "@/components/PageHeader";
+ import { StaffPicker } from "@/components/StaffPicker";
+@@ -287,9 +287,9 @@ function NewTicket() {
+                       <span className="text-[15px] font-medium">Name</span>
+                       <input
+                         value={prospectName}
+-                        onChange={(e) => setProspectName(e.target.value)}
+-                        autoCapitalize="words"
+-                        className="mt-1.5 h-12 w-full rounded-xl border border-line bg-surface px-4 outline-none focus:border-primary"
++                        onChange={(e) => setProspectName(nameCaps(e.target.value))}
++                        autoCapitalize="characters"
++                        className="mt-1.5 h-12 w-full rounded-xl border border-line bg-surface px-4 uppercase outline-none focus:border-primary"
+                       />
+                     </label>
+                     <label className="block">
+diff --git a/components/CustomerForm.tsx b/components/CustomerForm.tsx
+index dc1b126..730c823 100644
+--- a/components/CustomerForm.tsx
++++ b/components/CustomerForm.tsx
+@@ -2,7 +2,9 @@
+ 
+ import { useState } from "react";
+ import type { CustomerInput } from "@/lib/data/office";
+-import { PLAN_PERIODS } from "@/lib/format";
++import { nameCaps, PLAN_PERIODS } from "@/lib/format";
++
++const OTHER = "__other__";
+ import type { Area, Plan } from "@/lib/types";
+ import { LocationField } from "@/components/LocationField";
+ import { Button, ErrorNote } from "@/components/ui";
+@@ -47,6 +49,8 @@ export function CustomerForm({
+     location: initial?.location ?? null,
+     email: initial?.email ?? "",
+     planPeriod: initial?.planPeriod ?? "",
++    // "Other": a period that isn't in the list, typed in a text box.
++    periodOther: Boolean(initial?.planPeriod && !PLAN_PERIODS.includes(initial.planPeriod)),
+     planCost: initial?.planCost != null ? String(initial.planCost) : "",
+     // Typed without the minus sign, like on the field staff job screen.
+     opticalPower: initial?.opticalPower != null ? String(Math.abs(initial.opticalPower)) : "",
+@@ -67,13 +71,14 @@ export function CustomerForm({
+     if (!form.phone.trim()) return setError("Enter the mobile number.");
+     setSaving(true);
+     try {
++      const { periodOther: _other, ...values } = form;
+       await onSubmit({
+-        ...form,
++        ...values,
+         landlineId: form.landlineId || null,
+         planId: form.planId || null,
+         opticalPower: form.opticalPower ? Number(form.opticalPower) : null,
+         email: form.email.trim() || null,
+-        planPeriod: form.planPeriod || null,
++        planPeriod: form.planPeriod.trim() || null,
+         planCost: form.planCost ? Number(form.planCost) : null,
+       });
+     } catch (err) {
+@@ -105,7 +110,12 @@ export function CustomerForm({
+             Name
+             <Optional />
+           </span>
+-          <input value={form.name} onChange={set("name")} autoCapitalize="words" className={inputCls} />
++          <input
++            value={form.name}
++            onChange={(e) => setForm((f) => ({ ...f, name: nameCaps(e.target.value) }))}
++            autoCapitalize="characters"
++            className={`${inputCls} uppercase`}
++          />
+         </label>
+         <label className="block">
+           <span className="text-[15px] font-medium">
+@@ -173,15 +183,35 @@ export function CustomerForm({
+             Plan period
+             <Optional />
+           </span>
+-          <select value={form.planPeriod} onChange={set("planPeriod")} className={inputCls}>
++          <select
++            value={form.periodOther ? OTHER : form.planPeriod}
++            onChange={(e) => {
++              const v = e.target.value;
++              setForm((f) => (v === OTHER ? { ...f, periodOther: true, planPeriod: "" } : { ...f, periodOther: false, planPeriod: v }));
++            }}
++            className={inputCls}
++          >
+             <option value="">Not set</option>
+-            {/* Keep a period saved earlier even if it isn't in the list. */}
+-            {[...(form.planPeriod && !PLAN_PERIODS.includes(form.planPeriod) ? [form.planPeriod] : []), ...PLAN_PERIODS].map((p) => (
++            {PLAN_PERIODS.map((p) => (
+               <option key={p} value={p}>
+                 {p}
+               </option>
+             ))}
++            <option value={OTHER}>Other…</option>
+           </select>
++          {form.periodOther && (
++            <>
++              <input
++                value={form.planPeriod}
++                onChange={set("planPeriod")}
++                placeholder="13 months"
++                aria-label="Other plan period"
++                autoFocus
++                className={inputCls}
++              />
++              <span className="mt-1 block text-sm text-muted">For example 13 months or 97 days</span>
++            </>
++          )}
+         </label>
+         <label className="block">
+           <span className="text-[15px] font-medium">
+diff --git a/lib/data/live/office.ts b/lib/data/live/office.ts
+index 7e1edeb..6677834 100644
+--- a/lib/data/live/office.ts
++++ b/lib/data/live/office.ts
+@@ -89,7 +89,7 @@ export async function getCustomer(id: string): Promise<(CustomerRow & { tickets:
+ 
+ const customerValues = (input: CustomerInput) => ({
+   landline_id: digits(input.landlineId ?? "") || null,
+-  name: input.name.trim().replace(/\s+/g, " ") || null,
++  name: input.name.trim().replace(/\s+/g, " ").toUpperCase() || null,
+   phone: digits(input.phone ?? "").slice(-10) || null,
+   address: input.address.trim() || null,
+   area_id: input.areaId || null,
+diff --git a/lib/data/office.ts b/lib/data/office.ts
+index b36d595..d6c99b0 100644
+--- a/lib/data/office.ts
++++ b/lib/data/office.ts
+@@ -131,7 +131,7 @@ export type CustomerInput = Pick<
+ function cleanCustomer(input: CustomerInput, editingId?: string): CustomerInput {
+   const c: CustomerInput = {
+     landlineId: digits(input.landlineId ?? "") || null,
+-    name: input.name.trim().replace(/\s+/g, " "),
++    name: input.name.trim().replace(/\s+/g, " ").toUpperCase(),
+     phone: digits(input.phone ?? "").slice(-10),
+     address: input.address.trim(),
+     areaId: input.areaId || null,
+@@ -354,7 +354,7 @@ export async function createTicket(input: NewTicketInput): Promise<Ticket> {
+     type: input.type,
+     status: isEnquiry ? (closedNow ? "completed" : "open") : input.assignedTo ? "assigned" : "open",
+     customerId: input.customerId,
+-    prospectName: prospect?.name ?? null,
++    prospectName: prospect?.name ? prospect.name.trim().toUpperCase() : null,
+     prospectPhone: prospect?.phone ?? null,
+     prospectAddress: prospect?.address ?? null,
+     prospectAreaId: prospect?.areaId ?? null,
+diff --git a/lib/format.ts b/lib/format.ts
+index 4f9c73c..0cac7d6 100644
+--- a/lib/format.ts
++++ b/lib/format.ts
+@@ -178,8 +178,11 @@ export function normaliseOpticalPower(value: number): number {
+   return Math.round(v * 100) / 100;
+ }
+ 
+-/** Plan periods offered on the customer form (from BSNL's portal). */
+-export const PLAN_PERIODS = ["Monthly", "Quarterly", "Half yearly", "Annually", "13 months", "27 months", "97 days", "199 days"];
++/** Plan periods in the customer form's list. Anything else is typed under "Other". */
++export const PLAN_PERIODS = ["Monthly", "Quarterly", "Half yearly", "Annually"];
++
++/** Customer and enquirer names are kept in capitals. */
++export const nameCaps = (v: string) => v.toUpperCase();
+ 
+ /** "₹599 · Monthly", "₹599", "Monthly" or "" from a customer's plan cost and period. */
+ export function planCostLine(cost: number | null | undefined, period: string | null | undefined): string {
+diff --git a/supabase/README.md b/supabase/README.md
+index e15a67a..31884f9 100644
+--- a/supabase/README.md
++++ b/supabase/README.md
+@@ -12,6 +12,7 @@
+ | `migrations/0008_provision_admin_devices.sql` | Provision tab, more BSNL order details; admins on several devices | Once, after 0007 |
+ | `migrations/0009_bsnl_fault_orders.sql` | BSNL fault orders as complaints | Once, after 0008 |
+ | `migrations/0010_customer_plan_email.sql` | Customer email, plan period and plan cost | Once, after 0009 |
++| `migrations/0011_names_in_capitals.sql` | Customer and enquirer names in capitals; standard plan periods | Once, after 0010 |
+ | `seed.sql` | Areas (with exchange locations), plans, items, complaint types | Once, second |
+ | `first-admin.sql` | Links the first admin's sign-in to a staff record | Once, third (after editing) |
+ 
+diff --git a/supabase/migrations/0011_names_in_capitals.sql b/supabase/migrations/0011_names_in_capitals.sql
+new file mode 100644
+index 0000000..abb588e
+--- /dev/null
++++ b/supabase/migrations/0011_names_in_capitals.sql
+@@ -0,0 +1,43 @@
++-- NetDesk: customer and enquirer names are kept in capital letters, and plan
++-- periods use the standard names (Monthly, Quarterly, Half yearly, Annually;
++-- anything else is kept as typed). Run once, after 0010_customer_plan_email.sql.
++
++create or replace function customers_extra_check() returns trigger
++language plpgsql security definer set search_path = public as $$
++begin
++  new.name := nullif(upper(trim(regexp_replace(coalesce(new.name, ''), '\s+', ' ', 'g'))), '');
++  new.email := nullif(lower(trim(coalesce(new.email, ''))), '');
++  if new.email is not null and new.email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then
++    raise exception 'Check the email address.';
++  end if;
++  new.plan_period := nullif(trim(regexp_replace(coalesce(new.plan_period, ''), '\s+', ' ', 'g')), '');
++  new.plan_period := case upper(new.plan_period)
++    when 'MONTHLY' then 'Monthly'
++    when 'QUARTERLY' then 'Quarterly'
++    when 'HALF YEARLY' then 'Half yearly'
++    when 'HALFYEARLY' then 'Half yearly'
++    when 'ANNUALLY' then 'Annually'
++    when 'YEARLY' then 'Annually'
++    else new.plan_period
++  end;
++  if new.plan_cost is not null and new.plan_cost < 0 then
++    raise exception 'Plan cost can''t be negative.';
++  end if;
++  return new;
++end $$;
++
++-- Enquirers ("New person" enquiries) before they become customers.
++create or replace function jobs_prospect_name_caps() returns trigger
++language plpgsql security definer set search_path = public as $$
++begin
++  new.prospect_name := nullif(upper(trim(regexp_replace(coalesce(new.prospect_name, ''), '\s+', ' ', 'g'))), '');
++  return new;
++end $$;
++drop trigger if exists jobs_prospect_name_caps on jobs;
++create trigger jobs_prospect_name_caps before insert or update of prospect_name on jobs
++  for each row execute function jobs_prospect_name_caps();
++
++-- Names already saved.
++update customers set name = upper(name) where name is distinct from upper(name);
++update customers set plan_period = plan_period where plan_period is not null;
++update jobs set prospect_name = upper(prospect_name) where prospect_name is distinct from upper(prospect_name);

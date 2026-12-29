@@ -20,7 +20,7 @@ import {
   type FieldStaffOption,
   type OfficeTicket,
 } from "@/lib/data/office";
-import { addressLine, customerName, dateKeyFromToday, landlineText, typeLabel } from "@/lib/format";
+import { addressLine, customerName, dateKeyFromToday, landlineText, nameCaps, typeLabel } from "@/lib/format";
 import type { Area, IssueType, Plan, TicketType } from "@/lib/types";
 import { PageHeader } from "@/components/PageHeader";
 import { StaffPicker } from "@/components/StaffPicker";
@@ -287,9 +287,9 @@ function NewTicket() {
                       <span className="text-[15px] font-medium">Name</span>
                       <input
                         value={prospectName}
-                        onChange={(e) => setProspectName(e.target.value)}
-                        autoCapitalize="words"
-                        className="mt-1.5 h-12 w-full rounded-xl border border-line bg-surface px-4 outline-none focus:border-primary"
+                        onChange={(e) => setProspectName(nameCaps(e.target.value))}
+                        autoCapitalize="characters"
+                        className="mt-1.5 h-12 w-full rounded-xl border border-line bg-surface px-4 uppercase outline-none focus:border-primary"
                       />
                     </label>
                     <label className="block">

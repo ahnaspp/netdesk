@@ -89,7 +89,7 @@ export async function getCustomer(id: string): Promise<(CustomerRow & { tickets:
 
 const customerValues = (input: CustomerInput) => ({
   landline_id: digits(input.landlineId ?? "") || null,
-  name: input.name.trim().replace(/\s+/g, " ") || null,
+  name: input.name.trim().replace(/\s+/g, " ").toUpperCase() || null,
   phone: digits(input.phone ?? "").slice(-10) || null,
   address: input.address.trim() || null,
   area_id: input.areaId || null,

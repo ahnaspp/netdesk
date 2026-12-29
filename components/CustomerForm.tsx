@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import type { CustomerInput } from "@/lib/data/office";
-import { PLAN_PERIODS } from "@/lib/format";
+import { nameCaps, PLAN_PERIODS } from "@/lib/format";
+
+const OTHER = "__other__";
 import type { Area, Plan } from "@/lib/types";
 import { LocationField } from "@/components/LocationField";
 import { Button, ErrorNote } from "@/components/ui";
@@ -47,6 +49,8 @@ export function CustomerForm({
     location: initial?.location ?? null,
     email: initial?.email ?? "",
     planPeriod: initial?.planPeriod ?? "",
+    // "Other": a period that isn't in the list, typed in a text box.
+    periodOther: Boolean(initial?.planPeriod && !PLAN_PERIODS.includes(initial.planPeriod)),
     planCost: initial?.planCost != null ? String(initial.planCost) : "",
     // Typed without the minus sign, like on the field staff job screen.
     opticalPower: initial?.opticalPower != null ? String(Math.abs(initial.opticalPower)) : "",
@@ -67,13 +71,14 @@ export function CustomerForm({
     if (!form.phone.trim()) return setError("Enter the mobile number.");
     setSaving(true);
     try {
+      const { periodOther: _other, ...values } = form;
       await onSubmit({
-        ...form,
+        ...values,
         landlineId: form.landlineId || null,
         planId: form.planId || null,
         opticalPower: form.opticalPower ? Number(form.opticalPower) : null,
         email: form.email.trim() || null,
-        planPeriod: form.planPeriod || null,
+        planPeriod: form.planPeriod.trim() || null,
         planCost: form.planCost ? Number(form.planCost) : null,
       });
     } catch (err) {
@@ -105,7 +110,12 @@ export function CustomerForm({
             Name
             <Optional />
           </span>
-          <input value={form.name} onChange={set("name")} autoCapitalize="words" className={inputCls} />
+          <input
+            value={form.name}
+            onChange={(e) => setForm((f) => ({ ...f, name: nameCaps(e.target.value) }))}
+            autoCapitalize="characters"
+            className={`${inputCls} uppercase`}
+          />
         </label>
         <label className="block">
           <span className="text-[15px] font-medium">
@@ -173,15 +183,35 @@ export function CustomerForm({
             Plan period
             <Optional />
           </span>
-          <select value={form.planPeriod} onChange={set("planPeriod")} className={inputCls}>
+          <select
+            value={form.periodOther ? OTHER : form.planPeriod}
+            onChange={(e) => {
+              const v = e.target.value;
+              setForm((f) => (v === OTHER ? { ...f, periodOther: true, planPeriod: "" } : { ...f, periodOther: false, planPeriod: v }));
+            }}
+            className={inputCls}
+          >
             <option value="">Not set</option>
-            {/* Keep a period saved earlier even if it isn't in the list. */}
-            {[...(form.planPeriod && !PLAN_PERIODS.includes(form.planPeriod) ? [form.planPeriod] : []), ...PLAN_PERIODS].map((p) => (
+            {PLAN_PERIODS.map((p) => (
               <option key={p} value={p}>
                 {p}
               </option>
             ))}
+            <option value={OTHER}>Other…</option>
           </select>
+          {form.periodOther && (
+            <>
+              <input
+                value={form.planPeriod}
+                onChange={set("planPeriod")}
+                placeholder="13 months"
+                aria-label="Other plan period"
+                autoFocus
+                className={inputCls}
+              />
+              <span className="mt-1 block text-sm text-muted">For example 13 months or 97 days</span>
+            </>
+          )}
         </label>
         <label className="block">
           <span className="text-[15px] font-medium">

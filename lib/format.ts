@@ -178,8 +178,11 @@ export function normaliseOpticalPower(value: number): number {
   return Math.round(v * 100) / 100;
 }
 
-/** Plan periods offered on the customer form (from BSNL's portal). */
-export const PLAN_PERIODS = ["Monthly", "Quarterly", "Half yearly", "Annually", "13 months", "27 months", "97 days", "199 days"];
+/** Plan periods in the customer form's list. Anything else is typed under "Other". */
+export const PLAN_PERIODS = ["Monthly", "Quarterly", "Half yearly", "Annually"];
+
+/** Customer and enquirer names are kept in capitals. */
+export const nameCaps = (v: string) => v.toUpperCase();
 
 /** "₹599 · Monthly", "₹599", "Monthly" or "" from a customer's plan cost and period. */
 export function planCostLine(cost: number | null | undefined, period: string | null | undefined): string {

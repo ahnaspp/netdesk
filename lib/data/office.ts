@@ -131,7 +131,7 @@ export type CustomerInput = Pick<
 function cleanCustomer(input: CustomerInput, editingId?: string): CustomerInput {
   const c: CustomerInput = {
     landlineId: digits(input.landlineId ?? "") || null,
-    name: input.name.trim().replace(/\s+/g, " "),
+    name: input.name.trim().replace(/\s+/g, " ").toUpperCase(),
     phone: digits(input.phone ?? "").slice(-10),
     address: input.address.trim(),
     areaId: input.areaId || null,
@@ -354,7 +354,7 @@ export async function createTicket(input: NewTicketInput): Promise<Ticket> {
     type: input.type,
     status: isEnquiry ? (closedNow ? "completed" : "open") : input.assignedTo ? "assigned" : "open",
     customerId: input.customerId,
-    prospectName: prospect?.name ?? null,
+    prospectName: prospect?.name ? prospect.name.trim().toUpperCase() : null,
     prospectPhone: prospect?.phone ?? null,
     prospectAddress: prospect?.address ?? null,
     prospectAreaId: prospect?.areaId ?? null,
