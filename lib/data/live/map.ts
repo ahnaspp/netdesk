@@ -79,6 +79,7 @@ export function toTicket(r: Row): Ticket {
       ? {
           orderNo: r.bsnl_order_no,
           kind: r.bsnl_kind === "fault" ? "fault" : "provision",
+          faultType: r.bsnl_fault_type,
           cfs: r.bsnl_cfs,
           taskOrderNo: r.bsnl_task_order_no,
           workorderNo: r.bsnl_workorder_no,

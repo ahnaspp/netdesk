@@ -59,6 +59,7 @@ export function BsnlPanel({ bsnl, jobStatus, customer }: { bsnl: BsnlInfo; jobSt
         </p>
       )}
       <Card className="divide-y divide-line">
+        {bsnl.faultType && <Row label="Fault type" value={bsnl.faultType} />}
         {bsnl.task && <Row label="Task" value={bsnl.task} />}
         {bsnl.cfs && <Row label="CFS Specification" value={bsnl.cfs} />}
         {bsnl.taskOrderNo && <Row label="Task Order No." value={bsnl.taskOrderNo} />}
@@ -142,7 +143,8 @@ export function BsnlRefresh({ jobsPath, onDone }: { jobsPath: string; onDone: ()
     const orders = reply.rows.filter((r) => r.REQUEST_NO).map(toBsnlOrder);
     setStep({ kind: "saving", count: orders.length });
     try {
-      const result = await importBsnlOrders(orders, reply.complete, reply.kinds ?? ["provision"]);
+      const kinds = reply.kinds ?? (reply.complete ? ["provision"] : []);
+      const result = await importBsnlOrders(orders, kinds.length > 0, kinds);
       setStep({ kind: "done", result, complete: reply.complete, total: orders.length });
       if (result.created.length || result.closed) onDone();
     } catch (e) {

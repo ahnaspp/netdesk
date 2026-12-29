@@ -13,7 +13,7 @@ export const BSNL_PORTAL_URL = "https://wsc.cdr.bsnl.co.in/portal/";
 export const EXTENSION_DOWNLOAD = "/netdesk-bsnl-extension.zip";
 
 /** Older extensions don't send every BSNL field, so they're asked to update. */
-export const MIN_EXTENSION_VERSION = "1.1.0";
+export const MIN_EXTENSION_VERSION = "1.2.0";
 
 const versionAtLeast = (v: string, min: string) => {
   const a = v.split(".").map(Number);
@@ -55,6 +55,8 @@ export interface ZsmartRow {
   PRIORITY?: string;
   /** Name, e.g. Standard. */
   PRIORITY_NAME?: string;
+  /** Fault orders: fault type, e.g. "No internet". */
+  ATTR_VALUE7?: string;
   /** Added by the extension: the list the row came from. */
   _KIND?: "provision" | "fault";
 }
@@ -64,6 +66,7 @@ export interface BsnlOrder {
   order_no: string;
   kind: "provision" | "fault";
   summary: string;
+  fault_type: string;
   cfs: string;
   task_order_no: string;
   workorder_no: string;
@@ -154,10 +157,13 @@ export function cleanAddress(v: string | undefined): string {
 
 export function toBsnlOrder(r: ZsmartRow): BsnlOrder {
   const name = (r.ATTR_VALUE3 ?? "").replace(/\s+/g, " ").trim();
+  const kind = r._KIND === "fault" ? "fault" : "provision";
   return {
     order_no: r.REQUEST_NO.trim(),
-    kind: r._KIND === "fault" ? "fault" : "provision",
-    summary: tidySummary(r.SUMMARY, name),
+    kind,
+    // Fault orders: Summary is the call-centre remark, kept as written.
+    summary: kind === "fault" ? (r.SUMMARY ?? "").replace(/\s+/g, " ").trim() : tidySummary(r.SUMMARY, name),
+    fault_type: kind === "fault" ? (r.ATTR_VALUE7 ?? "").trim() : "",
     cfs: (r.ATTR_VALUE17 ?? "").trim(),
     task_order_no: (r.TASK_ORDER_NO ?? "").trim(),
     workorder_no: (r.WORKORDER_NO ?? "").trim(),
@@ -203,7 +209,11 @@ function ask<T>(type: string, payload: object, timeoutMs: number): Promise<T | n
   });
 }
 
-/** Reads every pending order (Prepare and In Progress) from the open ZSmart tab. */
+/**
+ * Reads every pending order (Prepare and In Progress) from the open ZSmart tab:
+ * the Provision list (OSS_IOM) and the Fault list (OSS_OFM). `kinds` names the
+ * lists that were read in full.
+ */
 export async function readBsnlOrders(): Promise<ExtensionReply> {
   const pong = await ask<{ version?: string }>("BSNL_PING", {}, 1500);
   if (!pong) return { ok: false, code: "NO_EXTENSION" };

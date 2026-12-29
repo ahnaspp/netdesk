@@ -33,13 +33,16 @@ async function readListMonitor(teamIds) {
   const FIELDS = [
     "REQUEST_NO", "ATTR_VALUE18", "ATTR_VALUE3", "ATTR_VALUE2", "ADDRESS", "AREA_CODE", "TASK_CODE", "TASK_CODE_NAME",
     "DISPLAY_STATUS", "ATTR_VALUE6", "CREATE_DATE", "EXCEPTION_DATE", "LATITUDE", "LONGITUDE",
-    "SUMMARY", "ATTR_VALUE17", "TASK_ORDER_NO", "WORKORDER_NO", "PRIORITY", "PRIORITY_NAME",
+    "SUMMARY", "ATTR_VALUE17", "TASK_ORDER_NO", "WORKORDER_NO", "PRIORITY", "PRIORITY_NAME", "ATTR_VALUE7",
+  ];
+  // List Monitor's two lists: Provision (OSS_IOM) and Fault (OSS_OFM).
+  const LISTS = [
+    { kind: "provision", system: "OSS_IOM" },
+    { kind: "fault", system: "OSS_OFM" },
   ];
   const STATUSES = ["NEW", "PROCESSING"]; // Prepare and In Progress
   const PAGE_SIZE = 20;
-  const base = {
-    SYSTEM_ID: "OSS_IOM", AREA_ID: ["-2"], TEAM_ID: teamIds, NO_RECURSIVE: "Y", ssaList: [], circleList: [], qryMode: "N",
-  };
+  const base = { AREA_ID: ["-2"], TEAM_ID: teamIds, NO_RECURSIVE: "Y", ssaList: [], circleList: [], qryMode: "N" };
   class LoggedOut extends Error {}
 
   const get = async (obj) => {
@@ -57,33 +60,37 @@ async function readListMonitor(teamIds) {
     if (!res.ok) throw new Error(`BSNL portal error ${res.status}`);
     return data;
   };
-  // List Monitor's Provision list. Fault orders will be read once their request is known.
-  const KIND = "provision";
-  const pick = (row) => ({
+  const pick = (row, kind) => ({
     ...Object.fromEntries(FIELDS.filter((f) => row[f] != null).map((f) => [f, String(row[f])])),
-    _KIND: KIND,
+    _KIND: kind,
   });
 
   try {
     const rows = new Map();
-    let complete = true;
-    for (const status of STATUSES) {
-      let got = 0;
-      let total = 0;
-      for (let page = 1; page <= 100; page++) {
-        const data = await get({ FUNCTION_TYPE: "PAGE", PAGE_SIZE, PAGE_INDEX: page, DISPLAY_STATUS: [status], ...base });
-        if (!data || !Array.isArray(data.DR)) {
-          if (page === 1 && data && data.COUNT === 0) break;
-          throw new LoggedOut();
+    const kinds = []; // lists read in full
+    for (const list of LISTS) {
+      let complete = true;
+      for (const status of STATUSES) {
+        let got = 0;
+        let total = 0;
+        for (let page = 1; page <= 100; page++) {
+          const data = await get({
+            FUNCTION_TYPE: "PAGE", PAGE_SIZE, PAGE_INDEX: page, DISPLAY_STATUS: [status], SYSTEM_ID: list.system, ...base,
+          });
+          if (!data || !Array.isArray(data.DR)) {
+            if (page === 1 && data && data.COUNT === 0) break;
+            throw new LoggedOut();
+          }
+          total = Number(data.COUNT) || 0;
+          for (const r of data.DR) if (r.REQUEST_NO) rows.set(r.REQUEST_NO, pick(r, list.kind));
+          got += data.DR.length;
+          if (data.DR.length === 0 || got >= total) break;
         }
-        total = Number(data.COUNT) || 0;
-        for (const r of data.DR) if (r.REQUEST_NO) rows.set(r.REQUEST_NO, pick(r));
-        got += data.DR.length;
-        if (data.DR.length === 0 || got >= total) break;
+        if (got < total) complete = false;
       }
-      if (got < total) complete = false;
+      if (complete) kinds.push(list.kind);
     }
-    return { ok: true, rows: [...rows.values()], complete, kinds: [KIND] };
+    return { ok: true, rows: [...rows.values()], complete: kinds.length === LISTS.length, kinds };
   } catch (e) {
     if (e instanceof LoggedOut) return { ok: false, code: "NOT_LOGGED_IN" };
     return { ok: false, code: "FAILED", message: String(e?.message ?? e) };

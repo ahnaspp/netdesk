@@ -535,6 +535,7 @@ export async function importBsnlOrders(
       taskOrderNo: o.task_order_no || null,
       workorderNo: o.workorder_no || null,
       priority: o.priority || null,
+      faultType: o.fault_type || null,
     };
     const existing = db.tickets.find((t) => t.bsnl?.orderNo === o.order_no);
     if (existing?.bsnl) {
@@ -578,7 +579,10 @@ export async function importBsnlOrders(
       type,
       status: "open",
       customerId: customer.id,
-      issueTypeId: null,
+      issueTypeId:
+        type === "complaint" && o.fault_type
+          ? (db.issueTypes.find((i) => i.name.toLowerCase() === o.fault_type.toLowerCase())?.id ?? null)
+          : null,
       planId: type === "installation" ? customer.planId : null,
       description: o.summary || o.task || "BSNL order",
       createdBy: ME,

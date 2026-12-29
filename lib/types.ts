@@ -191,6 +191,8 @@ export interface BsnlInfo {
   orderNo: string;
   /** The ZSmart list it came from: provision or fault. */
   kind: "provision" | "fault";
+  /** Fault orders: e.g. "No internet". */
+  faultType: string | null;
   cfs: string | null;
   taskOrderNo: string | null;
   workorderNo: string | null;
