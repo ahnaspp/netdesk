@@ -96,6 +96,9 @@ const customerValues = (input: CustomerInput) => ({
   lat: input.location?.lat ?? null,
   lng: input.location?.lng ?? null,
   plan_id: input.planId || null,
+  plan_period: input.planPeriod?.trim() || null,
+  plan_cost: input.planCost ?? null,
+  email: input.email?.trim().toLowerCase() || null,
   // The database records when the reading changed.
   optical_power: input.opticalPower == null ? null : Math.round(normaliseOpticalPower(input.opticalPower) * 10) / 10,
 });

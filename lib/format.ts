@@ -177,3 +177,12 @@ export function normaliseOpticalPower(value: number): number {
   if (v < -50) throw new Error("Check the optical power. It looks too low.");
   return Math.round(v * 100) / 100;
 }
+
+/** Plan periods offered on the customer form (from BSNL's portal). */
+export const PLAN_PERIODS = ["Monthly", "Quarterly", "Half yearly", "Annually", "13 months", "27 months", "97 days", "199 days"];
+
+/** "₹599 · Monthly", "₹599", "Monthly" or "" from a customer's plan cost and period. */
+export function planCostLine(cost: number | null | undefined, period: string | null | undefined): string {
+  const money = cost == null ? "" : `₹${cost.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+  return [money, period?.trim()].filter(Boolean).join(" · ");
+}

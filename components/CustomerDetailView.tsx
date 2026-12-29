@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { CheckCircle2, ChevronRight, ClipboardList, Gauge, Phone, Plus, Trash2 } from "lucide-react";
+import { CheckCircle2, ChevronRight, ClipboardList, Gauge, Mail, Phone, Plus, Router, Trash2 } from "lucide-react";
 import { deleteCustomer, getAreas, getCustomer, getPlans, updateCustomer, type CustomerRow, type OfficeTicket } from "@/lib/data/office";
-import { customerName, formatDateTime, formatOpticalPower, landlineText, typeLabel } from "@/lib/format";
+import { customerName, formatDateTime, formatOpticalPower, landlineText, planCostLine, typeLabel } from "@/lib/format";
 import type { Area, Plan } from "@/lib/types";
 import { PageHeader } from "@/components/PageHeader";
 import { CustomerForm } from "@/components/CustomerForm";
@@ -101,6 +101,19 @@ export function CustomerDetailView({
               <Phone className="size-[18px]" /> {customer.phone}
             </a>
           )}
+          {customer.email && (
+            <a href={`mailto:${customer.email}`} className="flex min-h-10 items-center gap-1.5 text-[15px] text-primary">
+              <Mail className="size-[18px]" /> {customer.email}
+            </a>
+          )}
+          {(customer.planName || planCostLine(customer.planCost, customer.planPeriod)) && (
+            <span className="flex items-center gap-1.5 text-sm text-muted">
+              <Router className="size-4" />
+              <span className="text-ink">
+                {[customer.planName, planCostLine(customer.planCost, customer.planPeriod)].filter(Boolean).join(" · ")}
+              </span>
+            </span>
+          )}
           <LocationBadge saved={Boolean(customer.location)} />
           <span className="flex items-center gap-1.5 text-sm text-muted">
             <Gauge className="size-4" />
@@ -151,7 +164,7 @@ export function CustomerDetailView({
           <>
             <Card className="p-4">
               <CustomerForm
-                key={`${customer.landlineId}-${customer.name}-${customer.phone}-${customer.areaId}-${customer.address}-${customer.planId}-${customer.opticalPower}-${customer.location?.lat}-${customer.location?.lng}-${plans.length}`}
+                key={`${customer.landlineId}-${customer.name}-${customer.phone}-${customer.areaId}-${customer.address}-${customer.planId}-${customer.planPeriod}-${customer.planCost}-${customer.email}-${customer.opticalPower}-${customer.location?.lat}-${customer.location?.lng}-${plans.length}`}
                 areas={areas}
                 plans={
                   // Keep the customer's plan listed even if it's been taken out of use.

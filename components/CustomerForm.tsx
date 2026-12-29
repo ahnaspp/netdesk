@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { CustomerInput } from "@/lib/data/office";
+import { PLAN_PERIODS } from "@/lib/format";
 import type { Area, Plan } from "@/lib/types";
 import { LocationField } from "@/components/LocationField";
 import { Button, ErrorNote } from "@/components/ui";
@@ -44,6 +45,9 @@ export function CustomerForm({
     areaId: initial?.areaId ?? "",
     planId: initial?.planId ?? "",
     location: initial?.location ?? null,
+    email: initial?.email ?? "",
+    planPeriod: initial?.planPeriod ?? "",
+    planCost: initial?.planCost != null ? String(initial.planCost) : "",
     // Typed without the minus sign, like on the field staff job screen.
     opticalPower: initial?.opticalPower != null ? String(Math.abs(initial.opticalPower)) : "",
   });
@@ -53,7 +57,7 @@ export function CustomerForm({
   const landlineLocked = !isNew && Boolean(initial?.landlineId);
 
   const set =
-    (k: "landlineId" | "name" | "phone" | "address" | "areaId" | "planId") =>
+    (k: "landlineId" | "name" | "phone" | "address" | "areaId" | "planId" | "email" | "planPeriod") =>
     (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
       setForm((f) => ({ ...f, [k]: e.target.value }));
 
@@ -68,6 +72,9 @@ export function CustomerForm({
         landlineId: form.landlineId || null,
         planId: form.planId || null,
         opticalPower: form.opticalPower ? Number(form.opticalPower) : null,
+        email: form.email.trim() || null,
+        planPeriod: form.planPeriod || null,
+        planCost: form.planCost ? Number(form.planCost) : null,
       });
     } catch (err) {
       setError((err as Error).message);
@@ -108,17 +115,18 @@ export function CustomerForm({
         </label>
         <label className="block">
           <span className="text-[15px] font-medium">
-            Area
+            Email
             <Optional />
           </span>
-          <select value={form.areaId} onChange={set("areaId")} className={inputCls}>
-            <option value="">No area</option>
-            {areas.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-          </select>
+          <input
+            type="email"
+            inputMode="email"
+            autoCapitalize="none"
+            autoComplete="off"
+            value={form.email}
+            onChange={set("email")}
+            className={inputCls}
+          />
         </label>
         <label className="block lg:col-span-2">
           <span className="text-[15px] font-medium">
@@ -134,6 +142,20 @@ export function CustomerForm({
         </label>
         <label className="block">
           <span className="text-[15px] font-medium">
+            Area
+            <Optional />
+          </span>
+          <select value={form.areaId} onChange={set("areaId")} className={inputCls}>
+            <option value="">No area</option>
+            {areas.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block">
+          <span className="text-[15px] font-medium">
             Plan
             <Optional />
           </span>
@@ -145,6 +167,39 @@ export function CustomerForm({
               </option>
             ))}
           </select>
+        </label>
+        <label className="block">
+          <span className="text-[15px] font-medium">
+            Plan period
+            <Optional />
+          </span>
+          <select value={form.planPeriod} onChange={set("planPeriod")} className={inputCls}>
+            <option value="">Not set</option>
+            {/* Keep a period saved earlier even if it isn't in the list. */}
+            {[...(form.planPeriod && !PLAN_PERIODS.includes(form.planPeriod) ? [form.planPeriod] : []), ...PLAN_PERIODS].map((p) => (
+              <option key={p} value={p}>
+                {p}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block">
+          <span className="text-[15px] font-medium">
+            Plan cost
+            <Optional />
+          </span>
+          <span className="mt-1.5 flex h-12 items-center gap-2 rounded-xl border border-line bg-surface px-4 focus-within:border-primary">
+            <span className="font-semibold text-muted" aria-hidden>
+              ₹
+            </span>
+            <input
+              inputMode="decimal"
+              value={form.planCost}
+              onChange={(e) => setForm((f) => ({ ...f, planCost: e.target.value.replace(/[^0-9.]/g, "") }))}
+              placeholder="599"
+              className="min-w-0 flex-1 bg-transparent tabular-nums outline-none placeholder:text-muted/50"
+            />
+          </span>
         </label>
         <label className="block">
           <span className="text-[15px] font-medium">

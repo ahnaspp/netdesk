@@ -47,6 +47,9 @@ export function toCustomer(r: Row): Customer {
     areaId: r.area_id,
     location: r.lat === null || r.lat === undefined ? null : { lat: r.lat, lng: r.lng },
     planId: r.plan_id,
+    planPeriod: r.plan_period ?? null,
+    planCost: r.plan_cost === null || r.plan_cost === undefined ? null : Number(r.plan_cost),
+    email: r.email ?? null,
     opticalPower: r.optical_power === null ? null : Number(r.optical_power),
     opticalPowerAt: r.optical_power_at,
   };

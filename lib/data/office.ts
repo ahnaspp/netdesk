@@ -125,7 +125,7 @@ export async function getCustomer(id: string): Promise<(CustomerRow & { tickets:
 /** What the customer form sends. Optical power is recorded by field staff only. */
 export type CustomerInput = Pick<
   Customer,
-  "landlineId" | "name" | "phone" | "address" | "areaId" | "location" | "planId" | "opticalPower"
+  "landlineId" | "name" | "phone" | "address" | "areaId" | "location" | "planId" | "opticalPower" | "planPeriod" | "planCost" | "email"
 >;
 
 function cleanCustomer(input: CustomerInput, editingId?: string): CustomerInput {
@@ -137,8 +137,13 @@ function cleanCustomer(input: CustomerInput, editingId?: string): CustomerInput 
     areaId: input.areaId || null,
     location: input.location,
     planId: input.planId || null,
+    planPeriod: input.planPeriod?.trim() || null,
+    planCost: input.planCost ?? null,
+    email: input.email?.trim().toLowerCase() || null,
     opticalPower: input.opticalPower == null ? null : Math.round(normaliseOpticalPower(input.opticalPower) * 10) / 10,
   };
+  if (c.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.email)) throw new Error("Check the email address.");
+  if (c.planCost != null && c.planCost < 0) throw new Error("Plan cost can't be negative.");
   if (!c.phone) throw new Error("Enter the mobile number.");
   if (c.phone.length !== 10) throw new Error("Enter a 10-digit mobile number.");
   if (c.landlineId && db.customers.some((x) => x.landlineId === c.landlineId && x.id !== editingId)) {
@@ -564,6 +569,9 @@ export async function importBsnlOrders(
         areaId: db.areas.find((a) => a.exchangeCode === o.exchange_code)?.id ?? null,
         location: null,
         planId: null,
+        planPeriod: null,
+        planCost: null,
+        email: null,
         opticalPower: null,
         opticalPowerAt: null,
       };

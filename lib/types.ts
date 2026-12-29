@@ -70,6 +70,11 @@ export interface Customer {
   /** Exact spot of the house on the map. Optional. */
   location: LatLng | null;
   planId: string | null;
+  /** e.g. Monthly, Half yearly. Optional. */
+  planPeriod: string | null;
+  /** ₹ (BSNL FMC). Optional. */
+  planCost: number | null;
+  email: string | null;
   /** Latest optical power reading in dBm (negative), recorded by field staff. */
   opticalPower: number | null;
   opticalPowerAt: string | null;
