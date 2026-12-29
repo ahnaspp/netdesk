@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { useJobsLive } from "@/lib/useJobsLive";
 import {
   CheckCircle2,
   ChevronRight,
@@ -61,6 +62,10 @@ export default function JobDetailPage() {
     load();
     getActiveItems().then(setItems);
   }, [load]);
+  // Someone else changed this job (assigned, rescheduled, cancelled): show it.
+  useJobsLive(useCallback((ids: string[] | null) => {
+    if (!ids || ids.includes(id)) load();
+  }, [id, load]));
 
   const handleStart = async () => {
     setError(null);

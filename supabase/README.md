@@ -13,6 +13,7 @@
 | `migrations/0009_bsnl_fault_orders.sql` | BSNL fault orders as complaints | Once, after 0008 |
 | `migrations/0010_customer_plan_email.sql` | Customer email, plan period and plan cost | Once, after 0009 |
 | `migrations/0011_names_in_capitals.sql` | Customer and enquirer names in capitals; standard plan periods | Once, after 0010 |
+| `migrations/0012_jobs_live_updates.sql` | Job screens update by themselves (live updates and a 5-minute check) | Once, after 0011 |
 | `seed.sql` | Areas (with exchange locations), plans, items, complaint types | Once, second |
 | `first-admin.sql` | Links the first admin's sign-in to a staff record | Once, third (after editing) |
 

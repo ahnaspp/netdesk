@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
+import { useJobsLive } from "@/lib/useJobsLive";
 import { ArrowRightLeft, CheckCircle2, ChevronRight, MapPin, Phone, UserRound } from "lucide-react";
 import {
   addFollowUp,
@@ -80,6 +81,10 @@ function TicketManage({ backHref, canCreate }: { backHref: string; canCreate?: b
     load();
     getItems().then(setItems);
   }, [load]);
+  // Field staff started or finished work, or someone else changed this job: show it.
+  useJobsLive(useCallback((ids: string[] | null) => {
+    if (!ids || ids.includes(id)) load();
+  }, [id, load]));
 
   const open = (s: Sheet) => {
     setError(null);

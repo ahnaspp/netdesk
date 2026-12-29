@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { BookUser, BriefcaseBusiness, ClipboardList, Settings2, SquarePen, UserRound, Users, type LucideIcon } from "lucide-react";
 import { APP_NAME } from "@/lib/config";
-import { listTickets } from "@/lib/data/office";
-import { dateKeyFromToday } from "@/lib/format";
+import { getAttentionCount } from "@/lib/data/office";
+import { useJobsLive } from "@/lib/useJobsLive";
 import { SessionGuard } from "@/components/SessionGuard";
 
 export type Section = "field" | "office" | "admin";
@@ -45,15 +45,11 @@ const NAV: Record<Section, NavItem[]> = {
 // Written out in full so Tailwind includes these classes.
 const COLS: Record<number, string> = { 2: "grid-cols-2", 3: "grid-cols-3", 4: "grid-cols-4", 5: "grid-cols-5" };
 
-/** Counts shown as badges on the tabs, refreshed on every navigation. */
+/** Counts shown as badges on the tabs, refreshed on navigation and when jobs change. */
 async function loadBadges(section: Section): Promise<Record<string, number>> {
   if (section === "field") return {};
   // Office and admin: unassigned and revisit field jobs, plus enquiries due for follow-up.
-  const today = dateKeyFromToday(0);
-  const all = await listTickets();
-  const unassigned = all.filter((t) => t.type !== "enquiry" && (t.status === "open" || t.status === "revisit")).length;
-  const due = all.filter((t) => t.type === "enquiry" && t.status === "open" && t.followUpDate && t.followUpDate <= today).length;
-  return { attention: unassigned + due };
+  return { attention: await getAttentionCount() };
 }
 
 /** Detail screens hide the bottom tabs on phones so their action bar has room. */
@@ -79,6 +75,12 @@ function Shell({ section, children }: { section: Section; children: React.ReactN
       alive = false;
     };
   }, [pathname, section]);
+
+  // Jobs changed elsewhere: update the menu count.
+  const refreshBadges = useCallback(() => {
+    if (section !== "field") loadBadges(section).then(setBadges, () => {});
+  }, [section]);
+  useJobsLive(refreshBadges);
 
   const isActive = (item: NavItem) =>
     item.match ? item.match.test(pathname) : pathname === item.href;

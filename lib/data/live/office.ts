@@ -175,6 +175,31 @@ export async function listTickets(): Promise<OfficeTicket[]> {
   return rows.map(toOfficeTicket);
 }
 
+/** Just these jobs (after a live update). Jobs this person can't see aren't returned. */
+export async function listTicketsByIds(ids: string[]): Promise<OfficeTicket[]> {
+  if (!ids.length) return [];
+  const rows = await must(supabase().from("jobs").select(JOB_SELECT).in("id", ids));
+  return rows.map(toOfficeTicket);
+}
+
+/** Jobs menu count: unassigned or revisit field jobs, plus enquiries due for follow-up. */
+export async function getAttentionCount(today: string): Promise<number> {
+  const sb = supabase();
+  const [a, b] = await Promise.all([
+    sb.from("jobs").select("id", { count: "exact", head: true }).neq("type", "enquiry").in("status", ["open", "revisit"]),
+    sb
+      .from("jobs")
+      .select("id", { count: "exact", head: true })
+      .eq("type", "enquiry")
+      .eq("status", "open")
+      .not("follow_up_date", "is", null)
+      .lte("follow_up_date", today),
+  ]);
+  if (a.error) throw new Error(a.error.message);
+  if (b.error) throw new Error(b.error.message);
+  return (a.count ?? 0) + (b.count ?? 0);
+}
+
 export async function getOfficeTicket(id: string): Promise<OfficeTicketDetail | null> {
   const sb = supabase();
   const r = await must(

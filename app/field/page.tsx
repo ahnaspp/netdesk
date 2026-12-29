@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useJobsLive } from "@/lib/useJobsLive";
 import { ClipboardCheck, RotateCw } from "lucide-react";
 import { getMyAttendance, getMyTickets, getTodaySummary, type MyAttendance, type TodaySummary } from "@/lib/data/field";
 import type { TicketSummary } from "@/lib/types";
@@ -33,6 +34,14 @@ export default function MyJobsPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // A job assigned, changed or taken away by the office shows up by itself.
+  const reloadQuietly = useCallback(async () => {
+    const [t, s] = await Promise.all([getMyTickets(), getTodaySummary()]);
+    setTickets(t);
+    setSummary(s);
+  }, []);
+  useJobsLive(reloadQuietly);
 
   const { working, todo, done } = useMemo(() => {
     const list = tickets ?? [];

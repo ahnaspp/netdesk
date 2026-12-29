@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronRight, ClipboardList, MapPin, Plus, RotateCw, Search, UserRound } from "lucide-react";
-import { getAreas, listTickets, type OfficeTicket } from "@/lib/data/office";
+import { getAreas, listTickets, listTicketsByIds, type OfficeTicket } from "@/lib/data/office";
+import { useJobsLive } from "@/lib/useJobsLive";
 import { listStaff, type StaffRow } from "@/lib/data/admin";
 import { dateKeyFromToday, ticketContact, timeAgo } from "@/lib/format";
 import type { Area, TicketStatus, TicketType } from "@/lib/types";
@@ -144,6 +145,26 @@ function TicketList({ basePath, canCreate, staffFilter, top, bsnlSync }: Props) 
       setRefreshing(false);
     }
   }, []);
+
+  // Live updates: changed jobs are fetched and merged in; null means reload all.
+  const onJobsChanged = useCallback(
+    async (ids: string[] | null) => {
+      if (!ids) {
+        setTickets(await listTickets());
+        return;
+      }
+      const fresh = await listTicketsByIds(ids);
+      setTickets((prev) => {
+        if (!prev) return prev;
+        const byId = new Map(fresh.map((t) => [t.id, t]));
+        const kept = prev.filter((t) => !ids.includes(t.id) || byId.has(t.id)).map((t) => byId.get(t.id) ?? t);
+        const added = fresh.filter((t) => !prev.some((p) => p.id === t.id));
+        return [...added, ...kept].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      });
+    },
+    [],
+  );
+  useJobsLive(onJobsChanged);
 
   useEffect(() => {
     load();

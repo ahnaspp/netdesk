@@ -254,6 +254,22 @@ export async function listTickets(): Promise<OfficeTicket[]> {
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
+/** Just these jobs, after a live update (see lib/useJobsLive.ts). */
+export async function listTicketsByIds(ids: string[]): Promise<OfficeTicket[]> {
+  if (supabaseEnabled) return live.listTicketsByIds(ids);
+  return db.tickets.filter((t) => ids.includes(t.id)).map((t) => withAssignee(summarise(t.id)));
+}
+
+/** Jobs menu count: unassigned or revisit field jobs, plus enquiries due for follow-up. */
+export async function getAttentionCount(): Promise<number> {
+  const today = todayKey();
+  if (supabaseEnabled) return live.getAttentionCount(today);
+  const all = db.tickets;
+  const unassigned = all.filter((t) => t.type !== "enquiry" && (t.status === "open" || t.status === "revisit")).length;
+  const due = all.filter((t) => t.type === "enquiry" && t.status === "open" && t.followUpDate && t.followUpDate <= today).length;
+  return unassigned + due;
+}
+
 const nameOf = (staffId: string | null) =>
   staffId ? (db.staff.find((s) => s.id === staffId)?.fullName ?? "Unknown") : null;
 
