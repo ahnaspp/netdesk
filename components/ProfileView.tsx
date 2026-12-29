@@ -2,19 +2,21 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { signOut } from "@/lib/auth";
+import { signOut, signOutOtherDevices } from "@/lib/auth";
 import { supabaseEnabled } from "@/lib/supabase/config";
-import { LogOut } from "lucide-react";
+import { LogOut, MonitorSmartphone } from "lucide-react";
 import { getCurrentUser, type StaffProfile } from "@/lib/data/shared";
 import type { Section } from "@/components/AppShell";
 import { PageHeader } from "@/components/PageHeader";
-import { Card } from "@/components/ui";
+import { Card, SectionTitle } from "@/components/ui";
+import { DownloadExtension } from "@/components/Bsnl";
 import { initials, roleLabel } from "@/lib/format";
 
 
 export function ProfileView({ section }: { section: Section }) {
   const router = useRouter();
   const [me, setMe] = useState<StaffProfile | null>(null);
+  const [others, setOthers] = useState<"idle" | "busy" | "done" | string>("idle");
 
   useEffect(() => {
     getCurrentUser(section).then(setMe);
@@ -49,6 +51,54 @@ export function ProfileView({ section }: { section: Section }) {
                 </div>
               ))}
             </Card>
+
+            {(me.role === "admin" || me.role === "office_staff") && (
+              <>
+                <SectionTitle>BSNL extension</SectionTitle>
+                <Card className="p-4">
+                  <p className="text-[15px] text-muted">Needed for Refresh from BSNL on the Jobs page.</p>
+                  <DownloadExtension className="mt-3" />
+                </Card>
+              </>
+            )}
+
+            {me.role === "admin" && (
+              <>
+                <SectionTitle>Devices</SectionTitle>
+                <Card className="p-4">
+                  <p className="text-[15px] text-muted">
+                    Admins can stay signed in on several devices. If a phone or computer is lost, sign out everywhere else.
+                  </p>
+                  <button
+                    type="button"
+                    disabled={others === "busy"}
+                    onClick={async () => {
+                      setOthers("busy");
+                      try {
+                        if (supabaseEnabled) await signOutOtherDevices();
+                        setOthers("done");
+                      } catch (e) {
+                        setOthers((e as Error).message);
+                      }
+                    }}
+                    className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-line bg-surface font-semibold active:bg-surface-2 disabled:opacity-60"
+                  >
+                    <MonitorSmartphone className="size-5" /> Sign out all other devices
+                  </button>
+                  {others === "done" && (
+                    <p role="status" className="mt-2 text-sm font-medium text-green">
+                      Signed out on all other devices. This one stays signed in.
+                    </p>
+                  )}
+                  {others !== "idle" && others !== "busy" && others !== "done" && (
+                    <p role="alert" className="mt-2 text-sm font-medium text-red">
+                      {others}
+                    </p>
+                  )}
+                </Card>
+              </>
+            )}
+
             <button
               type="button"
               onClick={async () => {

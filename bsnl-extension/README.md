@@ -7,6 +7,8 @@ to. It only reads, stores nothing and never sees a BSNL password.
 
 ## Install (once on each office computer, Chrome or Edge)
 
+Download it from NetDesk: Profile → BSNL extension → Download extension.
+
 1. Unzip `netdesk-bsnl-extension.zip` into a folder that won't be deleted,
    for example `Documents\NetDesk BSNL`.
 2. Open `chrome://extensions` (Edge: `edge://extensions`).
@@ -25,3 +27,7 @@ to. It only reads, stores nothing and never sees a BSNL password.
 - BSNL teams read: `BSNL_TEAM_IDS` in `lib/bsnl.ts` (NetDesk sends them).
 - After changing files, click the reload icon on the extension in
   `chrome://extensions`.
+- After changing files, also raise `version` in `manifest.json`, update
+  `MIN_EXTENSION_VERSION` in `lib/bsnl.ts` if NetDesk needs the change, and
+  rebuild the download: from the repo root,
+  `rm public/netdesk-bsnl-extension.zip && zip -r public/netdesk-bsnl-extension.zip bsnl-extension`.

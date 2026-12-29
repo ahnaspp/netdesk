@@ -19,7 +19,15 @@ const TABS: { type: TicketType; label: string }[] = [
   { type: "complaint", label: "Complaints" },
   { type: "installation", label: "Installations" },
   { type: "enquiry", label: "Enquiries" },
+  { type: "provision", label: "Provision" },
 ];
+
+/**
+ * Which tab a job is listed under. Provision lists every order from BSNL's
+ * Provision list, so a BSNL new connection shows in Installations and Provision.
+ */
+const inTab = (t: OfficeTicket, tab: TicketType) =>
+  tab === "provision" ? t.type === "provision" || t.bsnl?.kind === "provision" : t.type === tab;
 
 type JobFilter = "active" | TicketStatus | "all";
 type EnquiryFilter = "due" | "upcoming" | "closed" | "converted" | "all";
@@ -106,6 +114,13 @@ function TicketList({ basePath, canCreate, staffFilter, top, bsnlSync }: Props) 
     const t = params.get("type") as TicketType | null;
     return t && TABS.some((x) => x.type === t) ? t : "complaint";
   });
+  // On phones the tabs scroll sideways: keep the chosen tab in view.
+  useEffect(() => {
+    document.getElementById(`job-tab-${type}`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [type]);
+
+  // The Source filter (BSNL / NetDesk) is for tabs that mix both.
+  const showSource = type !== "enquiry" && type !== "provision";
   const filters = type === "enquiry" ? ENQUIRY_FILTERS : JOB_FILTERS;
   const defaultFilter: Filter = type === "enquiry" ? "due" : "active";
   const [filter, setFilter] = useState<Filter>(() => {
@@ -162,11 +177,11 @@ function TicketList({ basePath, canCreate, staffFilter, top, bsnlSync }: Props) 
     const q = query.trim().toLowerCase();
     const qd = q.replace(/\D/g, "");
     return (tickets ?? []).filter((t) => {
-      if (t.type !== type) return false;
+      if (!inTab(t, type)) return false;
       const c = ticketContact(t);
       if (areaId && c.areaId !== areaId) return false;
       if (staffId && type !== "enquiry" && t.assignedTo !== staffId) return false;
-      if (source && type !== "enquiry" && (source === "bsnl") !== Boolean(t.bsnl)) return false;
+      if (source && showSource && (source === "bsnl") !== Boolean(t.bsnl)) return false;
       if (!q) return true;
       return (
         c.name.toLowerCase().includes(q) ||
@@ -175,7 +190,7 @@ function TicketList({ basePath, canCreate, staffFilter, top, bsnlSync }: Props) 
         (qd.length >= 3 && ((c.landlineId ?? "").includes(qd) || c.phone.includes(qd)))
       );
     });
-  }, [tickets, type, areaId, staffId, source, query]);
+  }, [tickets, type, areaId, staffId, source, showSource, query]);
 
   const counts = useMemo(() => {
     const c: Record<string, number> = {};
@@ -190,6 +205,7 @@ function TicketList({ basePath, canCreate, staffFilter, top, bsnlSync }: Props) 
       complaint: all.filter((t) => t.type === "complaint" && ACTIVE.includes(t.status)).length,
       installation: all.filter((t) => t.type === "installation" && ACTIVE.includes(t.status)).length,
       enquiry: all.filter((t) => t.type === "enquiry" && matchesFilter(t, "due", today)).length,
+      provision: all.filter((t) => inTab(t, "provision") && ACTIVE.includes(t.status)).length,
     };
   }, [tickets, today]);
 
@@ -234,7 +250,7 @@ function TicketList({ basePath, canCreate, staffFilter, top, bsnlSync }: Props) 
             </button>
             {canCreate && (
               <Link
-                href={`${basePath}/new?type=${type}`}
+                href={`${basePath}/new?type=${type === "provision" ? "complaint" : type}`}
                 className="inline-flex h-11 items-center gap-2 rounded-xl bg-primary px-4 font-semibold text-primary-ink"
               >
                 <Plus className="size-5" /> New
@@ -246,14 +262,19 @@ function TicketList({ basePath, canCreate, staffFilter, top, bsnlSync }: Props) 
 
       <div className="mx-auto max-w-6xl px-4 pt-4 lg:px-6">
         {top && <div className="mb-4 lg:max-w-xl">{top}</div>}
-        <div className="grid grid-cols-3 rounded-xl bg-surface-2 p-1 lg:max-w-xl" role="tablist" aria-label="Job type">
+        <div
+          className="flex gap-1 overflow-x-auto rounded-xl bg-surface-2 p-1 [scrollbar-width:none] lg:grid lg:max-w-2xl lg:grid-cols-4"
+          role="tablist"
+          aria-label="Job type"
+        >
           {TABS.map((t) => (
             <button
               key={t.type}
+              id={`job-tab-${t.type}`}
               role="tab"
               aria-selected={type === t.type}
               onClick={() => switchType(t.type)}
-              className={`flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-1 text-sm font-semibold lg:text-[15px] ${
+              className={`flex min-h-10 shrink-0 grow items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-sm font-semibold lg:px-1 lg:text-[15px] ${
                 type === t.type ? "bg-surface text-ink shadow-sm" : "text-muted"
               }`}
             >
@@ -303,7 +324,7 @@ function TicketList({ basePath, canCreate, staffFilter, top, bsnlSync }: Props) 
                 ))}
               </select>
             )}
-            {!isEnquiry && (
+            {showSource && (
               <select
                 aria-label="Source"
                 value={source}

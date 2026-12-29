@@ -33,6 +33,7 @@ async function readListMonitor(teamIds) {
   const FIELDS = [
     "REQUEST_NO", "ATTR_VALUE18", "ATTR_VALUE3", "ATTR_VALUE2", "ADDRESS", "AREA_CODE", "TASK_CODE", "TASK_CODE_NAME",
     "DISPLAY_STATUS", "ATTR_VALUE6", "CREATE_DATE", "EXCEPTION_DATE", "LATITUDE", "LONGITUDE",
+    "SUMMARY", "ATTR_VALUE17", "TASK_ORDER_NO", "WORKORDER_NO", "PRIORITY", "PRIORITY_NAME",
   ];
   const STATUSES = ["NEW", "PROCESSING"]; // Prepare and In Progress
   const PAGE_SIZE = 20;
@@ -56,7 +57,12 @@ async function readListMonitor(teamIds) {
     if (!res.ok) throw new Error(`BSNL portal error ${res.status}`);
     return data;
   };
-  const pick = (row) => Object.fromEntries(FIELDS.filter((f) => row[f] != null).map((f) => [f, String(row[f])]));
+  // List Monitor's Provision list. Fault orders will be read once their request is known.
+  const KIND = "provision";
+  const pick = (row) => ({
+    ...Object.fromEntries(FIELDS.filter((f) => row[f] != null).map((f) => [f, String(row[f])])),
+    _KIND: KIND,
+  });
 
   try {
     const rows = new Map();
@@ -77,7 +83,7 @@ async function readListMonitor(teamIds) {
       }
       if (got < total) complete = false;
     }
-    return { ok: true, rows: [...rows.values()], complete };
+    return { ok: true, rows: [...rows.values()], complete, kinds: [KIND] };
   } catch (e) {
     if (e instanceof LoggedOut) return { ok: false, code: "NOT_LOGGED_IN" };
     return { ok: false, code: "FAILED", message: String(e?.message ?? e) };

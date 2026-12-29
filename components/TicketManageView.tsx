@@ -341,7 +341,7 @@ function TicketManage({ backHref, canCreate }: { backHref: string; canCreate?: b
               {ticket.bsnl && (
                 <>
                   <SectionTitle>BSNL order</SectionTitle>
-                  <BsnlPanel bsnl={ticket.bsnl} jobStatus={ticket.status} />
+                  <BsnlPanel bsnl={ticket.bsnl} jobStatus={ticket.status} customer={ticket.customer} />
                 </>
               )}
 

@@ -31,9 +31,10 @@ export async function signIn(mobile: string, password: string): Promise<string> 
     await sb.auth.signOut({ scope: "local" });
     throw new Error(REASON_TEXT[status as SignOutReason] ?? REASON_TEXT.not_staff);
   }
-  // Sign out every other device too (they're already cut off by claim_session).
-  await sb.auth.signOut({ scope: "others" });
   const { role } = await must(sb.from("staff").select("role").eq("id", data.user.id).single());
+  // Office and field staff: sign out every other device too (they're already
+  // cut off by claim_session). Admins may stay signed in on several devices.
+  if (role !== "admin") await sb.auth.signOut({ scope: "others" });
   return HOME[role as Role];
 }
 
@@ -54,4 +55,11 @@ export async function checkSession(): Promise<{ reason: SignOutReason | "signed_
   if (status !== "ok") return { reason: status as SignOutReason, role: null };
   const { data: me } = await sb.from("staff").select("role").eq("id", claims.claims.sub).single();
   return { reason: null, role: (me?.role as Role) ?? null };
+}
+
+/** Admins: signs out every other device (for a lost phone). This device stays signed in. */
+export async function signOutOtherDevices(): Promise<void> {
+  const sb = supabase();
+  await must(sb.rpc("sign_out_other_devices"));
+  await sb.auth.signOut({ scope: "others" });
 }

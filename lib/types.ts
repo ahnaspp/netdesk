@@ -4,7 +4,8 @@
 
 export type Role = "admin" | "office_staff" | "field_staff";
 /** Complaints and installations are field jobs; enquiries are handled by the office. */
-export type TicketType = "installation" | "complaint" | "enquiry";
+/** provision: BSNL Provision-list orders other than new connections (only from Refresh from BSNL). */
+export type TicketType = "installation" | "complaint" | "enquiry" | "provision";
 /** revisit: visited, needs another visit; still with the same field staff. */
 export type TicketStatus = "open" | "assigned" | "in_progress" | "revisit" | "completed" | "cancelled";
 export type ItemUnit = "nos" | "m";
@@ -186,8 +187,14 @@ export const isFieldJob = (t: { type: TicketType }) => t.type !== "enquiry";
 
 /** A job's BSNL ZSmart order, from "Refresh from BSNL". */
 export interface BsnlInfo {
-  /** ZSmart Request No., e.g. BFCNC211226010064. */
+  /** ZSmart Request No., e.g. BFCNC211226010064 (also the job number). */
   orderNo: string;
+  /** The ZSmart list it came from: provision or fault. */
+  kind: "provision" | "fault";
+  cfs: string | null;
+  taskOrderNo: string | null;
+  workorderNo: string | null;
+  priority: string | null;
   /** Task type, e.g. "Outdoor New connection". */
   task: string | null;
   /** NEW (Prepare in ZSmart), PROCESSING (In Progress) or CLOSED (no longer pending). */

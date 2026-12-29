@@ -38,7 +38,13 @@ export function EnquiryStatusBadge({ ticket }: { ticket: { status: TicketStatus;
 /** Complaint or Installation tag for field staff cards. */
 export function TypeTag({ type }: { type: TicketType }) {
   const cls =
-    type === "complaint" ? "border-red/30 text-red" : type === "installation" ? "border-primary/30 text-primary" : "border-line text-muted";
+    type === "complaint"
+      ? "border-red/30 text-red"
+      : type === "installation"
+        ? "border-primary/30 text-primary"
+        : type === "provision"
+          ? "border-orange-500/40 text-orange-700 dark:text-orange-300"
+          : "border-line text-muted";
   return (
     <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${cls}`}>
       {typeLabel[type]}

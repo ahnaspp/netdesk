@@ -257,8 +257,12 @@ export async function cancelTicket(id: string): Promise<void> {
 
 // BSNL ----------------------------------------------------------------------
 
-export async function importBsnlOrders(orders: BsnlOrder[], complete: boolean): Promise<BsnlImportResult> {
-  return must(supabase().rpc("import_bsnl_orders", { p_orders: orders, p_complete: complete }));
+export async function importBsnlOrders(
+  orders: BsnlOrder[],
+  complete: boolean,
+  kinds: string[],
+): Promise<BsnlImportResult> {
+  return must(supabase().rpc("import_bsnl_orders", { p_orders: orders, p_complete: complete, p_kinds: kinds }));
 }
 
 // Attendance (office staff: no location) ------------------------------------

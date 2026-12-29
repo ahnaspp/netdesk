@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { AlertTriangle, CheckCircle2, ExternalLink, Loader2, Phone, RefreshCw } from "lucide-react";
-import { BSNL_PORTAL_URL, readBsnlOrders, toBsnlOrder, type BsnlImportResult } from "@/lib/bsnl";
+import { AlertTriangle, CheckCircle2, Download, ExternalLink, Loader2, Phone, RefreshCw } from "lucide-react";
+import { BSNL_PORTAL_URL, EXTENSION_DOWNLOAD, readBsnlOrders, toBsnlOrder, type BsnlImportResult } from "@/lib/bsnl";
 import { importBsnlOrders } from "@/lib/data/office";
 import { formatDateTime, timeAgo } from "@/lib/format";
 import type { BsnlInfo, TicketStatus } from "@/lib/types";
@@ -15,9 +15,6 @@ import { Button, Card } from "@/components/ui";
 // panel on job screens, and the Refresh from BSNL button on the Jobs page.
 
 const orange = "border-orange-500/40 bg-orange-500/10 text-orange-700 dark:text-orange-300";
-
-const statusLabel = (s: string | null) =>
-  s === "NEW" ? "Prepare" : s === "PROCESSING" ? "In Progress" : s === "CLOSED" ? "Closed in BSNL" : (s ?? "–");
 
 export function BsnlTag({ bsnl }: { bsnl: BsnlInfo }) {
   const closed = bsnl.status === "CLOSED";
@@ -34,11 +31,26 @@ export function BsnlTag({ bsnl }: { bsnl: BsnlInfo }) {
   );
 }
 
-/** The BSNL order on a job screen: order number, status, deadline and BSNL's customer details. */
-export function BsnlPanel({ bsnl, jobStatus }: { bsnl: BsnlInfo; jobStatus: TicketStatus }) {
+/** The customer as NetDesk has it, to hide BSNL details that say the same. */
+type PanelCustomer = { name: string | null; phone: string; address: string | null } | null;
+
+const same = (a: string | null | undefined, b: string | null | undefined) =>
+  (a ?? "").replace(/[\s,.]+/g, " ").trim().toLowerCase() === (b ?? "").replace(/[\s,.]+/g, " ").trim().toLowerCase();
+const sameNumber = (a: string | null | undefined, b: string | null | undefined) =>
+  (a ?? "").replace(/\D/g, "").slice(-10) === (b ?? "").replace(/\D/g, "").slice(-10);
+
+/**
+ * The BSNL order on a job screen. The job number is the BSNL Request No. and
+ * the description is BSNL's Summary, so they aren't repeated here. BSNL's
+ * name, contact and address show only when they differ from the customer card.
+ */
+export function BsnlPanel({ bsnl, jobStatus, customer }: { bsnl: BsnlInfo; jobStatus: TicketStatus; customer: PanelCustomer }) {
   const closed = bsnl.status === "CLOSED";
   const overdue = !closed && !!bsnl.deadline && new Date(bsnl.deadline) < new Date();
   const doneHere = jobStatus === "completed" || jobStatus === "cancelled";
+  const showName = !!bsnl.name && !same(bsnl.name, customer?.name);
+  const showContact = !!bsnl.contact && !sameNumber(bsnl.contact, customer?.phone);
+  const showAddress = !!bsnl.address && !same(bsnl.address, customer?.address);
   return (
     <>
       {doneHere && !closed && (
@@ -48,13 +60,10 @@ export function BsnlPanel({ bsnl, jobStatus }: { bsnl: BsnlInfo; jobStatus: Tick
       )}
       <Card className="divide-y divide-line">
         {bsnl.task && <Row label="Task" value={bsnl.task} />}
-        <div className="flex items-center justify-between gap-4 px-4 py-3">
-          <span className="text-[15px] text-muted">BSNL status</span>
-          <span className="text-right text-[15px]">
-            {statusLabel(bsnl.status)}
-            {closed && bsnl.closedAt && <span className="text-muted">, {formatDateTime(bsnl.closedAt)}</span>}
-          </span>
-        </div>
+        {bsnl.cfs && <Row label="CFS Specification" value={bsnl.cfs} />}
+        {bsnl.taskOrderNo && <Row label="Task Order No." value={bsnl.taskOrderNo} />}
+        {bsnl.workorderNo && <Row label="Workorder No." value={bsnl.workorderNo} />}
+        {bsnl.priority && <Row label="Priority" value={bsnl.priority} />}
         {bsnl.orderedAt && <Row label="Ordered" value={formatDateTime(bsnl.orderedAt)} />}
         {bsnl.deadline && (
           <div className="flex items-baseline justify-between gap-4 px-4 py-3">
@@ -65,8 +74,8 @@ export function BsnlPanel({ bsnl, jobStatus }: { bsnl: BsnlInfo; jobStatus: Tick
             </span>
           </div>
         )}
-        {bsnl.name && <Row label="Name in BSNL" value={bsnl.name} />}
-        {bsnl.contact && (
+        {showName && <Row label="Name in BSNL" value={bsnl.name!} />}
+        {showContact && (
           <div className="flex items-center justify-between gap-4 px-4 py-3">
             <span className="text-[15px] text-muted">Contact in BSNL</span>
             <a href={`tel:${bsnl.contact}`} className="flex items-center gap-1.5 text-[15px] font-semibold tabular-nums text-primary">
@@ -74,14 +83,20 @@ export function BsnlPanel({ bsnl, jobStatus }: { bsnl: BsnlInfo; jobStatus: Tick
             </a>
           </div>
         )}
-        {bsnl.address && (
+        {showAddress && (
           <div className="px-4 py-3">
             <p className="text-sm text-muted">Address in BSNL</p>
             <p className="mt-1 text-[15px] leading-relaxed">{bsnl.address}</p>
           </div>
         )}
       </Card>
-      {bsnl.syncedAt && <p className="mt-2 px-1 text-xs text-muted">Checked in BSNL {timeAgo(bsnl.syncedAt)}</p>}
+      <p className="mt-2 px-1 text-xs text-muted">
+        {closed
+          ? `Closed in BSNL${bsnl.closedAt ? ` ${formatDateTime(bsnl.closedAt)}` : ""}`
+          : bsnl.syncedAt
+            ? `Checked in BSNL ${timeAgo(bsnl.syncedAt)}`
+            : null}
+      </p>
     </>
   );
 }
@@ -90,7 +105,7 @@ type Step =
   | { kind: "reading" }
   | { kind: "saving"; count: number }
   | { kind: "done"; result: BsnlImportResult; complete: boolean; total: number }
-  | { kind: "error"; title: string; body: string; portal?: boolean };
+  | { kind: "error"; title: string; body: string; portal?: boolean; download?: boolean };
 
 /** Refresh from BSNL: reads pending orders through the extension and imports them. */
 export function BsnlRefresh({ jobsPath, onDone }: { jobsPath: string; onDone: () => void }) {
@@ -106,6 +121,14 @@ export function BsnlRefresh({ jobsPath, onDone }: { jobsPath: string; onDone: ()
           kind: "error",
           title: "BSNL extension not found",
           body: "Install the NetDesk BSNL extension in this browser and try again.",
+          download: true,
+        });
+      } else if (reply.code === "OLD_EXTENSION") {
+        setStep({
+          kind: "error",
+          title: "Update the BSNL extension",
+          body: "This computer has an older version. Download the new one, install it in place of the old one, then try again.",
+          download: true,
         });
       } else if (reply.code === "NO_TAB") {
         setStep({ kind: "error", title: "Open the BSNL portal", body: "Open the BSNL portal in another tab and log in, then try again.", portal: true });
@@ -119,7 +142,7 @@ export function BsnlRefresh({ jobsPath, onDone }: { jobsPath: string; onDone: ()
     const orders = reply.rows.filter((r) => r.REQUEST_NO).map(toBsnlOrder);
     setStep({ kind: "saving", count: orders.length });
     try {
-      const result = await importBsnlOrders(orders, reply.complete);
+      const result = await importBsnlOrders(orders, reply.complete, reply.kinds ?? ["provision"]);
       setStep({ kind: "done", result, complete: reply.complete, total: orders.length });
       if (result.created.length || result.closed) onDone();
     } catch (e) {
@@ -156,6 +179,7 @@ export function BsnlRefresh({ jobsPath, onDone }: { jobsPath: string; onDone: ()
             </p>
             <p className="mt-2 text-[15px] leading-relaxed text-muted">{step.body}</p>
             <div className="mt-5 flex flex-wrap gap-2">
+              {step.download && <DownloadExtension />}
               {step.portal && (
                 <a
                   href={BSNL_PORTAL_URL}
@@ -166,10 +190,7 @@ export function BsnlRefresh({ jobsPath, onDone }: { jobsPath: string; onDone: ()
                   <ExternalLink className="size-5" /> Open BSNL portal
                 </a>
               )}
-              <Button onClick={run}>Try again</Button>
-              <button type="button" onClick={close} className="min-h-12 px-4 font-semibold text-muted">
-                Close
-              </button>
+              {!step.download && <Button onClick={run}>Try again</Button>}
             </div>
           </div>
         ) : step?.kind === "done" ? (
@@ -241,5 +262,18 @@ function BsnlResult({
         Done
       </Button>
     </div>
+  );
+}
+
+/** Downloads the NetDesk BSNL extension (a zip served by NetDesk). */
+export function DownloadExtension({ className = "" }: { className?: string }) {
+  return (
+    <a
+      href={EXTENSION_DOWNLOAD}
+      download
+      className={`inline-flex min-h-12 items-center gap-2 rounded-xl bg-primary px-5 font-semibold text-primary-ink ${className}`}
+    >
+      <Download className="size-5" /> Download extension
+    </a>
   );
 }

@@ -9,6 +9,19 @@ export const BSNL_TEAM_IDS = ["1160987", "1173025", "1311278", "1164464"];
 
 export const BSNL_PORTAL_URL = "https://wsc.cdr.bsnl.co.in/portal/";
 
+/** The extension zip, served by NetDesk itself (public/). */
+export const EXTENSION_DOWNLOAD = "/netdesk-bsnl-extension.zip";
+
+/** Older extensions don't send every BSNL field, so they're asked to update. */
+export const MIN_EXTENSION_VERSION = "1.1.0";
+
+const versionAtLeast = (v: string, min: string) => {
+  const a = v.split(".").map(Number);
+  const b = min.split(".").map(Number);
+  for (let i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0);
+  return true;
+};
+
 /** A List Monitor row, as returned by ZSmart (only the fields NetDesk uses). */
 export interface ZsmartRow {
   REQUEST_NO: string;
@@ -32,11 +45,29 @@ export interface ZsmartRow {
   EXCEPTION_DATE?: string;
   LATITUDE?: string;
   LONGITUDE?: string;
+  /** e.g. "FRANCHISEE_MAINT.MUHAMMED RAFEEQ O.PON Access.NEW CONNECTION". */
+  SUMMARY?: string;
+  /** CFS Specification, e.g. "Bharat Fiber Voice,Bharat Fiber BB,PON Access". */
+  ATTR_VALUE17?: string;
+  TASK_ORDER_NO?: string;
+  WORKORDER_NO?: string;
+  /** Code, e.g. P2. */
+  PRIORITY?: string;
+  /** Name, e.g. Standard. */
+  PRIORITY_NAME?: string;
+  /** Added by the extension: the list the row came from. */
+  _KIND?: "provision" | "fault";
 }
 
 /** One order as import_bsnl_orders() takes it. */
 export interface BsnlOrder {
   order_no: string;
+  kind: "provision" | "fault";
+  summary: string;
+  cfs: string;
+  task_order_no: string;
+  workorder_no: string;
+  priority: string;
   landline: string;
   name: string;
   mobile: string;
@@ -60,6 +91,41 @@ export interface BsnlImportResult {
 
 /** "Bharat Fiber Franchisee Outdoor New connection" → "Outdoor New connection". */
 export const shortTask = (task: string) => task.replace(/^\s*Bharat Fiber\s+(Franchisee\s+)?/i, "").trim();
+
+const ACRONYMS = new Set(["PON", "ONT", "CPE", "BB", "FTTH", "VPN", "BBVPN", "IR", "FMC", "LL", "ILL"]);
+
+/** "NEW CONNECTION" → "New connection"; acronyms stay in capitals. */
+function sentenceCase(part: string): string {
+  if (/[a-z]/.test(part)) return part; // already mixed case: keep as BSNL wrote it
+  const words = part.toLowerCase().split(" ");
+  return words
+    .map((w, i) => (ACRONYMS.has(w.toUpperCase()) ? w.toUpperCase() : i === 0 ? w.charAt(0).toUpperCase() + w.slice(1) : w))
+    .join(" ");
+}
+
+/**
+ * BSNL's Summary, tidied: the customer's name is dropped (it's on the
+ * customer card) and the dot-separated parts are joined with " · ".
+ * "FRANCHISEE_MAINT.MUHAMMED RAFEEQ O.PON Access.NEW CONNECTION"
+ *   → "Franchisee maint · PON Access · New connection"
+ */
+export function tidySummary(summary: string | undefined, name: string): string {
+  let s = (summary ?? "").trim();
+  if (!s) return "";
+  const n = name.trim();
+  if (n) {
+    const at = s.toUpperCase().indexOf(n.toUpperCase());
+    if (at >= 0) s = s.slice(0, at) + "." + s.slice(at + n.length);
+  }
+  return s
+    .split(".")
+    .map((p) => p.replace(/_/g, " ").replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .map((p) => p.replace(/^CHANGE(ONT|NUMBER|PLAN)$/i, (_, w: string) => `CHANGE ${w}`))
+    .map(sentenceCase)
+    .filter((p, i, all) => p.toLowerCase() !== all[i - 1]?.toLowerCase())
+    .join(" · ");
+}
 
 /** ZSmart times are India time without a zone: "2026-12-21 15:19:55". */
 function istTime(v: string | undefined): string | null {
@@ -87,10 +153,17 @@ export function cleanAddress(v: string | undefined): string {
 }
 
 export function toBsnlOrder(r: ZsmartRow): BsnlOrder {
+  const name = (r.ATTR_VALUE3 ?? "").replace(/\s+/g, " ").trim();
   return {
     order_no: r.REQUEST_NO.trim(),
+    kind: r._KIND === "fault" ? "fault" : "provision",
+    summary: tidySummary(r.SUMMARY, name),
+    cfs: (r.ATTR_VALUE17 ?? "").trim(),
+    task_order_no: (r.TASK_ORDER_NO ?? "").trim(),
+    workorder_no: (r.WORKORDER_NO ?? "").trim(),
+    priority: (r.PRIORITY_NAME || r.PRIORITY || "").trim(),
     landline: (r.ATTR_VALUE18 ?? "").trim(),
-    name: (r.ATTR_VALUE3 ?? "").replace(/\s+/g, " ").trim(),
+    name,
     mobile: firstMobile(r.ATTR_VALUE2),
     address: cleanAddress(r.ADDRESS),
     exchange_code: (r.AREA_CODE ?? "").trim().toUpperCase(),
@@ -105,8 +178,8 @@ export function toBsnlOrder(r: ZsmartRow): BsnlOrder {
 
 /** What the extension sends back. */
 export type ExtensionReply =
-  | { ok: true; rows: ZsmartRow[]; complete: boolean }
-  | { ok: false; code: "NO_EXTENSION" | "NO_TAB" | "NOT_LOGGED_IN" | "FAILED"; message?: string };
+  | { ok: true; rows: ZsmartRow[]; complete: boolean; kinds?: ("provision" | "fault")[] }
+  | { ok: false; code: "NO_EXTENSION" | "OLD_EXTENSION" | "NO_TAB" | "NOT_LOGGED_IN" | "FAILED"; message?: string };
 
 const APP = "netdesk-app";
 const EXT = "netdesk-bsnl-ext";
@@ -134,6 +207,7 @@ function ask<T>(type: string, payload: object, timeoutMs: number): Promise<T | n
 export async function readBsnlOrders(): Promise<ExtensionReply> {
   const pong = await ask<{ version?: string }>("BSNL_PING", {}, 1500);
   if (!pong) return { ok: false, code: "NO_EXTENSION" };
+  if (!versionAtLeast(pong.version ?? "0", MIN_EXTENSION_VERSION)) return { ok: false, code: "OLD_EXTENSION" };
   const reply = await ask<ExtensionReply>("BSNL_FETCH", { teamIds: BSNL_TEAM_IDS }, 120_000);
   return reply ?? { ok: false, code: "FAILED", message: "The BSNL portal took too long to answer. Try again." };
 }

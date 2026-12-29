@@ -4,6 +4,7 @@ export const typeLabel: Record<TicketType, string> = {
   installation: "Installation",
   complaint: "Complaint",
   enquiry: "Enquiry",
+  provision: "Provision",
 };
 
 export const statusLabel: Record<TicketStatus, string> = {

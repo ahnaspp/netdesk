@@ -290,7 +290,7 @@ export default function JobDetailPage() {
         {ticket.bsnl && (
           <>
             <SectionTitle>BSNL order</SectionTitle>
-            <BsnlPanel bsnl={ticket.bsnl} jobStatus={ticket.status} />
+            <BsnlPanel bsnl={ticket.bsnl} jobStatus={ticket.status} customer={customer} />
           </>
         )}
 

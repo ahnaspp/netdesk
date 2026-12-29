@@ -298,7 +298,8 @@ export interface NewTicketInput {
   fromEnquiryId: string | null;
 }
 
-const PREFIX: Record<TicketType, string> = { complaint: "CMP", installation: "INS", enquiry: "ENQ" };
+// Provision jobs come only from BSNL and keep the BSNL Request No.
+const PREFIX: Record<TicketType, string> = { complaint: "CMP", installation: "INS", enquiry: "ENQ", provision: "BSNL" };
 
 /** Each type is numbered on its own: CMP-1001, INS-1001, ENQ-1001… */
 function nextTicketNo(type: TicketType) {
@@ -513,8 +514,12 @@ export async function endOfficeDay(): Promise<void> {
  * Brings pending BSNL orders in as jobs. See import_bsnl_orders() in
  * supabase/migrations/0007_bsnl_orders.sql; this is the sample-data version.
  */
-export async function importBsnlOrders(orders: BsnlOrder[], complete: boolean): Promise<BsnlImportResult> {
-  if (supabaseEnabled) return live.importBsnlOrders(orders, complete);
+export async function importBsnlOrders(
+  orders: BsnlOrder[],
+  complete: boolean,
+  kinds: string[] = ["provision"],
+): Promise<BsnlImportResult> {
+  if (supabaseEnabled) return live.importBsnlOrders(orders, complete, kinds);
   await delay(400);
   const result: BsnlImportResult = { created: [], updated: 0, closed: 0, customers: 0, skipped: [] };
   const now = new Date().toISOString();
@@ -522,7 +527,15 @@ export async function importBsnlOrders(orders: BsnlOrder[], complete: boolean): 
   for (const o of orders) {
     if (!o.order_no) continue;
     seen.add(o.order_no);
-    const details = { name: o.name || null, contact: o.mobile || null, address: o.address || null };
+    const details = {
+      name: o.name || null,
+      contact: o.mobile || null,
+      address: o.address || null,
+      cfs: o.cfs || null,
+      taskOrderNo: o.task_order_no || null,
+      workorderNo: o.workorder_no || null,
+      priority: o.priority || null,
+    };
     const existing = db.tickets.find((t) => t.bsnl?.orderNo === o.order_no);
     if (existing?.bsnl) {
       Object.assign(existing.bsnl, {
@@ -557,7 +570,8 @@ export async function importBsnlOrders(orders: BsnlOrder[], complete: boolean): 
       customer = added;
       result.customers++;
     }
-    const type: TicketType = /new connection/i.test(o.task) ? "installation" : "complaint";
+    const type: TicketType =
+      o.kind === "fault" ? "complaint" : /new connection/i.test(o.task) ? "installation" : "provision";
     const ticket: Ticket = {
       id: newId("t"),
       ticketNo: o.order_no,
@@ -566,7 +580,7 @@ export async function importBsnlOrders(orders: BsnlOrder[], complete: boolean): 
       customerId: customer.id,
       issueTypeId: null,
       planId: type === "installation" ? customer.planId : null,
-      description: o.task || "BSNL order",
+      description: o.summary || o.task || "BSNL order",
       createdBy: ME,
       assignedTo: null,
       visitDate: todayKey(),
@@ -580,6 +594,7 @@ export async function importBsnlOrders(orders: BsnlOrder[], complete: boolean): 
       convertedFrom: null,
       bsnl: {
         orderNo: o.order_no,
+        kind: o.kind,
         task: o.task || null,
         status: o.bsnl_status || null,
         orderedAt: o.ordered_at,
@@ -594,7 +609,7 @@ export async function importBsnlOrders(orders: BsnlOrder[], complete: boolean): 
   }
   if (complete) {
     for (const t of db.tickets) {
-      if (t.bsnl && t.bsnl.status !== "CLOSED" && !seen.has(t.bsnl.orderNo)) {
+      if (t.bsnl && t.bsnl.status !== "CLOSED" && kinds.includes(t.bsnl.kind) && !seen.has(t.bsnl.orderNo)) {
         t.bsnl.status = "CLOSED";
         t.bsnl.closedAt = now;
         result.closed++;

@@ -9,6 +9,7 @@
 | `migrations/0005_mobile_required_exchange_code.sql` | Customer name and address optional, mobile required; area exchange code | Once, after 0004 |
 | `migrations/0006_customer_area_optional.sql` | Customer area optional; optical power on the customer form | Once, after 0005 |
 | `migrations/0007_bsnl_orders.sql` | Jobs from the BSNL portal (Refresh from BSNL) | Once, after 0006 |
+| `migrations/0008_provision_admin_devices.sql` | Provision tab, more BSNL order details; admins on several devices | Once, after 0007 |
 | `seed.sql` | Areas (with exchange locations), plans, items, complaint types | Once, second |
 | `first-admin.sql` | Links the first admin's sign-in to a staff record | Once, third (after editing) |
 
