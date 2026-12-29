@@ -128,7 +128,7 @@ export function BsnlRefresh({ jobsPath, onDone }: { jobsPath: string; onDone: ()
         setStep({
           kind: "error",
           title: "Update the BSNL extension",
-          body: "This computer has an older version. Download the new one, install it in place of the old one, then try again.",
+          body: "Your extension is out of date. Install the new version and try again.",
           download: true,
         });
       } else if (reply.code === "NO_TAB") {
