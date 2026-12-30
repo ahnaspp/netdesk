@@ -260,12 +260,12 @@ export async function listTicketsByIds(ids: string[]): Promise<OfficeTicket[]> {
   return db.tickets.filter((t) => ids.includes(t.id)).map((t) => withAssignee(summarise(t.id)));
 }
 
-/** Jobs menu count: unassigned or revisit field jobs, plus enquiries due for follow-up. */
+/** Jobs menu count: unassigned or revisit complaints and installations (not provision), plus enquiries due for follow-up. */
 export async function getAttentionCount(): Promise<number> {
   const today = todayKey();
   if (supabaseEnabled) return live.getAttentionCount(today);
   const all = db.tickets;
-  const unassigned = all.filter((t) => t.type !== "enquiry" && (t.status === "open" || t.status === "revisit")).length;
+  const unassigned = all.filter((t) => (t.type === "complaint" || t.type === "installation") && (t.status === "open" || t.status === "revisit")).length;
   const due = all.filter((t) => t.type === "enquiry" && t.status === "open" && t.followUpDate && t.followUpDate <= today).length;
   return unassigned + due;
 }

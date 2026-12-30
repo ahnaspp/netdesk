@@ -182,11 +182,11 @@ export async function listTicketsByIds(ids: string[]): Promise<OfficeTicket[]> {
   return rows.map(toOfficeTicket);
 }
 
-/** Jobs menu count: unassigned or revisit field jobs, plus enquiries due for follow-up. */
+/** Jobs menu count: unassigned or revisit complaints and installations (not provision), plus enquiries due for follow-up. */
 export async function getAttentionCount(today: string): Promise<number> {
   const sb = supabase();
   const [a, b] = await Promise.all([
-    sb.from("jobs").select("id", { count: "exact", head: true }).neq("type", "enquiry").in("status", ["open", "revisit"]),
+    sb.from("jobs").select("id", { count: "exact", head: true }).in("type", ["complaint", "installation"]).in("status", ["open", "revisit"]),
     sb
       .from("jobs")
       .select("id", { count: "exact", head: true })

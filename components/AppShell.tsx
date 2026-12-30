@@ -48,7 +48,7 @@ const COLS: Record<number, string> = { 2: "grid-cols-2", 3: "grid-cols-3", 4: "g
 /** Counts shown as badges on the tabs, refreshed on navigation and when jobs change. */
 async function loadBadges(section: Section): Promise<Record<string, number>> {
   if (section === "field") return {};
-  // Office and admin: unassigned and revisit field jobs, plus enquiries due for follow-up.
+  // Office and admin: unassigned and revisit complaints and installations, plus enquiries due for follow-up.
   return { attention: await getAttentionCount() };
 }
 
