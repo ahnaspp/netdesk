@@ -6,6 +6,7 @@
 import * as db from "@/lib/data/mock-data";
 import * as live from "@/lib/data/live/office";
 import { supabaseEnabled } from "@/lib/supabase/config";
+import { byPlanName } from "@/lib/format";
 import {
   addTicketItems,
   attendanceState,
@@ -65,6 +66,8 @@ const areaName = (areaId: string | null) => db.areas.find((a) => a.id === areaId
 export type CustomerRow = Customer & {
   areaName: string;
   planName: string | null;
+  /** The plan's price, ₹. */
+  planCost: number | null;
   openTickets: number;
   totalTickets: number;
 };
@@ -75,6 +78,7 @@ function customerRow(c: Customer): CustomerRow {
     ...c,
     areaName: areaName(c.areaId),
     planName: db.plans.find((p) => p.id === c.planId)?.name ?? null,
+    planCost: db.plans.find((p) => p.id === c.planId)?.cost ?? null,
     openTickets: mine.filter((t) => OPEN_STATUSES.includes(t.status)).length,
     totalTickets: mine.length,
   };
@@ -125,7 +129,7 @@ export async function getCustomer(id: string): Promise<(CustomerRow & { tickets:
 /** What the customer form sends. Optical power is recorded by field staff only. */
 export type CustomerInput = Pick<
   Customer,
-  "landlineId" | "name" | "phone" | "address" | "areaId" | "location" | "planId" | "opticalPower" | "planPeriod" | "planCost" | "email"
+  "landlineId" | "name" | "phone" | "address" | "areaId" | "location" | "planId" | "opticalPower" | "planPeriod" | "email"
 >;
 
 function cleanCustomer(input: CustomerInput, editingId?: string): CustomerInput {
@@ -138,12 +142,10 @@ function cleanCustomer(input: CustomerInput, editingId?: string): CustomerInput 
     location: input.location,
     planId: input.planId || null,
     planPeriod: input.planPeriod?.trim() || null,
-    planCost: input.planCost ?? null,
     email: input.email?.trim().toLowerCase() || null,
     opticalPower: input.opticalPower == null ? null : Math.round(normaliseOpticalPower(input.opticalPower) * 10) / 10,
   };
   if (c.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.email)) throw new Error("Check the email address.");
-  if (c.planCost != null && c.planCost < 0) throw new Error("Plan cost can't be negative.");
   if (!c.phone) throw new Error("Enter the mobile number.");
   if (c.phone.length !== 10) throw new Error("Enter a 10-digit mobile number.");
   if (c.landlineId && db.customers.some((x) => x.landlineId === c.landlineId && x.id !== editingId)) {
@@ -215,7 +217,7 @@ export async function getIssueTypes(): Promise<IssueType[]> {
 export async function getPlans(): Promise<Plan[]> {
   if (supabaseEnabled) return live.getPlans();
   await delay(50);
-  return db.plans.filter((p) => p.isActive);
+  return db.plans.filter((p) => p.isActive).sort(byPlanName);
 }
 
 export async function getItems(): Promise<Item[]> {
@@ -586,7 +588,6 @@ export async function importBsnlOrders(
         location: null,
         planId: null,
         planPeriod: null,
-        planCost: null,
         email: null,
         opticalPower: null,
         opticalPowerAt: null,

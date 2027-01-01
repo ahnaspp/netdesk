@@ -184,8 +184,19 @@ export const PLAN_PERIODS = ["Monthly", "Quarterly", "Half yearly", "Annually"];
 /** Customer and enquirer names are kept in capitals. */
 export const nameCaps = (v: string) => v.toUpperCase();
 
+/** "₹4,490" from a plan's price, or "" when it isn't set. */
+export const rupees = (cost: number | null | undefined) =>
+  cost == null ? "" : `₹${cost.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+
+/** "FIBRE BASIC NEO-FBB-COMBO · ₹449": plans with one name can have several prices. */
+export const planLabel = (p: { name: string; cost: number | null }) => (p.cost == null ? p.name : `${p.name} · ${rupees(p.cost)}`);
+
+/** Plans by name, then price. */
+export const byPlanName = (a: { name: string; cost: number | null }, b: { name: string; cost: number | null }) =>
+  a.name.localeCompare(b.name) || (a.cost ?? -1) - (b.cost ?? -1);
+
 /** "₹599 · Monthly", "₹599", "Monthly" or "" from a customer's plan cost and period. */
 export function planCostLine(cost: number | null | undefined, period: string | null | undefined): string {
-  const money = cost == null ? "" : `₹${cost.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+  const money = rupees(cost);
   return [money, period?.trim()].filter(Boolean).join(" · ");
 }

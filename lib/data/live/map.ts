@@ -32,7 +32,12 @@ export function toArea(r: Row): Area {
   };
 }
 
-export const toPlan = (r: Row): Plan => ({ id: r.id, name: r.name, isActive: r.is_active });
+export const toPlan = (r: Row): Plan => ({
+  id: r.id,
+  name: r.name,
+  cost: r.cost === null || r.cost === undefined ? null : Number(r.cost),
+  isActive: r.is_active,
+});
 export const toItem = (r: Row): Item => ({ id: r.id, name: r.name, unit: r.unit, isActive: r.is_active });
 export const toIssueType = (r: Row): IssueType => ({ id: r.id, name: r.name, isActive: r.is_active });
 
@@ -48,7 +53,6 @@ export function toCustomer(r: Row): Customer {
     location: r.lat === null || r.lat === undefined ? null : { lat: r.lat, lng: r.lng },
     planId: r.plan_id,
     planPeriod: r.plan_period ?? null,
-    planCost: r.plan_cost === null || r.plan_cost === undefined ? null : Number(r.plan_cost),
     email: r.email ?? null,
     opticalPower: r.optical_power === null ? null : Number(r.optical_power),
     opticalPowerAt: r.optical_power_at,

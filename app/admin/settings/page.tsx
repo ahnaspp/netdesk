@@ -15,6 +15,7 @@ import {
   type AreaRow,
 } from "@/lib/data/admin";
 import type { IssueType, Item, ItemUnit, LatLng, Plan } from "@/lib/types";
+import { rupees } from "@/lib/format";
 import { LocationField } from "@/components/LocationField";
 import { PageHeader } from "@/components/PageHeader";
 import { BottomSheet } from "@/components/BottomSheet";
@@ -35,7 +36,7 @@ type Editing =
   | { kind: "areas"; id: string | null; name: string; exchangeCode: string; exchange: LatLng | null; rangeKm: string }
   | { kind: "items"; id: string | null; name: string; unit: ItemUnit; isActive: boolean }
   | { kind: "issues"; id: string | null; name: string; isActive: boolean }
-  | { kind: "plans"; id: string | null; name: string; isActive: boolean };
+  | { kind: "plans"; id: string | null; name: string; cost: string; isActive: boolean };
 
 export default function SettingsPage() {
   const [tab, setTab] = useState<Tab>("areas");
@@ -71,7 +72,7 @@ export default function SettingsPage() {
         : tab === "items"
           ? { kind: "items", id: null, name: "", unit: "nos", isActive: true }
           : tab === "plans"
-            ? { kind: "plans", id: null, name: "", isActive: true }
+            ? { kind: "plans", id: null, name: "", cost: "", isActive: true }
             : { kind: "issues", id: null, name: "", isActive: true },
     );
 
@@ -113,7 +114,7 @@ export default function SettingsPage() {
       );
     }
     if (editing.kind === "plans") {
-      return run(() => savePlan(editing.id, { name, isActive: editing.isActive }), `${name} ${verb}.`);
+      return run(() => savePlan(editing.id, { name, cost: editing.cost, isActive: editing.isActive }), `${name} ${verb}.`);
     }
     return run(() => saveIssueType(editing.id, { name, isActive: editing.isActive }), `${name} ${verb}.`);
   };
@@ -194,8 +195,12 @@ export default function SettingsPage() {
               <ListRow
                 key={p.id}
                 title={p.name}
+                subtitle={p.cost == null ? "Price not set" : rupees(p.cost)}
+                warn={p.cost == null}
                 hidden={!p.isActive}
-                onClick={() => open({ kind: "plans", id: p.id, name: p.name, isActive: p.isActive })}
+                onClick={() =>
+                  open({ kind: "plans", id: p.id, name: p.name, cost: p.cost == null ? "" : String(p.cost), isActive: p.isActive })
+                }
               />
             ))}
           {tab === "issues" &&
@@ -240,7 +245,7 @@ export default function SettingsPage() {
                 placeholder={
                   {
                     areas: "e.g. Kizhuparamba",
-                    plans: "e.g. Home 150 Mbps",
+                    plans: "e.g. FIBRE BASIC NEO-FBB-COMBO",
                     items: "e.g. Patch cord",
                     issues: "e.g. Router not working",
                   }[editing.kind]
@@ -286,6 +291,25 @@ export default function SettingsPage() {
                   <span className="mt-1 block text-sm text-muted">Field staff start and end their day within this range.</span>
                 </label>
               </>
+            )}
+
+            {editing.kind === "plans" && (
+              <label className="mt-4 block">
+                <span className="text-[15px] font-medium">Price</span>
+                <span className="mt-1.5 flex h-12 items-center gap-2 rounded-xl border border-line bg-surface px-4 focus-within:border-primary">
+                  <span className="font-semibold text-muted" aria-hidden>
+                    ₹
+                  </span>
+                  <input
+                    inputMode="decimal"
+                    value={editing.cost}
+                    onChange={(e) => setEditing({ ...editing, cost: e.target.value.replace(/[^0-9.]/g, "") })}
+                    placeholder="449"
+                    aria-label="Price in rupees"
+                    className="min-w-0 flex-1 bg-transparent tabular-nums outline-none placeholder:text-muted/50"
+                  />
+                </span>
+              </label>
             )}
 
             {editing.kind === "items" && (

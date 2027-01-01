@@ -26,7 +26,7 @@ import {
   toTicket,
   toWorkLog,
 } from "@/lib/data/live/map";
-import { normaliseOpticalPower, toDateKey } from "@/lib/format";
+import { byPlanName, normaliseOpticalPower, toDateKey } from "@/lib/format";
 import type { BsnlImportResult, BsnlOrder } from "@/lib/bsnl";
 import { must, mustAll, supabase } from "@/lib/supabase/client";
 import type { Area, Attendance, Customer, IssueType, Item, Plan, Ticket } from "@/lib/types";
@@ -41,7 +41,7 @@ const toOfficeTicket = (r: Row): OfficeTicket => ({ ...toSummary(r), assignee: r
 
 // Customers -----------------------------------------------------------------
 
-const CUSTOMER_SELECT = "*, area:areas(name), plan:plans(name), jobs(status)";
+const CUSTOMER_SELECT = "*, area:areas(name), plan:plans(name, cost), jobs(status)";
 
 function toCustomerRow(r: Row): CustomerRow {
   const jobs: Row[] = r.jobs ?? [];
@@ -49,6 +49,8 @@ function toCustomerRow(r: Row): CustomerRow {
     ...toCustomer(r),
     areaName: r.area?.name ?? "",
     planName: r.plan?.name ?? null,
+    // The customer's cost is their plan's price (customers.plan_cost is an old backup).
+    planCost: r.plan?.cost === null || r.plan?.cost === undefined ? null : Number(r.plan.cost),
     openTickets: jobs.filter((j) => OPEN.includes(j.status)).length,
     totalTickets: jobs.length,
   };
@@ -97,7 +99,6 @@ const customerValues = (input: CustomerInput) => ({
   lng: input.location?.lng ?? null,
   plan_id: input.planId || null,
   plan_period: input.planPeriod?.trim() || null,
-  plan_cost: input.planCost ?? null,
   email: input.email?.trim().toLowerCase() || null,
   // The database records when the reading changed.
   optical_power: input.opticalPower == null ? null : Math.round(normaliseOpticalPower(input.opticalPower) * 10) / 10,
@@ -140,7 +141,7 @@ export async function getIssueTypes(): Promise<IssueType[]> {
 }
 
 export async function getPlans(): Promise<Plan[]> {
-  return (await must(supabase().from("plans").select("*").eq("is_active", true).order("name"))).map(toPlan);
+  return (await must(supabase().from("plans").select("*").eq("is_active", true))).map(toPlan).sort(byPlanName);
 }
 
 export async function getItems(): Promise<Item[]> {

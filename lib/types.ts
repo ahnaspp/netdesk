@@ -72,8 +72,6 @@ export interface Customer {
   planId: string | null;
   /** e.g. Monthly, Half yearly. Optional. */
   planPeriod: string | null;
-  /** ₹ (BSNL FMC). Optional. */
-  planCost: number | null;
   email: string | null;
   /** Latest optical power reading in dBm (negative), recorded by field staff. */
   opticalPower: number | null;
@@ -96,6 +94,8 @@ export interface IssueType {
 export interface Plan {
   id: string;
   name: string;
+  /** ₹. Plans with the same name and different prices are separate plans. Null: not set yet. */
+  cost: number | null;
   isActive: boolean;
 }
 

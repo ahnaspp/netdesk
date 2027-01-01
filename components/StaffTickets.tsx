@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { ChevronRight, ClipboardList, MapPin } from "lucide-react";
 import { getStaffTickets } from "@/lib/data/admin";
-import { dateKeyFromToday, formatTime, ticketContact, timeAgo, toDateKey } from "@/lib/format";
+import { dateKeyFromToday, formatTime, planLabel, ticketContact, timeAgo, toDateKey } from "@/lib/format";
 import type { TicketSummary } from "@/lib/types";
 import { StatusBadge, TypeTag } from "@/components/StatusBadge";
 import { TicketTypeIcon } from "@/components/TicketTypeIcon";
@@ -155,7 +155,7 @@ function TicketRow({ t }: { t: TicketSummary }) {
           <div className="min-w-0">
             <p className="text-[13px] font-medium text-muted">
               {t.ticketNo}
-              {(t.issueType ?? t.plan) && `, ${(t.issueType ?? t.plan)!.name}`}
+              {t.issueType ? `, ${t.issueType.name}` : t.plan ? `, ${planLabel(t.plan)}` : ""}
             </p>
             <p className="mt-0.5 truncate text-[17px] font-semibold">{ticketContact(t).name}</p>
           </div>

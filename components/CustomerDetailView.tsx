@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, ChevronRight, ClipboardList, Gauge, Mail, Phone, Plus, Router, Trash2 } from "lucide-react";
 import { deleteCustomer, getAreas, getCustomer, getPlans, updateCustomer, type CustomerRow, type OfficeTicket } from "@/lib/data/office";
-import { customerName, formatDateTime, formatOpticalPower, landlineText, planCostLine, typeLabel } from "@/lib/format";
+import { customerName, formatDateTime, formatOpticalPower, landlineText, planCostLine, planLabel, typeLabel } from "@/lib/format";
 import type { Area, Plan } from "@/lib/types";
 import { PageHeader } from "@/components/PageHeader";
 import { CustomerForm } from "@/components/CustomerForm";
@@ -169,7 +169,7 @@ export function CustomerDetailView({
                 plans={
                   // Keep the customer's plan listed even if it's been taken out of use.
                   customer.planId && !plans.some((p) => p.id === customer.planId) && customer.planName
-                    ? [...plans, { id: customer.planId, name: customer.planName, isActive: false }]
+                    ? [...plans, { id: customer.planId, name: customer.planName, cost: customer.planCost, isActive: false }]
                     : plans
                 }
                 isNew={false}
@@ -219,7 +219,7 @@ export function CustomerDetailView({
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="text-[13px] font-medium text-muted">{t.ticketNo}</p>
-                      <p className="mt-0.5 font-semibold">{t.issueType?.name ?? t.plan?.name ?? typeLabel[t.type]}</p>
+                      <p className="mt-0.5 font-semibold">{t.issueType?.name ?? (t.plan ? planLabel(t.plan) : typeLabel[t.type])}</p>
                     </div>
                     <ChevronRight className="mt-2 size-5 shrink-0 text-muted/60" />
                   </div>

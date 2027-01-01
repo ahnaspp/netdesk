@@ -25,7 +25,8 @@ import {
   toSummary,
   toWorkLog,
 } from "@/lib/data/live/map";
-import { cleanCode, customerName, toDateKey } from "@/lib/format";
+import { byPlanName, cleanCode, customerName, toDateKey } from "@/lib/format";
+import { checkPlan, type PlanInput } from "@/lib/plans";
 import { must, mustAll, supabase } from "@/lib/supabase/client";
 import type { IssueType, Item, ItemUnit, LatLng, Plan, TicketSummary } from "@/lib/types";
 
@@ -185,19 +186,21 @@ export async function saveIssueType(id: string | null, input: { name: string; is
 }
 
 export async function listPlans(): Promise<Plan[]> {
-  return byActive((await must(supabase().from("plans").select("*"))).map(toPlan));
+  return (await must(supabase().from("plans").select("*")))
+    .map(toPlan)
+    .sort((a, b) => Number(b.isActive) - Number(a.isActive) || byPlanName(a, b));
 }
 
-export async function savePlan(id: string | null, input: { name: string; isActive: boolean }) {
-  if (!clean(input.name)) throw new Error("Enter the plan name.");
+export async function savePlan(id: string | null, input: PlanInput) {
+  const cost = checkPlan(input);
   const sb = supabase();
   await must(
     id
       ? sb
           .from("plans")
-          .update({ name: clean(input.name), is_active: input.isActive })
+          .update({ name: clean(input.name), cost, is_active: input.isActive })
           .eq("id", id)
-      : sb.from("plans").insert({ name: clean(input.name) }),
+      : sb.from("plans").insert({ name: clean(input.name), cost }),
   );
 }
 

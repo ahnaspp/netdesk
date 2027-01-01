@@ -14,6 +14,7 @@
 | `migrations/0010_customer_plan_email.sql` | Customer email, plan period and plan cost | Once, after 0009 |
 | `migrations/0011_names_in_capitals.sql` | Customer and enquirer names in capitals; standard plan periods | Once, after 0010 |
 | `migrations/0012_jobs_live_updates.sql` | Job screens update by themselves (live updates and a 5-minute check) | Once, after 0011 |
+| `migrations/0013_plan_prices.sql` | Plans get a price; plans with one name and several prices become separate plans. Preview first with `checks/0013_plan_prices_check.sql` | Once, after 0012 |
 | `seed.sql` | Areas (with exchange locations), plans, items, complaint types | Once, second |
 | `first-admin.sql` | Links the first admin's sign-in to a staff record | Once, third (after editing) |
 

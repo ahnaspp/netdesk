@@ -7,7 +7,7 @@ import { ChevronRight, ClipboardList, MapPin, Plus, RotateCw, Search, UserRound 
 import { getAreas, listTickets, listTicketsByIds, type OfficeTicket } from "@/lib/data/office";
 import { useJobsLive } from "@/lib/useJobsLive";
 import { listStaff, type StaffRow } from "@/lib/data/admin";
-import { dateKeyFromToday, ticketContact, timeAgo } from "@/lib/format";
+import { dateKeyFromToday, planLabel, ticketContact, timeAgo } from "@/lib/format";
 import type { Area, TicketStatus, TicketType } from "@/lib/types";
 import { PageHeader } from "@/components/PageHeader";
 import { EnquiryStatusBadge, StatusBadge } from "@/components/StatusBadge";
@@ -480,7 +480,7 @@ function TicketList({ basePath, canCreate, staffFilter, top, bsnlSync }: Props) 
 }
 
 /** Second line under the job number: complaint type, plan or what was asked. */
-const subtitle = (t: OfficeTicket) => t.issueType?.name ?? t.plan?.name ?? t.description;
+const subtitle = (t: OfficeTicket) => t.issueType?.name ?? (t.plan ? planLabel(t.plan) : t.description);
 
 function TicketListCard({ ticket: t, href }: { ticket: OfficeTicket; href: string }) {
   const isEnquiry = t.type === "enquiry";

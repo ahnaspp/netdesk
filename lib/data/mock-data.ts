@@ -113,10 +113,11 @@ export const DEMO_USERS = {
 } as const;
 
 export const plans: Plan[] = [
-  { id: "plan-50", name: "Basic 50 Mbps", isActive: true },
-  { id: "plan-100", name: "Home 100 Mbps", isActive: true },
-  { id: "plan-200", name: "Super 200 Mbps", isActive: true },
-  { id: "plan-300", name: "Business 300 Mbps", isActive: true },
+  { id: "plan-50", name: "Basic 50 Mbps", cost: 449, isActive: true },
+  { id: "plan-100", name: "Home 100 Mbps", cost: 599, isActive: true },
+  { id: "plan-100-13", name: "Home 100 Mbps", cost: 5990, isActive: true },
+  { id: "plan-200", name: "Super 200 Mbps", cost: 799, isActive: true },
+  { id: "plan-300", name: "Business 300 Mbps", cost: 1299, isActive: true },
 ];
 
 const customer = (c: Partial<Customer> & Pick<Customer, "id" | "name" | "address" | "areaId">): Customer => ({
@@ -125,7 +126,6 @@ const customer = (c: Partial<Customer> & Pick<Customer, "id" | "name" | "address
   location: null,
   planId: null,
   planPeriod: null,
-  planCost: null,
   email: null,
   opticalPower: null,
   opticalPowerAt: null,

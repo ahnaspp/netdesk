@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ChevronRight, MapPin, Navigation, Phone } from "lucide-react";
 import type { TicketSummary } from "@/lib/types";
 import { directionsLink } from "@/lib/geo";
-import { contactNumber, ticketContact, timeAgo } from "@/lib/format";
+import { contactNumber, planLabel, ticketContact, timeAgo } from "@/lib/format";
 import { StatusBadge, TypeTag } from "@/components/StatusBadge";
 import { TicketTypeIcon } from "@/components/TicketTypeIcon";
 import { VisitDateLine } from "@/components/VisitDateLine";
@@ -34,7 +34,7 @@ export function TicketCard({ ticket, href }: { ticket: TicketSummary; href?: str
             <div className="min-w-0">
               <p className="text-[13px] font-medium text-muted">
                 {ticket.ticketNo}
-                {(ticket.issueType ?? ticket.plan) && `, ${(ticket.issueType ?? ticket.plan)!.name}`}
+                {ticket.issueType ? `, ${ticket.issueType.name}` : ticket.plan ? `, ${planLabel(ticket.plan)}` : ""}
               </p>
               <p className="mt-0.5 truncate text-[17px] font-semibold">{contact.name}</p>
             </div>

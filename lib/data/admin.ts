@@ -6,7 +6,8 @@
 // secret key (app/admin/staff/actions.ts); the key never reaches the browser.
 
 import * as db from "@/lib/data/mock-data";
-import { cleanCode } from "@/lib/format";
+import { byPlanName, cleanCode } from "@/lib/format";
+import { checkPlan, type PlanInput } from "@/lib/plans";
 import * as live from "@/lib/data/live/admin";
 import { supabaseEnabled } from "@/lib/supabase/config";
 import { attendanceState, delay, newId, profile, summarise, todayKey, type StaffProfile } from "@/lib/data/shared";
@@ -282,16 +283,18 @@ export async function saveIssueType(id: string | null, input: { name: string; is
 export async function listPlans(): Promise<Plan[]> {
   if (supabaseEnabled) return live.listPlans();
   await delay(150);
-  return [...db.plans].sort((a, b) => Number(b.isActive) - Number(a.isActive));
+  return [...db.plans].sort((a, b) => Number(b.isActive) - Number(a.isActive) || byPlanName(a, b));
 }
 
-export async function savePlan(id: string | null, input: { name: string; isActive: boolean }): Promise<void> {
+export async function savePlan(id: string | null, input: PlanInput): Promise<void> {
   if (supabaseEnabled) return live.savePlan(id, input);
   await delay(250);
-  if (!clean(input.name)) throw new Error("Enter the plan name.");
-  if (db.plans.some((p) => sameName(p.name, input.name) && p.id !== id)) throw new Error("This plan already exists.");
-  if (id) Object.assign(db.plans.find((p) => p.id === id)!, { name: clean(input.name), isActive: input.isActive });
-  else db.plans.push({ id: newId("plan"), name: clean(input.name), isActive: true });
+  const cost = checkPlan(input);
+  if (db.plans.some((p) => sameName(p.name, input.name) && p.cost === cost && p.id !== id)) {
+    throw new Error("This plan already exists at this price.");
+  }
+  if (id) Object.assign(db.plans.find((p) => p.id === id)!, { name: clean(input.name), cost, isActive: input.isActive });
+  else db.plans.push({ id: newId("plan"), name: clean(input.name), cost, isActive: true });
 }
 
 // Attendance ----------------------------------------------------------------

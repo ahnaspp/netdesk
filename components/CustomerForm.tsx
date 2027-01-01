@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { CustomerInput } from "@/lib/data/office";
-import { nameCaps, PLAN_PERIODS } from "@/lib/format";
+import { nameCaps, PLAN_PERIODS, planLabel, rupees } from "@/lib/format";
 
 const OTHER = "__other__";
 import type { Area, Plan } from "@/lib/types";
@@ -51,10 +51,11 @@ export function CustomerForm({
     planPeriod: initial?.planPeriod ?? "",
     // "Other": a period that isn't in the list, typed in a text box.
     periodOther: Boolean(initial?.planPeriod && !PLAN_PERIODS.includes(initial.planPeriod)),
-    planCost: initial?.planCost != null ? String(initial.planCost) : "",
     // Typed without the minus sign, like on the field staff job screen.
     opticalPower: initial?.opticalPower != null ? String(Math.abs(initial.opticalPower)) : "",
   });
+  // The cost always follows the chosen plan.
+  const planCost = plans.find((p) => p.id === form.planId)?.cost ?? null;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // A landline ID saved earlier is locked; an empty one can still be added.
@@ -79,7 +80,6 @@ export function CustomerForm({
         opticalPower: form.opticalPower ? Number(form.opticalPower) : null,
         email: form.email.trim() || null,
         planPeriod: form.planPeriod.trim() || null,
-        planCost: form.planCost ? Number(form.planCost) : null,
       });
     } catch (err) {
       setError((err as Error).message);
@@ -173,7 +173,7 @@ export function CustomerForm({
             <option value="">No plan</option>
             {plans.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.name}
+                {planLabel(p)}
               </option>
             ))}
           </select>
@@ -213,24 +213,22 @@ export function CustomerForm({
             </>
           )}
         </label>
-        <label className="block">
-          <span className="text-[15px] font-medium">
+        <div className="block">
+          <span id="plan-cost-label" className="text-[15px] font-medium">
             Plan cost
-            <Optional />
           </span>
-          <span className="mt-1.5 flex h-12 items-center gap-2 rounded-xl border border-line bg-surface px-4 focus-within:border-primary">
-            <span className="font-semibold text-muted" aria-hidden>
-              ₹
-            </span>
-            <input
-              inputMode="decimal"
-              value={form.planCost}
-              onChange={(e) => setForm((f) => ({ ...f, planCost: e.target.value.replace(/[^0-9.]/g, "") }))}
-              placeholder="599"
-              className="min-w-0 flex-1 bg-transparent tabular-nums outline-none placeholder:text-muted/50"
-            />
-          </span>
-        </label>
+          {/* Comes from the plan: change the price in Settings → Plans. */}
+          <output
+            aria-labelledby="plan-cost-label"
+            className="mt-1.5 flex h-12 items-center rounded-xl border border-line bg-surface-2 px-4 tabular-nums"
+          >
+            {planCost != null ? (
+              <span className="font-semibold">{rupees(planCost)}</span>
+            ) : (
+              <span className="text-muted">{form.planId ? "Price not set" : "Choose a plan"}</span>
+            )}
+          </output>
+        </div>
         <label className="block">
           <span className="text-[15px] font-medium">
             Optical power

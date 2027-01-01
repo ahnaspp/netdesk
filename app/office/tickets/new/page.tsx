@@ -20,7 +20,7 @@ import {
   type FieldStaffOption,
   type OfficeTicket,
 } from "@/lib/data/office";
-import { addressLine, customerName, dateKeyFromToday, landlineText, nameCaps, typeLabel } from "@/lib/format";
+import { addressLine, customerName, dateKeyFromToday, landlineText, nameCaps, planLabel, typeLabel } from "@/lib/format";
 import type { Area, IssueType, Plan, TicketType } from "@/lib/types";
 import { PageHeader } from "@/components/PageHeader";
 import { StaffPicker } from "@/components/StaffPicker";
@@ -246,7 +246,7 @@ function NewTicket() {
                           {t.ticketNo}
                         </Link>
                         {", "}
-                        {t.issueType?.name ?? t.plan?.name ?? t.description}
+                        {t.issueType?.name ?? (t.plan ? planLabel(t.plan) : t.description)}
                       </li>
                     ))}
                   </ul>
@@ -388,7 +388,7 @@ function NewTicket() {
                     <option value="">Choose plan</option>
                     {plans.map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.name}
+                        {planLabel(p)}
                       </option>
                     ))}
                   </select>

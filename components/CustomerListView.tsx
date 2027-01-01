@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { ChevronRight, MapPin, MapPinned, MapPinOff, Phone, Search, UserPlus, Users } from "lucide-react";
 import { getAreas, listCustomers, type CustomerRow } from "@/lib/data/office";
-import { addressLine, customerName, formatOpticalPower, landlineText } from "@/lib/format";
+import { addressLine, byPlanName, customerName, formatOpticalPower, landlineText, planLabel, rupees } from "@/lib/format";
 import type { Area } from "@/lib/types";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState, SkeletonList } from "@/components/ui";
@@ -16,15 +16,6 @@ type LocationFilter = "" | "saved" | "missing";
 const NO_AREA = "none";
 const NO_PLAN = "none";
 
-/** Plans named by price ("₹599", "₹1,197") sort by amount; others by name. */
-const amount = (name: string) => (/^₹[\d,]+$/.test(name) ? Number(name.replace(/\D/g, "")) : null);
-function comparePlans(a: string, b: string) {
-  const x = amount(a);
-  const y = amount(b);
-  if (x !== null && y !== null) return x - y;
-  if (x !== null || y !== null) return x !== null ? -1 : 1;
-  return a.localeCompare(b);
-}
 
 /** How many customers to show before "Show more", so long lists stay quick. */
 const PAGE = 50;
@@ -73,9 +64,9 @@ function CustomerList({ basePath }: { basePath: string }) {
 
   // Plans that customers have, from the list itself.
   const plans = useMemo(() => {
-    const byId = new Map<string, string>();
-    for (const c of customers ?? []) if (c.planId && c.planName) byId.set(c.planId, c.planName);
-    return [...byId].map(([id, name]) => ({ id, name })).sort((a, b) => comparePlans(a.name, b.name));
+    const byId = new Map<string, { id: string; name: string; cost: number | null }>();
+    for (const c of customers ?? []) if (c.planId && c.planName) byId.set(c.planId, { id: c.planId, name: c.planName, cost: c.planCost });
+    return [...byId.values()].sort(byPlanName);
   }, [customers]);
 
   const filtered = useMemo(() => {
@@ -141,7 +132,7 @@ function CustomerList({ basePath }: { basePath: string }) {
               <option value="">All plans</option>
               {plans.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.name}
+                  {planLabel(p)}
                 </option>
               ))}
               <option value={NO_PLAN}>No plan</option>
@@ -205,7 +196,9 @@ function CustomerList({ basePath }: { basePath: string }) {
                           </span>
                         )}
                         <LocationBadge saved={Boolean(c.location)} />
-                        {c.planName && <span className="text-muted">{c.planName}</span>}
+                        {c.planName && (
+                          <span className="min-w-0 max-w-full truncate text-muted">{planLabel({ name: c.planName, cost: c.planCost })}</span>
+                        )}
                         {c.opticalPower !== null && (
                           <span className="tabular-nums text-muted">{formatOpticalPower(c.opticalPower)}</span>
                         )}
@@ -220,17 +213,33 @@ function CustomerList({ basePath }: { basePath: string }) {
 
               {/* Desktop: table */}
               <div className="hidden overflow-x-auto rounded-2xl border border-line bg-surface lg:block">
-                <table className="w-full text-left text-[15px]">
+                <table className="w-full table-fixed text-left text-[15px]">
+                  <colgroup>
+                    <col className="w-[20%]" />
+                    <col className="w-[11%]" />
+                    <col className="w-[19%]" />
+                    <col className="w-[13%]" />
+                    <col className="w-[21%]" />
+                    <col className="w-[7%]" />
+                    <col className="w-[4%]" />
+                    <col className="w-[5%]" />
+                  </colgroup>
                   <thead className="border-b border-line text-sm text-muted">
                     <tr>
-                      <th className="px-4 py-3 font-medium">Customer</th>
-                      <th className="px-4 py-3 font-medium">Mobile</th>
-                      <th className="px-4 py-3 font-medium">Address</th>
-                      <th className="px-4 py-3 font-medium">Area</th>
-                      <th className="px-4 py-3 font-medium">Plan</th>
-                      <th className="px-4 py-3 font-medium">Optical power</th>
-                      <th className="px-4 py-3 font-medium">Map location</th>
-                      <th className="px-4 py-3 text-right font-medium">Open jobs</th>
+                      <th className="px-3 py-3 font-medium">Customer</th>
+                      <th className="px-3 py-3 font-medium">Mobile</th>
+                      <th className="px-3 py-3 font-medium">Address</th>
+                      <th className="px-3 py-3 font-medium">Area</th>
+                      <th className="px-3 py-3 font-medium">Plan</th>
+                      <th className="px-3 py-3 text-right font-medium" title="Optical power (dBm)">
+                        Power
+                      </th>
+                      <th className="px-1 py-3 text-center font-medium">
+                        <MapPin className="mx-auto size-4" aria-label="Map location" />
+                      </th>
+                      <th className="px-3 py-3 text-right font-medium" title="Open jobs">
+                        Open
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line">
@@ -240,27 +249,50 @@ function CustomerList({ basePath }: { basePath: string }) {
                         onClick={() => router.push(`${basePath}/${c.id}`)}
                         className="cursor-pointer hover:bg-surface-2"
                       >
-                        <td className="px-4 py-3">
+                        <td className="px-3 py-3">
                           <Link href={`${basePath}/${c.id}`} onClick={(e) => e.stopPropagation()} className="block">
-                            <span className="block font-semibold">{customerName(c.name)}</span>
+                            <span className="block truncate font-semibold" title={customerName(c.name)}>
+                              {customerName(c.name)}
+                            </span>
                             <span className="block font-mono text-sm tabular-nums text-muted">
                               {landlineText(c)}
                             </span>
                           </Link>
                         </td>
-                        <td className="px-4 py-3 tabular-nums">{c.phone || <span className="text-muted">–</span>}</td>
-                        <td className="max-w-xs px-4 py-3 text-muted">
+                        <td className="px-3 py-3 tabular-nums">{c.phone || <span className="text-muted">–</span>}</td>
+                        <td className="px-3 py-3 text-muted">
                           <span className="line-clamp-2">{addressLine(c.address)}</span>
                         </td>
-                        <td className="px-4 py-3 text-muted">{c.areaName || "–"}</td>
-                        <td className="px-4 py-3">{c.planName ?? <span className="text-muted">–</span>}</td>
-                        <td className="whitespace-nowrap px-4 py-3 tabular-nums">
-                          {c.opticalPower !== null ? formatOpticalPower(c.opticalPower) : <span className="text-muted">–</span>}
+                        <td className="truncate px-3 py-3 text-muted">{c.areaName || "–"}</td>
+                        <td className="px-3 py-3">
+                          {c.planName ? (
+                            <>
+                              <span className="block truncate" title={c.planName}>
+                                {c.planName}
+                              </span>
+                              <span className="block text-sm tabular-nums text-muted">
+                                {c.planCost != null ? rupees(c.planCost) : "Price not set"}
+                              </span>
+                            </>
+                          ) : (
+                            <span className="text-muted">No plan</span>
+                          )}
                         </td>
-                        <td className="px-4 py-3">
-                          <LocationBadge saved={Boolean(c.location)} />
+                        <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">
+                          {c.opticalPower !== null ? (
+                            formatOpticalPower(c.opticalPower).replace(" dBm", "")
+                          ) : (
+                            <span className="text-muted">–</span>
+                          )}
                         </td>
-                        <td className="px-4 py-3 text-right tabular-nums">
+                        <td className="px-1 py-3 text-center">
+                          {c.location ? (
+                            <MapPinned className="mx-auto size-[18px] text-green" aria-label="Location saved" />
+                          ) : (
+                            <MapPinOff className="mx-auto size-[18px] text-muted/70" aria-label="No location" />
+                          )}
+                        </td>
+                        <td className="px-3 py-3 text-right tabular-nums">
                           {c.openTickets || <span className="text-muted">–</span>}
                         </td>
                       </tr>

@@ -18,15 +18,7 @@ import {
   type FieldStaffOption,
   type OfficeTicketDetail,
 } from "@/lib/data/office";
-import {
-  dateKeyFromToday,
-  formatDateTime,
-  formatOpticalPower,
-  formatVisitDate,
-  ticketContact,
-  typeLabel,
-  unitLabel,
-} from "@/lib/format";
+import { dateKeyFromToday, formatDateTime, formatOpticalPower, formatVisitDate, planLabel, ticketContact, typeLabel, unitLabel } from "@/lib/format";
 import type { Item } from "@/lib/types";
 import { PageHeader } from "@/components/PageHeader";
 import { EnquiryStatusBadge, StatusBadge } from "@/components/StatusBadge";
@@ -333,7 +325,7 @@ function TicketManage({ backHref, canCreate }: { backHref: string; canCreate?: b
               <SectionTitle>Details</SectionTitle>
               <Card className="divide-y divide-line">
                 {ticket.issueType && <Row label="Complaint type" value={ticket.issueType.name} />}
-                {ticket.plan && <Row label="Plan" value={ticket.plan.name} />}
+                {ticket.plan && <Row label="Plan" value={planLabel(ticket.plan)} />}
                 {ticket.description && (
                   <div className="px-4 py-3">
                     <p className="text-sm text-muted">Description</p>
