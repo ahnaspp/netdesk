@@ -2,6 +2,11 @@
 
 Next.js 16 (App Router) + Tailwind CSS 4. Runs on mock data until Supabase is connected.
 
+## Clients
+
+Each client (for example Bfone) has their own name, logo, BSNL teams and Supabase
+project, set in Vercel. See [CLIENTS.md](CLIENTS.md).
+
 ## Run it
 
 ```bash

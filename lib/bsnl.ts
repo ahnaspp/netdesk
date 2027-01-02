@@ -4,8 +4,8 @@
 // The extension does the reading in the staff member's own ZSmart tab, so it
 // uses their existing login. NetDesk never sees or stores a BSNL password.
 
-/** The BSNL teams whose orders NetDesk imports (List Monitor's Team filter). */
-export const BSNL_TEAM_IDS = ["1160987", "1173025", "1311278", "1164464"];
+// The BSNL teams to read come from the client's settings.
+import { BSNL_TEAM_IDS } from "@/lib/config";
 
 export const BSNL_PORTAL_URL = "https://wsc.cdr.bsnl.co.in/portal/";
 

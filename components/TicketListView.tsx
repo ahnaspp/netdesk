@@ -1,5 +1,6 @@
 "use client";
 
+import { APP_NAME } from "@/lib/config";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
@@ -354,7 +355,7 @@ function TicketList({ basePath, canCreate, staffFilter, top, bsnlSync }: Props) 
               >
                 <option value="">All jobs</option>
                 <option value="bsnl">BSNL</option>
-                <option value="netdesk">NetDesk</option>
+                <option value="netdesk">{APP_NAME}</option>
               </select>
             )}
           </div>

@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { APP_NAME } from "@/lib/config";
+import { APP_NAME, BRAND_ICONS } from "@/lib/config";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -8,8 +8,8 @@ export const metadata: Metadata = {
   // iOS reads these instead of the web manifest when added to the home screen.
   appleWebApp: { capable: true, title: APP_NAME, statusBarStyle: "default" },
   icons: {
-    icon: [{ url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }],
-    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180" }],
+    icon: [{ url: `${BRAND_ICONS}/icon-192.png`, sizes: "192x192", type: "image/png" }],
+    apple: [{ url: `${BRAND_ICONS}/apple-touch-icon.png`, sizes: "180x180" }],
   },
   formatDetection: { telephone: false },
 };

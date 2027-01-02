@@ -1,5 +1,6 @@
 "use client";
 
+import { APP_NAME } from "@/lib/config";
 import Link from "next/link";
 import { useState } from "react";
 import { AlertTriangle, CheckCircle2, Download, ExternalLink, Loader2, Phone, RefreshCw } from "lucide-react";
@@ -121,7 +122,7 @@ export function BsnlRefresh({ jobsPath, onDone }: { jobsPath: string; onDone: ()
         setStep({
           kind: "error",
           title: "BSNL extension not found",
-          body: "Install the NetDesk BSNL extension in this browser and try again.",
+          body: "Install the BSNL extension in this browser and try again.",
           download: true,
         });
       } else if (reply.code === "OLD_EXTENSION") {
@@ -224,7 +225,7 @@ function BsnlResult({
       </p>
       <Card className="mt-4 divide-y divide-line">
         <Row label="New jobs" value={String(result.created.length)} strong />
-        <Row label="Already in NetDesk" value={String(result.updated)} strong />
+        <Row label={`Already in ${APP_NAME}`} value={String(result.updated)} strong />
         <Row label="Closed in BSNL" value={String(result.closed)} strong />
         <Row label="New customers" value={String(result.customers)} strong />
       </Card>

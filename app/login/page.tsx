@@ -6,6 +6,7 @@ import { checkSession, HOME, REASON_TEXT, signIn, type SignOutReason } from "@/l
 import { supabaseEnabled } from "@/lib/supabase/config";
 import { Eye, EyeOff } from "lucide-react";
 import { APP_NAME } from "@/lib/config";
+import { AppLogo } from "@/components/AppLogo";
 import { Button, ErrorNote } from "@/components/ui";
 
 // With Supabase: signs in with mobile number and password, makes this the only
@@ -58,9 +59,7 @@ export default function LoginPage() {
   return (
     <main className="flex min-h-dvh flex-col px-6 pt-safe pb-safe">
       <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-10">
-        <span className="grid size-14 place-items-center rounded-2xl bg-primary text-2xl font-bold text-primary-ink">
-          {APP_NAME.slice(0, 1)}
-        </span>
+        <AppLogo size="lg" />
         <h1 className="mt-6 text-3xl font-semibold tracking-tight">Sign in to {APP_NAME}</h1>
 
         {notice && (

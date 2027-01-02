@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { APP_NAME, APP_SHORT_NAME } from "@/lib/config";
+import { APP_NAME, APP_SHORT_NAME, BRAND_ICONS, THEME_COLOR } from "@/lib/config";
 
 // Makes "Add to Home screen" open the app full screen, without the browser bar.
 export default function manifest(): MetadataRoute.Manifest {
@@ -12,11 +12,11 @@ export default function manifest(): MetadataRoute.Manifest {
     display: "standalone",
     orientation: "portrait",
     background_color: "#eef2f5",
-    theme_color: "#0e5bd8",
+    theme_color: THEME_COLOR,
     icons: [
-      { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
-      { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
-      { src: "/icons/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+      { src: `${BRAND_ICONS}/icon-192.png`, sizes: "192x192", type: "image/png" },
+      { src: `${BRAND_ICONS}/icon-512.png`, sizes: "512x512", type: "image/png" },
+      { src: `${BRAND_ICONS}/icon-maskable-512.png`, sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
   };
 }

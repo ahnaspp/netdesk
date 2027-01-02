@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { BookUser, BriefcaseBusiness, ClipboardList, Settings2, SquarePen, UserRound, Users, type LucideIcon } from "lucide-react";
 import { APP_NAME } from "@/lib/config";
+import { AppLogo } from "@/components/AppLogo";
 import { getAttentionCount } from "@/lib/data/office";
 import { useJobsLive } from "@/lib/useJobsLive";
 import { SessionGuard } from "@/components/SessionGuard";
@@ -91,9 +92,7 @@ function Shell({ section, children }: { section: Section; children: React.ReactN
       {/* Desktop sidebar */}
       <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-line bg-surface lg:flex">
         <div className="flex h-16 items-center gap-2.5 px-5">
-          <span className="grid size-8 place-items-center rounded-lg bg-primary text-sm font-bold text-primary-ink">
-            {APP_NAME.slice(0, 1)}
-          </span>
+          <AppLogo size="sm" />
           <span className="text-lg font-semibold tracking-tight">{APP_NAME}</span>
         </div>
         <nav className="flex flex-col gap-1 px-3 py-2" aria-label="Main">
